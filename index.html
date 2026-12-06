@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NanoEngine — Editor</title>
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-step" viewBox="0 0 24 24"><path d="M5 5l9 7-9 7zM19 5v14"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2.3 6.3M4 5v6h6"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5zM8 3v6h8V3M8 21v-7h8v7"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></symbol>
+  <symbol id="i-build" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h11v11H9zM5 15V4h11"/></symbol>
+  <symbol id="i-script" viewBox="0 0 24 24"><path d="M6 3h9l3 3v15H6zM9 11h6M9 15h6"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 10h16M4 15h16M10 4v16M15 4v16"/></symbol>
+  <symbol id="i-zoom-in" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5M11 8v6M8 11h6"/></symbol>
+  <symbol id="i-zoom-out" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5M8 11h6"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-frame" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM9 9h6v6H9z"/></symbol>
+  <symbol id="i-select" viewBox="0 0 24 24"><path d="M5 3l14 8-7 2-3 7z"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
+  <symbol id="i-scale" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 14h6v6h-6zM10 10l4 4"/></symbol>
+  <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-3-6.2M20 4v5h-5"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 13V6a1.5 1.5 0 0 1 3 0v5M11 11V5a1.5 1.5 0 0 1 3 0v6M14 11V6a1.5 1.5 0 0 1 3 0v7M17 11a1.5 1.5 0 0 1 3 0v4c0 4-3 6-7 6h-2c-3 0-5-2-6-5l-2-5a1.5 1.5 0 0 1 2.7-1.3L8 14"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+  <symbol id="i-group" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9h16M9 4v16"/></symbol>
+  <symbol id="i-rect" viewBox="0 0 24 24"><path d="M4 7h16v10H4z"/></symbol>
+  <symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></symbol>
+  <symbol id="i-ring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 6h14M12 6v13M9 19h6"/></symbol>
+  <symbol id="i-ship" viewBox="0 0 24 24"><path d="M12 3l6 16-6-4-6 4z"/></symbol>
+  <symbol id="i-screen" viewBox="0 0 24 24"><path d="M3 5h18v12H3zM3 20h18"/></symbol>
+  <symbol id="i-warning" viewBox="0 0 24 24"><path d="M12 3l10 18H2zM12 9v5M12 17v1"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M8 9h.01"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM7 5v14M17 5v14M3 10h4M17 10h4M3 15h4M17 15h4"/></symbol>
+  <symbol id="i-polygon" viewBox="0 0 24 24"><path d="M12 3l9 7-3 11H6L3 10z"/></symbol>
+  <symbol id="i-line" viewBox="0 0 24 24"><path d="M4 19L9 9l5 5 6-10"/></symbol>
+  <symbol id="i-particles" viewBox="0 0 24 24"><path d="M12 3v4M5 7l3 3M19 7l-3 3M3 14h4M17 14h4M9 18l3-3M15 18l-3-3M12 10v5"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7h12v10H4zM16 10l4-2v8l-4-2"/></symbol>
+  <symbol id="i-area" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9h16M9 4v16"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 9h18"/></symbol>
+  <symbol id="i-audio" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 11V8a6 6 0 0 1 12 0v3"/><path d="M5 11h14v9H5z"/><circle cx="12" cy="15.5" r="1.4"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></symbol>
+  <symbol id="i-fullscreen" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5M9 9h6v6H9z"/></symbol>
+  <symbol id="i-exit-full" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></symbol>
+  <symbol id="i-leftbar" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM9 4v16"/></symbol>
+  <symbol id="i-rightbar" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM15 4v16"/></symbol>
+  <symbol id="i-output" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM7 10l3 2-3 2M12 14h5"/></symbol>
+  <symbol id="i-assets" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3zM3 7V5h6l2 2"/></symbol>
+  <symbol id="i-ui" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 9h18M9 9v10"/></symbol>
+  <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v16h16M2 6h16v16"/></symbol>
+</svg>
+
+<div id="app">
+  <header class="topbar">
+    <div class="brand"><span class="mark">◈</span> NanoEngine <small>editor</small></div>
+
+    <nav class="menubar">
+      <div class="menu-wrap">
+        <button class="menu-btn" data-menu="file"><svg class="ico"><use href="#i-file"/></svg> File <svg class="ico caret"><use href="#i-chevron"/></svg></button>
+        <div class="menu-pop" id="menu-file">
+          <div class="menu-label">Project</div>
+          <div id="menu-project-list" class="menu-project-list"></div>
+          <button id="btn-new-project" class="menu-item"><svg class="ico"><use href="#i-plus"/></svg><span>New project</span></button>
+          <button id="btn-save" class="menu-item"><svg class="ico"><use href="#i-save"/></svg><span>Save</span><kbd>Ctrl S</kbd></button>
+          <div class="menu-sep"></div>
+          <button id="btn-export" class="menu-item"><svg class="ico"><use href="#i-export"/></svg><span>Export scene JSON</span></button>
+          <button id="btn-build" class="menu-item"><svg class="ico"><use href="#i-build"/></svg><span>Build ZIP</span></button>
+          <button id="menu-import-asset" class="menu-item"><svg class="ico"><use href="#i-image"/></svg><span>Import asset…</span></button>
+        </div>
+      </div>
+
+      <div class="menu-wrap">
+        <button class="menu-btn" data-menu="scenes"><svg class="ico"><use href="#i-film"/></svg> Scene <svg class="ico caret"><use href="#i-chevron"/></svg></button>
+        <div class="menu-pop" id="menu-scenes">
+          <div class="menu-label">Scenes trong project</div>
+          <div id="scene-menu-list" class="menu-project-list"></div>
+          <div class="menu-sep"></div>
+          <button id="btn-new-scene" class="menu-item"><svg class="ico"><use href="#i-plus"/></svg><span>New scene…</span></button>
+          <button id="btn-dup-scene" class="menu-item"><svg class="ico"><use href="#i-copy"/></svg><span>Duplicate scene</span></button>
+          <button id="btn-del-scene" class="menu-item danger-item"><svg class="ico"><use href="#i-trash"/></svg><span>Delete scene</span></button>
+        </div>
+      </div>
+
+      <div class="menu-wrap">
+        <button class="menu-btn" data-menu="edit"><svg class="ico"><use href="#i-edit"/></svg> Edit <svg class="ico caret"><use href="#i-chevron"/></svg></button>
+        <div class="menu-pop" id="menu-edit">
+          <button id="btn-create-menu" class="menu-item"><svg class="ico"><use href="#i-plus"/></svg><span>Create Node…</span><kbd>Ctrl N</kbd></button>
+          <div class="menu-sep"></div>
+          <button id="btn-duplicate" class="menu-item"><svg class="ico"><use href="#i-copy"/></svg><span>Duplicate</span><kbd>Del nearby</kbd></button>
+          <button id="btn-delete" class="menu-item danger-item"><svg class="ico"><use href="#i-trash"/></svg><span>Delete selected</span><kbd>Del</kbd></button>
+          <button id="btn-open-script" class="menu-item"><svg class="ico"><use href="#i-script"/></svg><span>Script editor</span></button>
+        </div>
+      </div>
+
+      <div class="menu-wrap">
+        <button class="menu-btn" data-menu="view"><svg class="ico"><use href="#i-grid"/></svg> View <svg class="ico caret"><use href="#i-chevron"/></svg></button>
+        <div class="menu-pop" id="menu-view">
+          <button id="btn-grid" class="menu-item"><svg class="ico"><use href="#i-grid"/></svg><span>Show grid</span><kbd>G</kbd></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" data-zoom="in"><svg class="ico"><use href="#i-zoom-in"/></svg><span>Zoom in</span></button>
+          <button class="menu-item" data-zoom="out"><svg class="ico"><use href="#i-zoom-out"/></svg><span>Zoom out</span></button>
+          <button class="menu-item" data-zoom="fit"><svg class="ico"><use href="#i-fit"/></svg><span>Fit view</span></button>
+          <button class="menu-item" data-zoom="frame"><svg class="ico"><use href="#i-frame"/></svg><span>Frame selected</span></button>
+        </div>
+      </div>
+
+      <div class="menu-wrap">
+        <button class="menu-btn" data-menu="tools"><svg class="ico"><use href="#i-move"/></svg> Tools <svg class="ico caret"><use href="#i-chevron"/></svg></button>
+        <div class="menu-pop" id="menu-tools">
+          <div class="menu-label">Transform tool</div>
+          <button class="menu-item tool-item" data-tool="select"><svg class="ico"><use href="#i-select"/></svg><span>Select</span><kbd>Q</kbd></button>
+          <button class="menu-item tool-item" data-tool="move"><svg class="ico"><use href="#i-move"/></svg><span>Move</span><kbd>W</kbd></button>
+          <button class="menu-item tool-item" data-tool="scale"><svg class="ico"><use href="#i-scale"/></svg><span>Scale</span><kbd>E</kbd></button>
+          <button class="menu-item tool-item" data-tool="rotate"><svg class="ico"><use href="#i-rotate"/></svg><span>Rotate</span><kbd>R</kbd></button>
+          <button class="menu-item tool-item" data-tool="pan"><svg class="ico"><use href="#i-hand"/></svg><span>Pan</span><kbd>H</kbd></button>
+        </div>
+      </div>
+    </nav>
+
+    <button id="btn-create" class="create-btn"><svg class="ico"><use href="#i-plus"/></svg> Create</button>
+
+    <div class="layout-controls">
+      <button id="tg-left" class="ibtn active" title="Toggle left panel"><svg class="ico"><use href="#i-leftbar"/></svg></button>
+      <button id="tg-right" class="ibtn active" title="Toggle right panel"><svg class="ico"><use href="#i-rightbar"/></svg></button>
+      <button id="tg-output" class="ibtn" title="Toggle output bar"><svg class="ico"><use href="#i-output"/></svg></button>
+      <button id="tg-assets" class="ibtn" title="Toggle assets bar"><svg class="ico"><use href="#i-assets"/></svg></button>
+      <button id="tg-lockview" class="ibtn active" title="Khóa zoom/pan/pinch của editor khi đang chạy game"><svg class="ico"><use href="#i-lock"/></svg></button>
+      <button id="btn-ui-mode" class="ibtn" title="UI editor"><svg class="ico"><use href="#i-ui"/></svg></button>
+      <div class="menu-wrap">
+        <button id="btn-node-editor" class="menu-btn" title="Node editor (Rete)"><svg class="ico"><use href="#i-polygon"/></svg> Node <svg class="ico caret"><use href="#i-chevron"/></svg></button>
+        <div class="menu-pop" id="menu-nodeeditor">
+          <div class="menu-label">Graph files — chọn để mở</div>
+          <div id="graph-menu-list" class="menu-project-list"></div>
+          <div class="menu-sep"></div>
+          <button id="btn-new-graph" class="menu-item"><svg class="ico"><use href="#i-plus"/></svg><span>Graph mới…</span></button>
+        </div>
+      </div>
+      <button id="btn-fullscreen" class="ibtn" title="Fullscreen game (F)"><svg class="ico"><use href="#i-fullscreen"/></svg></button>
+    </div>
+
+    <div class="run-controls">
+      <button id="btn-play" class="ibtn" title="Play / Pause (Space)"><svg class="ico"><use href="#i-play"/></svg></button>
+      <button id="btn-step" class="ibtn" title="Step 1 frame"><svg class="ico"><use href="#i-step"/></svg></button>
+      <button id="btn-reset" class="ibtn" title="Reset"><svg class="ico"><use href="#i-reset"/></svg></button>
+    </div>
+
+    <div class="top-right">
+      <div class="menu-wrap">
+        <button id="project-name-btn" class="menu-btn" title="Đổi / tạo project"><span class="proj-dot"></span><b id="project-name">—</b><span id="save-state" class="save-state" title="Trạng thái lưu">✓</span><svg class="ico caret"><use href="#i-chevron"/></svg></button>
+        <div class="menu-pop" id="menu-project">
+          <div class="menu-label">Projects</div>
+          <div id="project-menu-list" class="menu-project-list"></div>
+          <div class="menu-sep"></div>
+          <button class="menu-item project-new-btn"><svg class="ico"><use href="#i-plus"/></svg><span>New project…</span></button>
+        </div>
+      </div>
+      <select id="project-select" class="hidden"></select>
+      <span id="status-bridge" class="top-badge">bridge: —</span>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="panel panel-left">
+      <div class="panel-head"><svg class="ico"><use href="#i-group"/></svg><span>Scene</span><span class="badge" id="node-count">0</span></div>
+      <div class="tree-wrap"><div id="scene-tree" class="tree"></div></div>
+      <button class="panel-foot" id="btn-create-foot"><svg class="ico"><use href="#i-plus"/></svg> Create Node…</button>
+    </aside>
+
+    <main class="viewport">
+      <canvas id="game-canvas"></canvas>
+      <div class="view-frame" aria-hidden="true"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i></div>
+      <div class="tool-palette">
+        <button class="tool-btn active" data-tool="select" title="Select (Q)"><svg class="ico"><use href="#i-select"/></svg></button>
+        <button class="tool-btn" data-tool="move" title="Move (W)"><svg class="ico"><use href="#i-move"/></svg></button>
+        <button class="tool-btn" data-tool="scale" title="Scale (E)"><svg class="ico"><use href="#i-scale"/></svg></button>
+        <button class="tool-btn" data-tool="rotate" title="Rotate (R)"><svg class="ico"><use href="#i-rotate"/></svg></button>
+        <button class="tool-btn" data-tool="pan" title="Pan (H)"><svg class="ico"><use href="#i-hand"/></svg></button>
+        <span class="palette-sep"></span>
+        <button class="tool-btn" data-zoom="in" title="Zoom in"><svg class="ico"><use href="#i-zoom-in"/></svg></button>
+        <button class="tool-btn" data-zoom="out" title="Zoom out"><svg class="ico"><use href="#i-zoom-out"/></svg></button>
+        <button class="tool-btn" data-zoom="fit" title="Fit view"><svg class="ico"><use href="#i-fit"/></svg></button>
+        <button class="tool-btn" data-zoom="frame" title="Frame selected"><svg class="ico"><use href="#i-frame"/></svg></button>
+      </div>
+      <div class="viewport-tip">click chọn · kéo pan · cuộn/pinch zoom · W/E/R biến đổi</div>
+      <div class="zoom-readout" id="zoom-readout">100%</div>
+    </main>
+
+    <aside class="panel panel-right">
+      <div class="panel-head"><svg class="ico"><use href="#i-edit"/></svg><span>Inspector</span></div>
+      <div id="inspector" class="inspector"></div>
+    </aside>
+  </div>
+
+  <section id="output-bar" class="bottom-bar hidden">
+    <div class="bottom-head"><svg class="ico"><use href="#i-output"/></svg><span>Output</span><button data-hide="output-bar" class="icon-close"><svg class="ico"><use href="#i-close"/></svg></button></div>
+    <div id="output-content" class="bottom-content"></div>
+  </section>
+  <section id="assets-bar" class="bottom-bar hidden">
+    <div class="bottom-head"><svg class="ico"><use href="#i-assets"/></svg><span>Assets</span><button data-hide="assets-bar" class="icon-close"><svg class="ico"><use href="#i-close"/></svg></button></div>
+    <div id="assets-content" class="assets-content"></div>
+  </section>
+
+  <footer class="statusbar">
+    <span id="status-mode">● EDIT</span>
+    <span>FPS <b id="status-fps">0</b></span>
+    <span>Nodes <b id="status-nodes">0</b></span>
+    <span>Time <b id="status-time">0.0s</b></span>
+    <span id="status-tool">TOOL: select</span>
+    <span class="grow"></span>
+    <span id="status-script" class="script-status hidden"></span>
+    <span>Canvas2D runtime · JSON scene</span>
+  </footer>
+
+  <button id="float-exit" class="floating hidden" title="Thoát fullscreen — kéo để di chuyển"><svg class="ico"><use href="#i-exit-full"/></svg></button>
+  <button id="float-ui" class="floating hidden" title="Mở UI Editor — kéo để di chuyển"><svg class="ico"><use href="#i-ui"/></svg></button>
+</div>
+
+<div id="node-editor-modal" class="modal hidden">
+  <div class="modal-box node-editor-box">
+    <div class="modal-head"><b>Node Editor — Rete.js graph</b><button class="icon-close" data-close="node-editor-modal"><svg class="ico"><use href="#i-close"/></svg></button></div>
+    <div class="ne-toolbar">
+      <span class="ne-toolbar-title">Thêm node từ Library bên trái</span>
+      <span class="grow"></span>
+      <select id="ne-graph-select" class="ne-op-select" title="File graph đang mở"></select>
+      <button id="btn-new-var">＋ Biến</button>
+      <button id="btn-del-graph" title="Xóa file graph đang mở">🗑 File</button>
+      <button id="ne-undo" title="Undo (Ctrl+Z)">↶</button>
+      <button id="ne-redo" title="Redo (Ctrl+Shift+Z)">↷</button>
+      <button id="ne-fit">⛶ Fit</button>
+      <button id="ne-zoom-out">−</button>
+      <span id="ne-zoom-label" class="ne-zoom-label">100%</span>
+      <button id="ne-zoom-in">＋</button>
+      <button id="ne-process">▶ Process</button>
+      <button id="ne-save" class="btn primary">Save graph</button>
+    </div>
+    <div id="node-editor-canvas" class="ne-canvas">
+      <aside id="ne-library" class="ne-library"></aside>
+      <div id="ne-world" class="ne-world">
+        <svg id="ne-wires"></svg>
+        <div id="ne-nodes"></div>
+      </div>
+    </div>
+    <div id="ne-status" class="ne-status">Click một output rồi click input để nối · kéo đầu node để di chuyển</div>
+  </div>
+</div>
+
+<div id="node-context" class="node-context hidden">
+  <button data-ctx="copy">Copy</button>
+  <button data-ctx="paste">Paste</button>
+  <button data-ctx="duplicate">Duplicate</button>
+  <button data-ctx="group">Tạo Group cha</button>
+  <button data-ctx="child">Child…</button>
+  <button data-ctx="toworld">To World</button>
+  <div class="menu-sep"></div>
+  <button data-ctx="delete" class="danger-item">Delete</button>
+</div>
+
+<div id="input-mode-popup" class="input-mode-popup hidden"></div>
+
+<div id="graph-modal" class="modal hidden">
+  <div class="modal-box small">
+    <div class="modal-head"><b>Graph mới</b><button class="icon-close" data-close="graph-modal"><svg class="ico"><use href="#i-close"/></svg></button></div>
+    <div class="script-bar">
+      <input id="graph-name-input" placeholder="tên_graph" spellcheck="false" />
+      <button id="graph-create" class="btn primary">Tạo & mở</button>
+    </div>
+    <div id="graph-error" class="script-error"></div>
+  </div>
+</div>
+
+<div id="var-modal" class="modal hidden">
+  <div class="modal-box small">
+    <div class="modal-head"><b>Tạo biến</b><button class="icon-close" data-close="var-modal"><svg class="ico"><use href="#i-close"/></svg></button></div>
+    <div class="script-bar">
+      <input id="var-name" placeholder="tên_biến" spellcheck="false" />
+      <select id="var-scope"><option value="global">global</option><option value="local">local</option></select>
+      <select id="var-type"><option value="number">number</option><option value="boolean">boolean</option><option value="string">string</option><option value="array">array</option><option value="json">json</option></select>
+      <input id="var-default" placeholder="giá trị mặc định" spellcheck="false" />
+      <button id="var-create" class="btn primary">Tạo</button>
+    </div>
+  </div>
+</div>
+
+<div id="scene-modal" class="modal hidden">
+  <div class="modal-box small">
+    <div class="modal-head"><b>New scene</b><button class="icon-close" data-close="scene-modal"><svg class="ico"><use href="#i-close"/></svg></button></div>
+    <div class="script-bar">
+      <input id="scene-name-input" placeholder="ten_scene" spellcheck="false" />
+      <button id="scene-create" class="btn primary">Create</button>
+    </div>
+    <div id="scene-error" class="script-error"></div>
+  </div>
+</div>
+
+<input type="file" id="asset-file" accept="image/*" class="hidden" />
+<input type="file" id="anim-files" accept="image/*" multiple class="hidden" />
+
+<div id="create-modal" class="modal hidden">
+  <div class="modal-box create-box">
+    <div class="modal-head"><b>Create Node</b><button class="icon-close" data-close="create-modal"><svg class="ico"><use href="#i-close"/></svg></button></div>
+    <div class="create-search"><svg class="ico"><use href="#i-search"/></svg><input id="create-search" placeholder="Tìm loại node…" spellcheck="false" /></div>
+    <div class="create-body">
+      <div class="create-cats" id="create-cats">
+        <button class="cat active" data-cat="all">All</button>
+        <button class="cat" data-cat="visual">Visual</button>
+        <button class="cat" data-cat="physics">Physics</button>
+        <button class="cat" data-cat="camera">Camera</button>
+        <button class="cat" data-cat="ui">UI</button>
+        <button class="cat" data-cat="custom">Custom</button>
+      </div>
+      <div class="create-list" id="create-list"></div>
+    </div>
+    <div class="create-foot"><span id="create-desc">Chọn một loại node để thêm vào scene.</span><button id="create-confirm" class="btn primary">Create</button></div>
+  </div>
+</div>
+
+<div id="project-modal" class="modal hidden">
+  <div class="modal-box small">
+    <div class="modal-head"><b>Projects</b><button class="icon-close" data-close="project-modal"><svg class="ico"><use href="#i-close"/></svg></button></div>
+    <div id="project-modal-list" class="menu-project-list project-modal-list"></div>
+    <div class="menu-label">Tạo project mới</div>
+    <div class="script-bar">
+      <input id="project-name-input" placeholder="ten_project" spellcheck="false" />
+      <button id="project-create" class="btn primary">Create</button>
+    </div>
+    <div id="project-error" class="script-error"></div>
+  </div>
+</div>
+
+<input type="file" id="sprite-file" accept="image/*" class="hidden" />
+
+<div id="sprite-modal" class="modal hidden">
+  <div class="modal-box sprite-box">
+    <div class="modal-head"><b>Sprite editor — atlas / crop / nine-slice</b><button class="icon-close" data-close="sprite-modal"><svg class="ico"><use href="#i-close"/></svg></button></div>
+    <div class="sprite-body">
+      <div class="sprite-preview-wrap"><img id="sprite-img" alt="sprite preview"/><div id="sprite-sel" class="sprite-sel hidden"></div></div>
+      <div class="sprite-controls">
+        <div class="sprite-url"><input id="sprite-url" placeholder="asset URL hoặc data URL"/><button id="sprite-pick" class="btn">Load file</button></div>
+        <div class="seg" id="sprite-modes">
+          <button class="active" data-mode="crop"><svg class="ico"><use href="#i-crop"/></svg> Crop</button>
+          <button data-mode="atlas"><svg class="ico"><use href="#i-grid"/></svg> Atlas</button>
+          <button data-mode="nine"><svg class="ico"><use href="#i-panel"/></svg> Nine-slice</button>
+        </div>
+        <div id="sprite-crop-fields" class="sprite-fields">
+          <label>X<input id="crop-x" type="number" value="0"/></label><label>Y<input id="crop-y" type="number" value="0"/></label>
+          <label>W<input id="crop-w" type="number" value="64"/></label><label>H<input id="crop-h" type="number" value="64"/></label>
+        </div>
+        <div id="sprite-atlas-fields" class="sprite-fields hidden">
+          <label>Cols<input id="atlas-cols" type="number" value="4" min="1"/></label><label>Rows<input id="atlas-rows" type="number" value="4" min="1"/></label>
+          <label>Cell W<input id="atlas-cellw" type="number" value="0" min="0"/></label><label>Cell H<input id="atlas-cellh" type="number" value="0" min="0"/></label>
+          <label>Padding<input id="atlas-pad" type="number" value="0" min="0"/></label><label>Frame<input id="atlas-frame" type="number" value="0" min="0"/></label>
+        </div>
+        <div id="sprite-nine-fields" class="sprite-fields hidden">
+          <label>Left<input id="nine-l" type="number" value="12" min="0"/></label><label>Top<input id="nine-t" type="number" value="12" min="0"/></label>
+          <label>Right<input id="nine-r" type="number" value="12" min="0"/></label><label>Bottom<input id="nine-b" type="number" value="12" min="0"/></label>
+        </div>
+        <div class="sprite-actions">
+          <button id="sprite-apply" class="btn primary">Apply to node</button>
+          <button id="sprite-clear" class="btn">Clear settings</button>
+        </div>
+        <div id="sprite-strip-wrap" class="hidden">
+          <div class="sprite-strip-row">
+            <button id="sprite-playpause" class="btn">▶ Preview</button>
+            <span id="sprite-frame-label" class="sprite-frame-label"></span>
+          </div>
+          <div id="sprite-strip" class="sprite-strip"></div>
+        </div>
+        <div class="hint">Kéo trên ảnh để chọn vùng crop. Atlas chia lưới frame cho AnimatedSprite2D. Nine-slice co giữ 4 góc.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="ui-modal" class="ui-editor hidden">
+  <div class="ui-editor-top">
+    <b>UI Editor</b><span class="ui-hint">giao diện riêng · khác game editor</span>
+    <span class="grow"></span>
+    <button id="ui-exit" class="btn">⨯ Exit UI Editor</button>
+    <button class="icon-close" data-close="ui-modal"><svg class="ico"><use href="#i-close"/></svg></button>
+  </div>
+  <div class="ui-editor-scroll">
+  <canvas id="ui-canvas"></canvas>
+
+  <div class="ui-bar" id="ui-bar-create">
+    <div class="ui-bar-head" data-bar-drag="ui-bar-create"><span>UI Kit</span><button data-bar-close="ui-bar-create">×</button></div>
+    <div class="ui-bar-body">
+      <div class="ui-sec">
+        <div class="ui-sec-head">Thêm phần tử</div>
+        <div class="ui-add-grid">
+          <button data-ui-add="button">Button</button>
+          <button data-ui-add="label">Label</button>
+          <button data-ui-add="panel">Panel</button>
+          <button data-ui-add="image">Image</button>
+          <button data-ui-add="input">Input</button>
+          <button data-ui-add="slider">Slider</button>
+          <button data-ui-add="toggle">Toggle</button>
+          <button data-ui-add="progressbar">Progress</button>
+          <button data-ui-add="joystick">Joystick</button>
+          <button data-ui-add="rect">Rect</button>
+          <button data-ui-add="circle">Circle</button>
+        </div>
+      </div>
+      <div class="ui-sec">
+        <div class="ui-sec-head">Công cụ</div>
+        <div class="ui-bar-row">
+          <button class="ui-tool active" data-ui-tool="select">Select</button>
+          <button class="ui-tool" data-ui-tool="move">Move</button>
+          <button class="ui-tool" data-ui-tool="scale">Scale</button>
+          <button class="ui-tool" data-ui-tool="rotate">Rotate</button>
+        </div>
+        <div class="ui-bar-row">
+          <button id="ui-snap" class="active" title="Bám lưới 8px">Snap 8</button>
+          <button id="ui-dup">Duplicate</button>
+          <button id="ui-up">↑ Z</button>
+          <button id="ui-down">↓ Z</button>
+          <button id="ui-del2">Delete</button>
+        </div>
+        <div class="ui-bar-row align-row">
+          <button data-align="left" title="Căn trái">⇤</button>
+          <button data-align="hcenter" title="Căn giữa ngang">↔</button>
+          <button data-align="right" title="Căn phải">⇥</button>
+          <button data-align="top" title="Căn trên">⇧</button>
+          <button data-align="vcenter" title="Căn giữa dọc">↕</button>
+          <button data-align="bottom" title="Căn dưới">⇩</button>
+        </div>
+      </div>
+      <div class="ui-sec">
+        <div class="ui-sec-head">Layout UI</div>
+        <div class="ui-bar-row"><select id="ui-select" title="UI đã lưu"></select></div>
+        <div class="ui-bar-row">
+          <button id="ui-new">New UI</button>
+          <button id="ui-save-as">Save as</button>
+          <button id="ui-del">Delete</button>
+        </div>
+        <label class="ui-show">Hiện trong game <input type="checkbox" id="ui-visible"/></label>
+      </div>
+      <div class="ui-sec">
+        <div class="ui-sec-head">Phân cấp <span id="ui-elem-count" class="badge">0</span></div>
+        <div id="ui-elem-list" class="ui-elem-list"></div>
+      </div>
+      <div class="ui-bar-hint">Kéo đầu dòng để di chuyển thanh · chạm đúp lên phần tử để chọn nhanh · phím mũi tên dịch 8px.</div>
+    </div>
+  </div>
+
+  <div class="ui-bar" id="ui-bar-props">
+    <div class="ui-bar-head" data-bar-drag="ui-bar-props"><span>Properties</span><button data-bar-close="ui-bar-props">×</button></div>
+    <div class="ui-bar-body" id="ui-props">Chọn một phần tử trên canvas để sửa thuộc tính.</div>
+  </div>
+  </div>
+
+  <div class="ui-editor-toggles">
+    <button id="ui-toggle-create" class="active">Create / View</button>
+    <button id="ui-toggle-props" class="active">Properties</button>
+  </div>
+</div>
+
+<div id="script-modal" class="modal hidden">
+  <div class="modal-box script-box">
+    <div class="modal-head"><b>Script editor</b><button class="icon-close" data-close="script-modal"><svg class="ico"><use href="#i-close"/></svg></button></div>
+    <div class="script-bar">
+      <input id="script-name" placeholder="ten_script" spellcheck="false" />
+      <button id="script-save" class="btn primary">Save & run</button>
+      <button id="script-delete" class="btn">Delete</button>
+    </div>
+    <div class="script-main">
+      <div class="script-snippets">
+        <div class="snip-title">Snippets</div>
+        <button data-snippet="move">Move</button>
+        <button data-snippet="orbit">Orbit</button>
+        <button data-snippet="pulse">Pulse</button>
+        <button data-snippet="timer">Timer</button>
+        <button data-snippet="key">Key input</button>
+        <div class="snip-title">API</div>
+        <code>n · dt · time<br/>api.clamp/lerp<br/>rand/wrap/toward<br/>vars · engine</code>
+      </div>
+      <div class="script-code-wrap">
+        <div id="script-gutter" class="script-gutter"></div>
+        <textarea id="script-code" spellcheck="false" placeholder="// chay moi frame&#10;// tham so: n, dt, time, api, vars, engine"></textarea>
+      </div>
+    </div>
+    <div class="script-status"><span id="script-pos">Ln 1, Col 1</span><span id="script-count">0 lines · 0 chars</span></div>
+    <div id="script-error" class="script-error"></div>
+  </div>
+</div>
+
+<div id="export-modal" class="modal hidden">
+  <div class="modal-box">
+    <div class="modal-head"><b>Scene JSON</b><button class="icon-close" data-close="export-modal"><svg class="ico"><use href="#i-close"/></svg></button></div>
+    <textarea id="export-text" readonly spellcheck="false"></textarea>
+    <div class="modal-actions">
+      <button id="export-copy" class="btn primary">Copy</button>
+      <button id="export-download" class="btn">Download .json</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="./js/app.js"></script>
+</body>
+</html>

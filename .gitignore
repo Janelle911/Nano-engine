@@ -1,0 +1,5 @@
+node_modules/
+projects/*/build/
+*.zip
+.DS_Store
+$TMPDIR/

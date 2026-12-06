@@ -1,0 +1,22 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      rete:
+        specifier: 1.5.2
+        version: 1.5.2
+
+packages:
+
+  rete@1.5.2:
+    resolution: {integrity: sha512-eUoBubPkhPAJ1dDmVER5uVD1gDM1xEvAD6aMq/E0hgjFyUiIi+twvJjaB2Xc1ZX4DV7QJ9XpB5taiWgurZGwNg==}
+
+snapshots:
+
+  rete@1.5.2: {}

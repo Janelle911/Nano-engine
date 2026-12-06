@@ -1,0 +1,12 @@
+{
+  "name": "nanoengine-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bridge": "node server.mjs"
+  },
+  "dependencies": {
+    "rete": "1.5.2"
+  }
+}

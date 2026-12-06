@@ -1,0 +1,2569 @@
+import { Engine, BEHAVIORS } from "./engine.js";
+import defaultScene from "./scene.js";
+import { initNodeEditor, openNodeEditor, bindNodeEditorUI, graphTick, uiEvent, invalidateGraph, nodeTouchEvent, collisionEvent, joystickEvent, textChangedEvent, listGraphFiles, switchGraphFile, createGraphFile, deleteGraphFile, flushGraph, resetGraphRuntime, createLocalGraph, deleteLocalGraph, sliderEvent, toggleEvent, inputEvent } from "./nodeeditor.js";
+
+const $ = (sel) => document.querySelector(sel);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const canvas = $("#game-canvas");
+const engine = new Engine(canvas, {
+  onTick: syncStatus,
+  onScriptError: handleScriptError,
+  onGraphTick: (dt) => graphTick(dt),
+  onResetGraph: () => resetGraphRuntime(),
+  onUIClick: (id) => uiEvent("click", id),
+  onUILayoutChanged: (id) => syncUILayoutFromScene(id),
+  onNodeTouch: (phase, nodeId, x, y) => nodeTouchEvent(phase, nodeId, x, y),
+  onCollision: (phase, aId, bId) => collisionEvent(phase, aId, bId),
+  onUIJoystick: (id, x, y) => joystickEvent(id, x, y),
+  onUISlider: (id) => sliderEvent(id),
+  onUIToggle: (id) => toggleEvent(id),
+  onUIInput: (id) => inputEvent(id),
+  onTextChanged: (id, value) => textChangedEvent(id, value),
+  onUIHover: (id, phase) => uiEvent(phase, id),
+  onLoadScene: (target) => loadSceneByName(target),
+  getCurrentScene: () => {
+    const s = sceneLibrary.find((x) => x.id === activeSceneId);
+    return s ? { id: s.id, name: s.name } : { id: activeSceneId, name: engine.scene?.name || "" };
+  },
+});
+engine.loadScene(defaultScene);
+$("#project-name").textContent = defaultScene.name;
+
+const ICONS = {
+  group: "i-group", rect: "i-rect", circle: "i-circle", ring: "i-ring", text: "i-text", ship: "i-ship",
+  screen: "i-screen", sprite: "i-image", animated: "i-film", polygon: "i-polygon", line: "i-line",
+  shapeCollision: "i-area", circleCollision: "i-circle", textinput: "i-text",
+  particles: "i-particles", area: "i-area", camera2d: "i-camera", panel: "i-panel", audio: "i-audio",
+};
+const icon = (name, cls = "ico") => `<svg class="${cls}"><use href="#${name}"/></svg>`;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+let currentTool = "select";
+let viewLocked = true; // mac dinh khoa zoom/pan/pinch khi dang chay
+var selectedUI = null; // khai báo sớm để applyScene() dùng được trước khi đoạn UI editor khởi tạo
+
+/** Tham so cua tung behavior - hien trong inspector khi behavior duoc bat */
+const BEHAVIOR_PARAMS = {
+  spin: [{ key: "spinSpeed", label: "Tốc độ", def: 45 }],
+  bob: [{ key: "bobSpeed", label: "Tần số", def: 2 }, { key: "bobAmount", label: "Biên độ", def: 20 }, { key: "phase", label: "Phase", def: 0 }],
+  pulse: [{ key: "pulseSpeed", label: "Tần số", def: 3 }, { key: "pulseAmount", label: "Biên độ", def: 0.15, step: 0.01 }],
+  orbit: [{ key: "orbitRadius", label: "Bán kính", def: 120 }, { key: "orbitSpeed", label: "Tốc độ", def: 1, step: 0.05 }, { key: "orbitCenterX", label: "Tâm X", def: 0 }, { key: "orbitCenterY", label: "Tâm Y", def: 0 }, { key: "phase", label: "Phase", def: 0, step: 0.1 }],
+  drift: [{ key: "driftSpeed", label: "Tốc độ", def: 60 }, { key: "driftMax", label: "Giới hạn", def: 520 }],
+  bounce: [{ key: "vx", label: "Vận tốc X", def: 40 }, { key: "vy", label: "Vận tốc Y", def: 30 }],
+  followCamera: [{ key: "cameraZoom", label: "Zoom camera", def: 1, step: 0.05 }],
+};
+
+function animClipOf(n) {
+  if (!n.clips) n.clips = {};
+  const name = n.currentClip || Object.keys(n.clips)[0] || "default";
+  if (!n.clips[name]) n.clips[name] = { frames: [...(n.frames || [])], fps: n.fps || 8, loop: "loop" };
+  n.currentClip = name;
+  return { name, clip: n.clips[name] };
+}
+
+function selectField(label, key, value, options) {
+  return `<label class="field"><span>${esc(label)}</span><select data-key="${esc(key)}">${options.map((o) => `<option value="${esc(o)}" ${value === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`;
+}
+
+function paramFields(n) {
+  return (n.behaviors || []).map((b) => {
+    const defs = BEHAVIOR_PARAMS[b] || [];
+    if (!defs.length) return "";
+    return `<div class="param-title">${esc(b)}</div>` + defs.map((d) =>
+      `<label class="param"><span>${esc(d.label)}</span><input data-key="${esc(d.key)}" type="number" step="${d.step || 1}" value="${esc(n[d.key] ?? d.def)}"></label>`
+    ).join("");
+  }).join("");
+}
+
+/* ---------------- Scene tree ---------------- */
+function renderTree() {
+  const rows = [];
+  const walk = (parentId, depth) => {
+    for (const n of engine.nodes.filter((x) => (x.parentId || null) === parentId)) {
+      rows.push({ n, depth });
+      walk(n.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  for (const n of engine.nodes) if (!rows.some((r) => r.n === n)) rows.push({ n, depth: 0 });
+
+  $("#scene-tree").innerHTML = rows.map(({ n, depth }) => `
+    <div class="tree-row ${n.id === engine.selectedId ? "selected" : ""}" data-id="${esc(n.id)}" style="padding-left:${8 + depth * 14}px">
+      ${icon(ICONS[n.kind] || "i-group")}
+      <span class="name">${esc(n.name || n.kind)}</span>
+      ${(n.behaviors || []).length ? `<span class="tag">${n.behaviors.length}</span>` : ""}
+    </div>`).join("");
+
+  $("#scene-tree").querySelectorAll(".tree-row").forEach((row) => {
+    row.addEventListener("click", () => {
+      engine.select(row.dataset.id);
+      renderTree();
+      renderInspector();
+    });
+  });
+  $("#node-count").textContent = engine.nodes.length;
+  syncStatus();
+}
+
+/* Giữ lâu vào một dòng trong Scene bar -> mở cùng menu ngữ cảnh như ở viewport */
+let treeLpTimer = null;
+let treeLpAt = null;
+function clearTreeLp() {
+  if (treeLpTimer) { clearTimeout(treeLpTimer); treeLpTimer = null; }
+  treeLpAt = null;
+}
+$("#scene-tree").addEventListener("pointerdown", (e) => {
+  const row = e.target.closest(".tree-row");
+  if (!row) return;
+  const id = row.dataset.id;
+  const at = { x: e.clientX, y: e.clientY };
+  treeLpAt = at;
+  clearTreeLp();
+  treeLpAt = at;
+  treeLpTimer = setTimeout(() => {
+    treeLpTimer = null;
+    const node = engine.getNode(id);
+    if (!node) return;
+    engine.select(id);
+    renderTree();
+    renderInspector();
+    openNodeContext(node, at.x, at.y);
+    try { navigator.vibrate?.(25); } catch {}
+  }, 450);
+});
+$("#scene-tree").addEventListener("contextmenu", (e) => e.preventDefault());
+window.addEventListener("pointermove", (e) => {
+  if (treeLpTimer && treeLpAt && Math.hypot(e.clientX - treeLpAt.x, e.clientY - treeLpAt.y) > 12) clearTreeLp();
+});
+window.addEventListener("pointerup", clearTreeLp);
+window.addEventListener("pointercancel", clearTreeLp);
+
+/* ---------------- Inspector ---------------- */
+function field(label, key, value, type = "text", extra = "") {
+  if (type === "checkbox") {
+    return `<label class="field check"><input type="checkbox" data-key="${esc(key)}" ${value ? "checked" : ""}><span>${esc(label)}</span></label>`;
+  }
+  return `<label class="field"><span>${esc(label)}</span><input data-key="${esc(key)}" type="${type}" value="${esc(value)}" ${extra}></label>`;
+}
+
+function renderInspector() {
+  const n = engine.selected;
+  if (!n) {
+    $("#inspector").innerHTML = `<div class="empty">Chọn một node trong Scene tree để sửa thuộc tính</div>`;
+    return;
+  }
+  $("#inspector").innerHTML = `
+    <div class="obj-head">${icon(ICONS[n.kind] || "i-group")}<div><b>${esc(n.name || n.kind)}</b><small>${esc(n.kind)} · ${esc(n.id)}</small></div></div>
+    <div class="section">Transform</div>
+    <div class="grid2">
+      ${field("X", "x", n.x, "number", "step=1")}
+      ${field("Y", "y", n.y, "number", "step=1")}
+      ${field("Rotation", "rotation", n.rotation || 0, "number", "step=1")}
+      ${field("Scale", "scale", n.scale ?? 1, "number", "step=0.05")}
+    </div>
+    ${field("Z order", "z", n.z || 0, "number", "step=1")}
+    <label class="field"><span>Parent</span><select id="node-parent">
+      <option value="">— none —</option>
+      ${engine.nodes.filter((o) => o.id !== n.id && !["screen", "panel"].includes(o.kind) && !isDescendantOf(o, n)).map((o) => `<option value="${esc(o.id)}" ${n.parentId === o.id ? "selected" : ""}>${esc(o.name || o.id)}</option>`).join("")}
+    </select></label>
+    ${!["screen", "panel"].includes(n.kind) ? `<label class="field"><span>Body</span><select id="node-bodytype">
+      <option value="">— none —</option>
+      ${["fixed", "static", "dynamic"].map((t) => `<option value="${t}" ${(n.bodyType || "") === t ? "selected" : ""}>${t}</option>`).join("")}
+    </select></label>` : ""}
+    <div class="section">Appearance</div>
+    ${field("Name", "name", n.name || "", "text")}
+    ${field("Color", "color", n.color || "#ffffff", "color")}
+    ${!["screen", "panel"].includes(n.kind) ? `${field("Collider", "collider", !!n.collider, "checkbox")}${field("Mass", "mass", n.mass ?? 1, "number", "step=0.1")}${["area", "shapeCollision", "circleCollision"].includes(n.kind) || n.collider ? `<div class="grid2">${field("Layer", "layer", n.layer ?? 0, "number")}${field("Mask", "mask", n.mask ?? 65535, "number")}${field("Restitution", "restitution", n.restitution ?? 0.2, "number", "step=0.05")}${field("Friction", "friction", n.friction ?? 0.3, "number", "step=0.05")}</div>` : ""}${field("Dynamic", "dynamic", !!n.dynamic, "checkbox")}${field("Gravity scale", "gravityScale", n.gravityScale ?? 1, "number", "step=0.1")}` : ""}
+    ${n.kind === "audio" ? `<div class="section">Audio</div>${field("Asset URL", "asset", n.asset || "", "text")}${field("Volume", "volume", n.volume ?? 1, "number", "step=0.05")}${field("Pitch", "pitch", n.pitch ?? 1, "number", "step=0.05")}${field("Loop", "loop", !!n.loop, "checkbox")}` : ""}
+    ${n.kind === "rect" ? `<div class="grid2">${field("Width", "width", n.width || 80, "number")}${field("Height", "height", n.height || 80, "number")}</div>` : ""}
+    ${n.kind === "circle" || n.kind === "ring" ? `<div class="grid2">${field("Radius", "radius", n.radius || 40, "number")}${field("Thickness", "thickness", n.thickness || 3, "number", "step=0.5")}</div>` : ""}
+    ${n.kind === "text" || n.kind === "screen" ? `${field("Text", "text", n.text || "", "text")}${field("Font size", "fontSize", n.fontSize || 20, "number")}` : ""}
+    ${n.kind === "ship" ? field("Size", "size", n.size || 1, "number", "step=0.1") : ""}
+    ${n.kind === "textinput" ? `<div class="section">Text Input</div>${field("Value", "value", n.value || "", "text")}${field("Placeholder", "placeholder", n.placeholder || "", "text")}<div class="grid2">${field("Width", "width", n.width || 200, "number")}${field("Height", "height", n.height || 36, "number")}</div>` : ""}
+    ${n.kind === "camera2d" ? field("Zoom", "zoom", n.zoom ?? 1, "number", "step=0.05") : ""}
+    ${n.kind === "camera2d" ? `
+      <div class="section">UI theo Camera</div>
+      ${field("Show UI", "__uiVisible", !!engine.scene.uiVisible, "checkbox")}
+      ${(engine.scene.ui || []).filter((u) => u.anchorNode === n.id).map((u) => `<div class="field"><span>${esc(u.name || u.text || u.type)}</span><button class="mini-btn" data-unanchor="${esc(u.id)}">Gỡ neo</button></div>`).join("")}
+      <button class="mini-btn" id="cam-add-ui">＋ Thêm UI neo vào Camera2D</button>` : ""}
+    ${["sprite", "animated"].includes(n.kind) ? `
+      <div class="section">Sprite</div>
+      ${field("Asset URL", "asset", n.asset || "", "text")}
+      <button class="mini-btn" id="pick-asset">Choose image…</button>
+      <button class="mini-btn" id="open-sprite-editor">Open sprite editor…</button>
+      <div class="grid2">${field("Width", "width", n.width || 64, "number")}${field("Height", "height", n.height || 64, "number")}</div>
+      ${field("Flip H", "flipH", !!n.flipH, "checkbox")}${field("Flip V", "flipV", !!n.flipV, "checkbox")}` : ""}
+    ${n.kind === "animated" ? (() => { const ac = animClipOf(n); return `
+      <div class="section">Animation</div>
+      <label class="field"><span>Clip</span><select id="anim-clip">${Object.keys(n.clips).map((cn) => `<option value="${esc(cn)}" ${cn === ac.name ? "selected" : ""}>${esc(cn)}</option>`).join("")}</select></label>
+      <div class="grid2">${field("FPS", "animFps", ac.clip.fps || 8, "number")}<label class="field"><span>Loop</span><select id="anim-loop">${["loop", "once", "pingpong"].map((m) => `<option value="${m}" ${m === (ac.clip.loop || "loop") ? "selected" : ""}>${m}</option>`).join("")}</select></label></div>
+      ${field("Frames (phẩy)", "animFrames", (ac.clip.frames || []).join(", "), "text")}
+      <div class="script-actions"><button id="anim-add-clip">＋ Clip</button><button id="anim-del-clip">Xóa clip</button></div>
+      <button class="mini-btn" id="anim-import-files">Import nhiều ảnh…</button>`; })() : ""}
+    ${["polygon", "line"].includes(n.kind) ? `
+      <div class="section">Geometry</div>
+      ${field("Points (x,y;…)", "pointsText", (n.points || []).map((pt) => pt.join(",")).join("; "), "text")}
+      ${field("Thickness", "thickness", n.thickness || 3, "number")}` : ""}
+    ${n.kind === "particles" ? `
+      <div class="section">Particles</div>
+      <div class="grid2">
+        ${field("Rate", "rate", n.rate || 20, "number")}${field("Life", "life", n.life || 1.5, "number", "step=0.1")}
+        ${field("Speed", "speed", n.speed || 70, "number")}${field("Spread", "spread", n.spread || 70, "number")}
+        ${field("Gravity", "gravity", n.gravity || 90, "number")}${field("Size", "size", n.size || 3, "number", "step=0.5")}
+      </div>` : ""}
+    ${["area", "shapeCollision", "circleCollision"].includes(n.kind) ? `
+      <div class="section">Collision</div>
+      ${selectField("Shape", "shape", n.shape || "rect", ["rect", "circle"])}
+      <div class="grid2">${field("Width", "width", n.width || 80, "number")}${field("Height", "height", n.height || 50, "number")}${field("Radius", "radius", n.radius || 40, "number")}</div>` : ""}
+    ${n.kind === "panel" ? `<div class="section">Panel</div><div class="grid2">${field("Width", "width", n.width || 160, "number")}${field("Height", "height", n.height || 60, "number")}</div>` : ""}
+    <div class="section">Behaviors</div>
+    <div class="checks">${Object.keys(BEHAVIORS).map((b) => field(b, "behavior:" + b, (n.behaviors || []).includes(b), "checkbox")).join("")}</div>
+    ${paramFields(n)}
+    <div class="section">Script</div>
+    <select id="node-script" class="script-select">
+      <option value="">— none —</option>
+      ${Object.keys(engine.scene.scripts || {}).map((s) => `<option value="${esc(s)}" ${n.script === s ? "selected" : ""}>${esc(s)}</option>`).join("")}
+    </select>
+    <label class="field"><span>Graph</span><select id="node-graph">
+      <option value="">— none —</option>
+      <option value="__local__" ${n.graph === "__local__" || n.graph === "local" ? "selected" : ""}>Local (node này)</option>
+      ${[...new Set(["main", ...Object.keys(engine.scene.graphs || {})])].map((gn) => `<option value="${esc(gn)}" ${n.graph === gn ? "selected" : ""}>${esc(gn)}</option>`).join("")}
+    </select></label>
+    <div class="section">Local Graphs</div>
+    <div class="local-list">
+      ${Object.keys(n.localGraphs || {}).map((gname) => `<div class="local-row"><span>${esc(gname)}</span><button data-open-local="${esc(gname)}">Mở</button><button data-del-local="${esc(gname)}">×</button></div>`).join("") || `<div class="hint">Chưa có local graph.</div>`}
+    </div>
+    <div class="local-new"><input id="new-local-name" placeholder="tên graph mới"/><button id="new-local-graph" class="mini-btn">＋</button></div>
+    <div class="script-actions">
+      <button id="script-edit" class="attach">✎ Edit</button>
+      <button id="script-new">＋ New</button>
+    </div>
+    <div class="hint">Script chạy mỗi frame. Biến <b>vars</b> tồn tại giữa các frame.</div>`;
+
+  $("#inspector").querySelectorAll("[data-key]").forEach((input) => {
+    const applyField = () => {
+      const key = input.dataset.key;
+      if (key === "animFps") { animClipOf(n).clip.fps = parseFloat(input.value) || 8; if (!engine.playing) engine.render(); return; }
+      if (key === "animFrames") { animClipOf(n).clip.frames = input.value.split(",").map((x) => x.trim()).filter(Boolean); if (!engine.playing) engine.render(); return; }
+      if (key === "__uiVisible") {
+        engine.scene.uiVisible = input.checked;
+        engine.showUI = input.checked;
+        if (!engine.playing) engine.render();
+        return;
+      }
+      if (key.startsWith("behavior:")) {
+        const b = key.slice(9);
+        n.behaviors = n.behaviors || [];
+        if (input.checked && !n.behaviors.includes(b)) n.behaviors.push(b);
+        if (!input.checked) n.behaviors = n.behaviors.filter((x) => x !== b);
+      } else if (key === "framesText") {
+        n.frames = input.value.split(",").map((s) => s.trim()).filter(Boolean);
+      } else if (key === "pointsText") {
+        n.points = input.value.split(";").map((s) => s.trim().split(",").map(Number))
+          .filter((pt) => pt.length === 2 && pt.every((v) => Number.isFinite(v)));
+      } else if (input.type === "checkbox") n[key] = input.checked;
+      else if (input.type === "number") n[key] = parseFloat(input.value) || 0;
+      else n[key] = input.value;
+      if (["x", "y", "rotation", "scale"].includes(key)) engine.snapshotBase(n);
+      renderTree();
+      if (key.startsWith("behavior:")) renderInspector();
+      if (!engine.playing) engine.render();
+    };
+    input.addEventListener("input", applyField);
+    input.addEventListener("change", applyField);
+  });
+
+  const pick = $("#pick-asset");
+  if (pick) pick.addEventListener("click", () => {
+    window.__pendingAssetNode = n.id;
+    $("#asset-file").click();
+  });
+  const spriteBtn = $("#open-sprite-editor");
+  if (spriteBtn) spriteBtn.addEventListener("click", () => openSpriteEditor());
+  const clipSel = $("#anim-clip");
+  if (clipSel) clipSel.addEventListener("change", () => { n.currentClip = clipSel.value; n._animTime = 0; renderInspector(); });
+  const loopSel = $("#anim-loop");
+  if (loopSel) loopSel.addEventListener("change", () => { animClipOf(n).clip.loop = loopSel.value; });
+  const addClipBtn = $("#anim-add-clip");
+  if (addClipBtn) addClipBtn.addEventListener("click", () => {
+    const ac = animClipOf(n);
+    let nm = "clip" + (Object.keys(n.clips).length + 1);
+    while (n.clips[nm]) nm += "x";
+    n.clips[nm] = { frames: [...(ac.clip.frames || [])], fps: ac.clip.fps || 8, loop: "loop" };
+    n.currentClip = nm;
+    n._animTime = 0;
+    renderInspector();
+  });
+  const delClipBtn = $("#anim-del-clip");
+  if (delClipBtn) delClipBtn.addEventListener("click", () => {
+    const ac = animClipOf(n);
+    if (Object.keys(n.clips).length <= 1) return;
+    delete n.clips[ac.name];
+    n.currentClip = Object.keys(n.clips)[0];
+    renderInspector();
+  });
+  const impBtn = $("#anim-import-files");
+  if (impBtn) impBtn.addEventListener("click", () => {
+    window.__pendingAnimNode = n.id;
+    $("#anim-files").click();
+  });
+  const camAddUi = $("#cam-add-ui");
+  if (camAddUi) camAddUi.addEventListener("click", () => {
+    const u = uiDefaults("button");
+    u.anchorNode = n.id;
+    u.anchorOffset = { x: 0, y: 0 };
+    engine.scene.ui = engine.scene.ui || [];
+    engine.scene.ui.push(u);
+    syncUIIntoLibrary();
+    engine.scene.uiVisible = true;
+    engine.showUI = true;
+    renderInspector();
+    engine.render();
+  });
+  document.querySelectorAll("[data-unanchor]").forEach((b) => b.addEventListener("click", () => {
+    const u = (engine.scene.ui || []).find((x) => x.id === b.dataset.unanchor);
+    if (u) {
+      delete u.anchorNode;
+      delete u.anchorOffset;
+      syncUIIntoLibrary();
+      renderInspector();
+      engine.render();
+    }
+  }));
+
+  $("#node-script").addEventListener("change", (e) => {
+    n.script = e.target.value || undefined;
+  });
+  const bodySel = $("#node-bodytype");
+  if (bodySel) bodySel.addEventListener("change", () => {
+    n.bodyType = bodySel.value || undefined;
+    if (bodySel.value === "dynamic") n.dynamic = true;
+    else delete n.dynamic;
+    renderInspector();
+  });
+  const graphSel = $("#node-graph");
+  if (graphSel) graphSel.addEventListener("change", (e) => {
+    n.graph = e.target.value || undefined;
+    renderInspector();
+  });
+  document.querySelectorAll("[data-open-local]").forEach((b) => b.addEventListener("click", () => openNodeEditor(n.id, b.dataset.openLocal)));
+  document.querySelectorAll("[data-del-local]").forEach((b) => b.addEventListener("click", () => { deleteLocalGraph(n.id, b.dataset.delLocal); renderInspector(); }));
+  const newLocalBtn = $("#new-local-graph");
+  if (newLocalBtn) newLocalBtn.addEventListener("click", () => {
+    const nm = $("#new-local-name")?.value || "graph";
+    const created = createLocalGraph(n.id, nm);
+    renderInspector();
+    if (created) openNodeEditor(n.id, created);
+  });
+  const parentSel = $("#node-parent");
+  if (parentSel) parentSel.addEventListener("change", (e) => {
+    const parent = e.target.value ? engine.getNode(e.target.value) : null;
+    if (reparentPreserveWorld(n, parent)) {
+      engine.render();
+      renderTree();
+      renderInspector();
+    }
+  });
+  $("#script-edit").addEventListener("click", () => openScriptModal(n.script || "", false));
+  $("#script-new").addEventListener("click", () => openScriptModal("", true));
+}
+
+/* ---------------- Script editor ---------------- */
+let editingScript = "";
+let modalAttach = false;
+
+function handleScriptError(err) {
+  const box = $("#script-error");
+  const badge = $("#status-script");
+  if (!err) {
+    const first = [...engine.scriptErrors.values()][0];
+    if (!first) { box.textContent = ""; badge.classList.add("hidden"); return; }
+    err = first;
+  }
+  box.textContent = `${err.name}: ${err.message}`;
+  nativeConsole.error("script", err.name, err.message);
+  badge.textContent = `⚠ script: ${err.name}`;
+  badge.dataset.name = err.name;
+  badge.classList.remove("hidden");
+}
+
+function openScriptModal(name, attach) {
+  editingScript = name;
+  modalAttach = attach;
+  $("#script-name").value = name;
+  $("#script-code").value = (engine.scene.scripts || {})[name] || "";
+  $("#script-error").textContent = "";
+  $("#script-modal").classList.remove("hidden");
+  updateScriptGutter();
+  updateScriptPos();
+  $("#script-code").focus();
+}
+
+$("#script-save")?.addEventListener("click", saveScript);
+$("#script-delete")?.addEventListener("click", deleteScript);
+$("#status-script")?.addEventListener("click", (e) => openScriptModal(e.currentTarget.dataset.name || "", false));
+
+function saveScript() {
+  let name = $("#script-name").value.trim().replace(/[^A-Za-z0-9_]/g, "_");
+  if (!name) {
+    const base = (engine.selected?.name || "script").replace(/[^A-Za-z0-9_]/g, "_") || "script";
+    name = base + "_" + Math.random().toString(36).slice(2, 6);
+    $("#script-name").value = name;
+  }
+  engine.scene.scripts = engine.scene.scripts || {};
+  engine.scene.scripts[name] = $("#script-code").value;
+  editingScript = name;
+  engine.reloadScripts();
+  if (modalAttach && engine.selected) engine.selected.script = name;
+  console.log(`[script] đã lưu "${name}"${modalAttach && engine.selected ? " cho " + (engine.selected.name || engine.selected.id) : ""}`);
+  $("#script-modal").classList.add("hidden");
+  renderInspector();
+  syncStatus();
+}
+
+function deleteScript() {
+  const name = editingScript || $("#script-name").value.trim();
+  if (!name || !(engine.scene.scripts || {})[name]) return;
+  delete engine.scene.scripts[name];
+  for (const n of engine.nodes) if (n.script === name) delete n.script;
+  engine.reloadScripts();
+  $("#script-modal").classList.add("hidden");
+  renderInspector();
+  syncStatus();
+}
+
+/* ---------------- Status ---------------- */
+function syncStatus() {
+  $("#status-mode").textContent = engine.playing ? "● PLAY" : "● EDIT";
+  $("#status-mode").classList.toggle("playing", engine.playing);
+  $("#status-fps").textContent = engine.fps;
+  $("#status-nodes").textContent = engine.nodes.length;
+  $("#status-time").textContent = engine.time.toFixed(1) + "s";
+  const play = $("#btn-play");
+  play.innerHTML = icon(engine.playing ? "i-pause" : "i-play");
+  play.classList.toggle("pause", engine.playing);
+  $("#status-tool").textContent = "TOOL: " + currentTool;
+  const pal = document.querySelector(".tool-palette");
+  if (pal) pal.style.display = engine.playing ? "none" : "flex";
+  $("#zoom-readout").textContent = Math.round(engine.view.zoom * 100) + "%";
+}
+
+/* ---------------- Toolbar ---------------- */
+$("#btn-play").addEventListener("click", () => { engine.toggle(); syncStatus(); });
+$("#btn-step").addEventListener("click", () => { engine.pause(); engine.step(); syncStatus(); });
+$("#btn-reset").addEventListener("click", () => { engine.reset(); syncStatus(); renderInspector(); });
+$("#btn-grid").addEventListener("click", (e) => {
+  engine.showGrid = !engine.showGrid;
+  e.currentTarget.classList.toggle("active", engine.showGrid);
+});
+$("#btn-delete").addEventListener("click", () => {
+  if (!engine.selectedId) return;
+  engine.removeNode(engine.selectedId);
+  renderTree();
+  renderInspector();
+});
+
+/** Danh muc node kieu Godot: moi type co icon, mo ta va gia tri mac dinh */
+const NODE_TYPES = [
+  { id: "group", name: "Node2D", cat: "custom", icon: "i-group", desc: "Nhom transform cha/con", defaults: { name: "Node2D", color: "#7f8caa" } },
+  { id: "rect", name: "RectShape", cat: "visual", icon: "i-rect", desc: "Hinh chu nhat bo goc", defaults: { name: "RectShape", width: 80, height: 40, radius: 8, color: "#5b8cff" } },
+  { id: "circle", name: "CircleShape", cat: "visual", icon: "i-circle", desc: "Hinh tron don", defaults: { name: "CircleShape", radius: 34, color: "#ff9f68" } },
+  { id: "ring", name: "Ring", cat: "visual", icon: "i-ring", desc: "Vong tron chi net", defaults: { name: "Ring", radius: 70, thickness: 2, color: "#6ee7ff" } },
+  { id: "sprite", name: "Sprite2D", cat: "visual", icon: "i-image", desc: "Anh tinh tu asset/URL", defaults: { name: "Sprite2D", width: 64, height: 64, color: "#ffffff", asset: "", flipH: false, flipV: false } },
+  { id: "animated", name: "AnimatedSprite2D", cat: "visual", icon: "i-film", desc: "Animation tu chuoi anh + FPS", defaults: { name: "AnimatedSprite2D", width: 64, height: 64, fps: 8, frames: [], color: "#ffffff" } },
+  { id: "polygon", name: "Polygon2D", cat: "visual", icon: "i-polygon", desc: "Da giac tuy bien diem", defaults: { name: "Polygon2D", points: [[-30, 20], [0, -30], [30, 20]], color: "#6ee7ff" } },
+  { id: "line", name: "Line2D", cat: "visual", icon: "i-line", desc: "Duong noi cac diem", defaults: { name: "Line2D", points: [[-40, 20], [0, -20], [40, 20]], thickness: 3, color: "#ffc766" } },
+  { id: "particles", name: "Particles2D", cat: "visual", icon: "i-particles", desc: "Emitter hat co gravity", defaults: { name: "Particles2D", rate: 24, life: 1.4, speed: 70, spread: 70, gravity: 90, size: 3, color: "#ffd166" } },
+  { id: "area", name: "Area2D", cat: "physics", icon: "i-area", desc: "Vung va cham (debug outline)", defaults: { name: "Area2D", shape: "rect", width: 80, height: 50, radius: 40, color: "#ffc766", opacity: 0.12 } },
+  { id: "shapeCollision", name: "ShapeCollision", cat: "physics", icon: "i-area", desc: "Collider hinh hop (debug)", defaults: { name: "ShapeCollision", shape: "rect", width: 80, height: 50, color: "#ffc766", opacity: 0.12 } },
+  { id: "circleCollision", name: "CircleCollision", cat: "physics", icon: "i-circle", desc: "Collider hinh tron (debug)", defaults: { name: "CircleCollision", shape: "circle", radius: 40, color: "#ffc766", opacity: 0.12 } },
+  { id: "camera2d", name: "Camera2D", cat: "camera", icon: "i-camera", desc: "Camera follow node nay", defaults: { name: "Camera2D", color: "#6ea8ff", zoom: 1 } },
+  { id: "text", name: "Label", cat: "ui", icon: "i-text", desc: "Text trong the gioi", defaults: { name: "Label", text: "New text", fontSize: 22, color: "#e8edf7" } },
+  { id: "screen", name: "CanvasLayer Label", cat: "ui", icon: "i-screen", desc: "Text co dinh tren man hinh", defaults: { name: "CanvasLayer Label", screen: true, x: 16, y: 16, text: "HUD", fontSize: 14, color: "#7cf7c4" } },
+  { id: "panel", name: "Panel", cat: "ui", icon: "i-panel", desc: "Khung UI screen-space", defaults: { name: "Panel", screen: true, x: 16, y: 16, width: 160, height: 60, color: "#121722" } },
+  { id: "textinput", name: "TextInput", cat: "ui", icon: "i-text", desc: "O nhap chu khi Play", defaults: { name: "TextInput", kind: "textinput", screen: true, x: 16, y: 16, width: 200, height: 36, value: "", placeholder: "Nhập...", fontSize: 14, color: "#121722" } },
+  { id: "ship", name: "Ship (custom)", cat: "custom", icon: "i-ship", desc: "Tau mau co flame", defaults: { name: "Ship", size: 1, color: "#7cf7c4" } },
+  { id: "audio", name: "AudioStreamPlayer", cat: "custom", icon: "i-audio", desc: "Node am thanh (placeholder)", defaults: { name: "AudioStreamPlayer", asset: "" } },
+];
+
+let createCat = "all";
+let pickedType = null;
+
+function openCreate() {
+  createCat = "all";
+  pickedType = null;
+  $("#create-search").value = "";
+  document.querySelectorAll("#create-cats .cat").forEach((b) => b.classList.toggle("active", b.dataset.cat === "all"));
+  $("#create-desc").textContent = "Chọn một loại node để thêm vào scene.";
+  $("#create-modal").classList.remove("hidden");
+  renderCreateList();
+  $("#create-search").focus();
+}
+
+function renderCreateList() {
+  const q = $("#create-search").value.trim().toLowerCase();
+  const types = NODE_TYPES.filter((t) =>
+    (createCat === "all" || t.cat === createCat) &&
+    (!q || t.name.toLowerCase().includes(q) || t.id.includes(q) || t.desc.toLowerCase().includes(q))
+  );
+  $("#create-list").innerHTML = types.map((t) => `
+    <button class="node-card ${pickedType === t.id ? "selected" : ""}" data-type="${esc(t.id)}">
+      ${icon(t.icon)}<span><b>${esc(t.name)}</b><small>${esc(t.desc)}</small></span>
+    </button>`).join("");
+  $("#create-list").querySelectorAll(".node-card").forEach((b) => b.addEventListener("click", () => {
+    pickedType = b.dataset.type;
+    const t = NODE_TYPES.find((x) => x.id === pickedType);
+    $("#create-desc").textContent = t ? `${t.name} — ${t.desc}` : "";
+    renderCreateList();
+  }));
+  $("#create-list").querySelectorAll(".node-card").forEach((b) => b.addEventListener("dblclick", () => {
+    pickedType = b.dataset.type; createSelected();
+  }));
+}
+
+function createSelected() {
+  const t = NODE_TYPES.find((x) => x.id === pickedType);
+  if (!t) return;
+  pushUndo();
+  engine.addNode({ ...JSON.parse(JSON.stringify(t.defaults)), kind: t.id });
+  $("#create-modal").classList.add("hidden");
+  renderTree();
+  renderInspector();
+  if (!["move", "scale", "rotate"].includes(currentTool)) setTool("select");
+}
+
+["#btn-create", "#btn-create-menu", "#btn-create-foot"].forEach((sel) => {
+  $(sel).addEventListener("click", () => { openCreate(); closeMenus(); });
+});
+$("#create-search").addEventListener("input", renderCreateList);
+$("#create-cats").addEventListener("click", (e) => {
+  const b = e.target.closest(".cat");
+  if (!b) return;
+  createCat = b.dataset.cat;
+  document.querySelectorAll("#create-cats .cat").forEach((x) => x.classList.toggle("active", x === b));
+  renderCreateList();
+});
+$("#create-confirm").addEventListener("click", createSelected);
+
+/* ---------------- Menus / tools ---------------- */
+function closeMenus() {
+  document.querySelectorAll(".menu-wrap").forEach((w) => w.classList.remove("open"));
+}
+
+function setTool(tool) {
+  currentTool = tool;
+  engine.tool = tool;
+  document.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("active", b.dataset.tool === tool));
+  $("#status-tool").textContent = "TOOL: " + tool;
+  canvas.style.cursor = tool === "pan" ? "grab" : tool === "select" ? "default" : "crosshair";
+  closeMenus();
+  engine.render();
+}
+
+function zoomBy(f, cx = engine.w / 2, cy = engine.h / 2) {
+  if (engine.playing && viewLocked) return;
+  const p = engine.screenToWorld(cx, cy);
+  engine.view.zoom = clamp(engine.view.zoom * f, 0.25, 3);
+  engine._zoomOverride = true;
+  engine.view.x = cx - engine.w / 2 - p.x * engine.view.zoom;
+  engine.view.y = cy - engine.h / 2 - p.y * engine.view.zoom;
+  if (!engine.playing) engine.render();
+  syncStatus();
+}
+
+function doZoom(action) {
+  if (action === "in") zoomBy(1.2);
+  else if (action === "out") zoomBy(1 / 1.2);
+  else if (action === "fit") {
+    engine.view.x = engine.scene.camera?.x ?? 0;
+    engine.view.y = engine.scene.camera?.y ?? 0;
+    engine.view.zoom = engine.scene.camera?.zoom ?? 1;
+  } else if (action === "frame") engine.centerOn(engine.selected);
+  if (!engine.playing) engine.render();
+  syncStatus();
+  closeMenus();
+}
+
+function positionMenuPopups() {
+  document.querySelectorAll(".menu-wrap").forEach((wrap) => {
+    const pop = wrap.querySelector(".menu-pop");
+    const btn = wrap.querySelector(".menu-btn");
+    if (!pop || !btn) return;
+    const r = btn.getBoundingClientRect();
+    pop.style.left = Math.max(4, Math.min(r.left, window.innerWidth - pop.offsetWidth - 4)) + "px";
+    const below = window.innerHeight - r.bottom - 6;
+    pop.style.top = (pop.offsetHeight > below ? Math.max(40, r.top - pop.offsetHeight - 6) : r.bottom + 6) + "px";
+  });
+}
+
+document.querySelectorAll(".menu-btn").forEach((btn) => btn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const wrap = btn.parentElement;
+  const wasOpen = wrap.classList.contains("open");
+  closeMenus();
+  if (!wasOpen) { wrap.classList.add("open"); positionMenuPopups(); }
+}));
+window.addEventListener("resize", positionMenuPopups);
+document.addEventListener("click", (e) => { if (!e.target.closest(".menu-wrap")) closeMenus(); });
+document.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => setTool(b.dataset.tool)));
+document.querySelectorAll("[data-zoom]").forEach((b) => b.addEventListener("click", () => doZoom(b.dataset.zoom)));
+document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => $("#" + b.dataset.close).classList.add("hidden")));
+
+$("#btn-duplicate").addEventListener("click", () => {
+  if (!engine.selectedId) return;
+  engine.duplicateNode(engine.selectedId);
+  renderTree(); renderInspector(); closeMenus();
+});
+$("#btn-open-script").addEventListener("click", () => {
+  openScriptModal(engine.selected?.script || "", false);
+  closeMenus();
+});
+
+/* ---------------- Node clipboard + reparent helpers ---------------- */
+let clipboardData = null;
+let clipboardRootParent = null;
+
+function subtreeIds(root) {
+  const out = new Set([root.id]);
+  const walk = (pid) => { for (const n of engine.nodes) if ((n.parentId || null) === pid && !out.has(n.id)) { out.add(n.id); walk(n.id); } };
+  walk(root.id);
+  return out;
+}
+
+function isDescendantOf(candidate, ancestor) {
+  let cur = candidate;
+  while (cur) {
+    if (cur.id === ancestor.id) return true;
+    cur = cur.parentId ? engine.getNode(cur.parentId) : null;
+  }
+  return false;
+}
+
+function reparentPreserveWorld(node, parent) {
+  if (!node || (parent && (parent.id === node.id || isDescendantOf(parent, node)))) return false;
+  engine._computeWorld();
+  const w = node.world;
+  const pw = parent?.world || { x: 0, y: 0, r: 0, s: 1 };
+  const dx = w.x - pw.x, dy = w.y - pw.y;
+  const a = -(pw.r || 0) * Math.PI / 180;
+  const c = Math.cos(a), sn = Math.sin(a), ps = pw.s || 1;
+  node.x = (dx * c - dy * sn) / ps;
+  node.y = (dx * sn + dy * c) / ps;
+  node.rotation = (w.r || 0) - (pw.r || 0);
+  node.scale = (w.s || 1) / ps;
+  node.parentId = parent ? parent.id : null;
+  engine.snapshotBase(node);
+  engine._index();
+  return true;
+}
+
+function stripRuntime(n) {
+  const { id, parent, world, _base, _vars, _dragging, _parts, _emit, ...rest } = n;
+  return JSON.parse(JSON.stringify(rest));
+}
+
+function copyNodeToClipboard(node) {
+  if (!node) return;
+  const ids = subtreeIds(node);
+  clipboardData = engine.nodes.filter((n) => ids.has(n.id)).map(stripRuntime);
+  clipboardRootParent = node.parentId || null;
+}
+
+function pasteClipboard() {
+  if (!clipboardData?.length) return null;
+  const idMap = new Map(clipboardData.map((c) => [c.id, "n" + Math.random().toString(36).slice(2, 9)]));
+  const created = clipboardData.map((c, i) => {
+    const copy = { ...c, id: idMap.get(c.id) };
+    if (i === 0) {
+      copy.parentId = clipboardRootParent && engine.getNode(clipboardRootParent) ? clipboardRootParent : null;
+      copy.x = (copy.x || 0) + 28;
+      copy.y = (copy.y || 0) + 28;
+    } else if (copy.parentId && idMap.has(copy.parentId)) {
+      copy.parentId = idMap.get(copy.parentId);
+    }
+    return copy;
+  });
+  for (const n of created) engine.nodes.push(n);
+  engine._index();
+  engine._clearBaseAll();
+  engine.select(created[0].id);
+  renderTree();
+  renderInspector();
+  if (!engine.playing) engine.render();
+  return created[0];
+}
+
+const nodeCtx = $("#node-context");
+let ctxNodeId = null;
+let childModeSourceId = null;
+const viewportTip = document.querySelector(".viewport-tip");
+let defaultTip = viewportTip?.textContent || "";
+
+function exitChildMode() {
+  childModeSourceId = null;
+  childStart = null;
+  engine.dropTargetId = null;
+  document.body.classList.remove("child-mode");
+  if (viewportTip) viewportTip.textContent = defaultTip;
+  syncStatus();
+  if (!engine.playing) engine.render();
+}
+function closeNodeContext() { nodeCtx.classList.add("hidden"); }
+function openNodeContext(node, clientX, clientY) {
+  ctxNodeId = node.id;
+  nodeCtx.querySelector('[data-ctx="paste"]').disabled = !clipboardData;
+  nodeCtx.classList.remove("hidden");
+  const w = nodeCtx.offsetWidth, h = nodeCtx.offsetHeight;
+  nodeCtx.style.left = Math.max(4, Math.min(clientX, window.innerWidth - w - 4)) + "px";
+  nodeCtx.style.top = Math.max(4, Math.min(clientY, window.innerHeight - h - 4)) + "px";
+}
+nodeCtx.querySelectorAll("[data-ctx]").forEach((b) => b.addEventListener("click", () => {
+  const node = engine.getNode(ctxNodeId) || engine.selected;
+  const action = b.dataset.ctx;
+  closeNodeContext();
+  if (action !== "copy") pushUndo();
+  if (action === "copy") copyNodeToClipboard(node);
+  else if (action === "paste") pasteClipboard();
+  else if (action === "duplicate" && node) { engine.duplicateNode(node.id); renderTree(); renderInspector(); }
+  else if (action === "delete" && node) { engine.removeNode(node.id); renderTree(); renderInspector(); }
+  else if (action === "child" && node) {
+    childModeSourceId = node.id;
+    engine.dropTargetId = node.id;
+    document.body.classList.add("child-mode");
+    if (viewportTip) viewportTip.textContent = `Child: CHẠM THẲNG vào node cha cho "${node.name || node.id}" (vuốt là hủy) · Esc để hủy`;
+    console.log(`[child] Đang chờ chọn node cha cho ${node.name || node.id}…`);
+    engine.render();
+  }
+  else if (action === "toworld" && node) {
+    if (reparentPreserveWorld(node, null)) { renderTree(); renderInspector(); engine.render(); }
+  }
+  else if (action === "group" && node) {
+    engine._computeWorld();
+    const g = engine.addNode({ kind: "group", name: "Group", x: node.world?.x || 0, y: node.world?.y || 0 });
+    if (reparentPreserveWorld(node, g)) engine.select(node.id);
+    renderTree(); renderInspector(); engine.render();
+  }
+}));
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest("#node-context")) closeNodeContext(); }, true);
+$("#inspector").addEventListener("focusin", () => pushUndo());
+
+/* ---------------- Viewport input: unified mouse/touch/pinch ---------------- */
+const pointers = new Map();
+let drag = null;
+let pinch = null;
+let childStart = null;
+let longPressTimer = null;
+let longPressAt = null;
+function clearLongPress() {
+  if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+  longPressAt = null;
+}
+
+function localPoint(e) {
+  const r = canvas.getBoundingClientRect();
+  if (Math.abs(r.width - engine.w) > 1 || Math.abs(r.height - engine.h) > 1) engine._resize();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+function beginPinch() {
+  clearLongPress();
+  const pts = [...pointers.values()];
+  if (pts.length < 2) return;
+  const [a, b] = pts;
+  const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+  pinch = {
+    d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+    zoom: engine.view.zoom,
+    world: engine.screenToWorld(cx, cy),
+  };
+  if (drag?.node) delete drag.node._dragging;
+  drag = null;
+}
+
+function applyPinch() {
+  if (!pinch || (engine.playing && viewLocked)) return;
+  const pts = [...pointers.values()];
+  if (pts.length < 2) return;
+  const [a, b] = pts;
+  const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+  const d = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+  engine.view.zoom = clamp(pinch.zoom * d / pinch.d, 0.25, 3);
+  engine._zoomOverride = true;
+  engine._panOverride = true;
+  engine.view.x = cx - engine.w / 2 - pinch.world.x * engine.view.zoom;
+  engine.view.y = cy - engine.h / 2 - pinch.world.y * engine.view.zoom;
+  if (!engine.playing) engine.render();
+  syncStatus();
+}
+
+function startPanFromRemaining() {
+  const pts = [...pointers.values()];
+  if (pts.length !== 1) return;
+  drag = { p: pts[0], vx: engine.view.x, vy: engine.view.y, moved: true, handle: null, node: null };
+}
+
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+canvas.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return;
+  const p = localPoint(e);
+  if (childModeSourceId) {
+    pointers.set(e.pointerId, p);
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+    childStart = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+    return;
+  }
+  if (!engine.playing) pushUndo();
+  if (engine._uiHit?.(p.x, p.y)?.type === "joystick") {
+    pointers.set(e.pointerId, p);
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+    return;
+  }
+  pointers.set(e.pointerId, p);
+  try { canvas.setPointerCapture(e.pointerId); } catch {}
+  if (pointers.size >= 2) { beginPinch(); return; }
+  if (pinch) return;
+
+  const n = engine.selected;
+  const handle = engine.pickHandle(p.x, p.y);
+  const cx = engine.w / 2 + engine.view.x + (n?.world?.x || 0) * engine.view.zoom;
+  const cy = engine.h / 2 + engine.view.y + (n?.world?.y || 0) * engine.view.zoom;
+  drag = {
+    p, vx: engine.view.x, vy: engine.view.y, moved: false, handle, node: n,
+    sx: n?.x ?? 0, sy: n?.y ?? 0, srot: n?.rotation ?? 0, sscale: n?.scale ?? 1,
+    cx, cy, dist: Math.max(1, Math.hypot(p.x - cx, p.y - cy)),
+    angle: Math.atan2(p.y - cy, p.x - cx),
+  };
+
+  if (handle && n) {
+    n._dragging = true;
+  } else if (currentTool !== "pan" && e.button !== 1) {
+    const lpHit = engine.pick(p.x, p.y);
+    if (lpHit && pointers.size === 1) {
+      clearLongPress();
+      const lpAt = { x: e.clientX, y: e.clientY };
+      longPressAt = lpAt;
+      longPressTimer = setTimeout(() => {
+        longPressTimer = null;
+        if (pinch) return;
+        const node = engine.getNode(lpHit.id);
+        if (!node) return;
+        engine.select(node.id);
+        renderTree(); renderInspector();
+        if (drag) {
+          if (drag.node) delete drag.node._dragging;
+          drag.node = null;
+          drag.bodyMove = false;
+          drag.longPressed = true;
+        }
+        engine.dropTargetId = null;
+        openNodeContext(node, lpAt.x, lpAt.y);
+        try { navigator.vibrate?.(25); } catch {}
+      }, 450);
+    }
+    const hit = engine.pick(p.x, p.y);
+    engine.select(hit?.id || null);
+    renderTree(); renderInspector();
+    if (hit && currentTool === "move") {
+      drag.node = hit;
+      drag.bodyMove = true;
+      drag.sx = hit.x; drag.sy = hit.y;
+      drag.cx = engine.w / 2 + engine.view.x + (hit.world?.x || 0) * engine.view.zoom;
+      drag.cy = engine.h / 2 + engine.view.y + (hit.world?.y || 0) * engine.view.zoom;
+      hit._dragging = true;
+    } else if (!hit) {
+      drag.node = null;
+    }
+  }
+});
+
+canvas.addEventListener("pointermove", (e) => {
+  if (!pointers.has(e.pointerId)) return;
+  const p = localPoint(e);
+  pointers.set(e.pointerId, p);
+  if (pinch) { applyPinch(); return; }
+  if (!drag) return;
+
+  const dx = p.x - drag.p.x, dy = p.y - drag.p.y;
+  if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+  if (drag.longPressed && Math.hypot(dx, dy) > 12) {
+    drag.longPressed = false;
+    closeNodeContext();
+  }
+  if (longPressTimer && longPressAt && Math.hypot(e.clientX - longPressAt.x, e.clientY - longPressAt.y) > 12) clearLongPress();
+  const n = drag.node;
+  if (drag.handle && n) {
+    const ps = n.parent?.world?.s || 1;
+    if (drag.handle.startsWith("move")) {
+      if (drag.handle !== "move-y") n.x = drag.sx + dx / (engine.view.zoom * ps);
+      if (drag.handle !== "move-x") n.y = drag.sy + dy / (engine.view.zoom * ps);
+    } else if (drag.handle === "scale") {
+      n.scale = clamp(drag.sscale * Math.hypot(p.x - drag.cx, p.y - drag.cy) / drag.dist, 0.1, 5);
+    } else if (drag.handle === "rotate") {
+      n.rotation = drag.srot + (Math.atan2(p.y - drag.cy, p.x - drag.cx) - drag.angle) / (Math.PI / 180);
+    }
+    engine.snapshotBase(n);
+    engine.render(); syncStatus();
+  } else if (drag.bodyMove && drag.node) {
+    const node = drag.node;
+    const ps = node.parent?.world?.s || 1;
+    node.x = drag.sx + dx / (engine.view.zoom * ps);
+    node.y = drag.sy + dy / (engine.view.zoom * ps);
+    engine.snapshotBase(node);
+    engine._computeWorld();
+    const exclude = subtreeIds(node);
+    const cand = engine.pick(p.x, p.y, exclude);
+    engine.dropTargetId = cand && !["screen", "panel"].includes(cand.kind) ? cand.id : null;
+    engine.render();
+  } else {
+    if (engine._camPreview) engine._camPreview = null;
+    if (engine.playing) engine._panOverride = true;
+    if (!(engine.playing && viewLocked)) {
+      engine.view.x = drag.vx + dx;
+      engine.view.y = drag.vy + dy;
+    }
+    if (!engine.playing) engine.render();
+  }
+});
+
+function endPointer(e) {
+  clearLongPress();
+  if (!pointers.has(e.pointerId)) return;
+  pointers.delete(e.pointerId);
+  try { canvas.releasePointerCapture(e.pointerId); } catch {}
+  if (pinch && pointers.size < 2) { pinch = null; startPanFromRemaining(); return; }
+  if (pointers.size > 0) return;
+  if (childModeSourceId && childStart && childStart.pointerId === e.pointerId) {
+    const moved = Math.hypot(e.clientX - childStart.x, e.clientY - childStart.y);
+    const source = engine.getNode(childModeSourceId);
+    if (source && moved < 12) {
+      const p = localPoint(e);
+      const hit = engine.pick(p.x, p.y, subtreeIds(source));
+      if (hit && !["screen", "panel"].includes(hit.kind)) {
+        reparentPreserveWorld(source, hit);
+        engine.select(source.id);
+        renderTree();
+        renderInspector();
+      }
+    }
+    childStart = null;
+    exitChildMode();
+    drag = null;
+    return;
+  }
+  if (drag?.node) delete drag.node._dragging;
+  if (drag?.bodyMove && drag.node && engine.dropTargetId) {
+    const parent = engine.getNode(engine.dropTargetId);
+    if (parent) reparentPreserveWorld(drag.node, parent);
+    renderTree();
+  }
+  engine.dropTargetId = null;
+  if (drag && !drag.moved && !drag.handle && currentTool !== "pan") {
+    const n = engine.pick(drag.p.x, drag.p.y);
+    engine.select(n?.id || null);
+    renderTree(); renderInspector();
+  }
+  drag = null;
+}
+canvas.addEventListener("pointerup", endPointer);
+canvas.addEventListener("pointercancel", endPointer);
+
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const p = localPoint(e);
+  zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1, p.x, p.y);
+}, { passive: false });
+
+/* ---------------- Bridge: project save/load ---------------- */
+const BRIDGE = "http://127.0.0.1:8125";
+let bridgeOnline = false;
+let currentProject = "";
+let projectListCache = [];
+
+function setBridgeStatus() {
+  const badge = $("#status-bridge");
+  badge.textContent = bridgeOnline ? "bridge: online" : "bridge: local";
+  badge.classList.toggle("online", bridgeOnline);
+  badge.classList.toggle("offline", !bridgeOnline);
+}
+
+function renderProjectSelect(list) {
+  $("#project-select").innerHTML = list.map((p) => `<option value="${esc(p.id)}">${esc(p.id)}</option>`).join("");
+}
+
+function renderProjectList() {
+  const html = projectListCache.map((p) =>
+    `<button class="project-item ${p.id === currentProject ? "current" : ""}" data-project="${esc(p.id)}">${icon("i-folder")}<span>${esc(p.id)}</span></button>`
+  ).join("");
+  for (const sel of ["#menu-project-list", "#project-menu-list", "#project-modal-list"]) {
+    const box = $(sel);
+    if (!box) continue;
+    box.innerHTML = html;
+    box.querySelectorAll("[data-project]").forEach((b) => b.addEventListener("click", () => {
+      openProject(b.dataset.project).catch(console.error);
+      closeMenus();
+      $("#project-modal")?.classList.add("hidden");
+    }));
+  }
+}
+
+function openNewProjectModal() {
+  closeMenus();
+  $("#project-error").textContent = "";
+  $("#project-name-input").value = "";
+  $("#project-modal").classList.remove("hidden");
+  $("#project-name-input").focus();
+}
+
+function setMenuLabel(id, text, revert) {
+  const span = $(id).querySelector("span");
+  if (!span) return;
+  span.textContent = text;
+  setTimeout(() => { span.textContent = revert; }, 1400);
+}
+
+async function refreshProjects() {
+  const j = await (await fetch(`${BRIDGE}/api/projects`)).json();
+  projectListCache = j.projects || [];
+  renderProjectSelect(projectListCache);
+  renderProjectList();
+  return projectListCache;
+}
+
+async function openProject(id) {
+  const r = await fetch(`${BRIDGE}/api/projects/${encodeURIComponent(id)}`);
+  if (!r.ok) throw new Error("không đọc được project");
+  const scene = await r.json();
+  if (!scene || !Array.isArray(scene.nodes)) throw new Error("scene không hợp lệ");
+  engine.loadScene(scene);
+  loadSceneLibrary();
+  currentProject = id;
+  resetUndoHistory();
+  $("#project-select").value = id;
+  $("#project-name").textContent = scene.name || id;
+  renderProjectList();
+  $("#status-script").classList.add("hidden");
+  renderTree();
+  renderInspector();
+  syncStatus();
+  if (typeof lastSavedSnapshot !== "undefined") { lastSavedSnapshot = projectSnapshot(); updateSaveState(); }
+}
+
+async function saveProject() {
+  syncSceneIntoLibrary();
+  const text = engine.serialize();
+  if (bridgeOnline) {
+    if (!currentProject) currentProject = "untitled";
+    const r = await fetch(`${BRIDGE}/api/projects/${encodeURIComponent(currentProject)}`, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: text,
+    });
+    if (!r.ok) throw new Error((await r.json()).error || "save failed");
+    await refreshProjects();
+    $("#project-select").value = currentProject;
+  } else {
+    localStorage.setItem("nanoengine.scene", text);
+    localStorage.setItem("nanoengine.project", currentProject || "local");
+  }
+  setMenuLabel("#btn-save", "✓ Saved", "Save");
+  if (typeof lastSavedSnapshot !== "undefined") { lastSavedSnapshot = projectSnapshot(); updateSaveState(); }
+}
+
+async function initBridge() {
+  try {
+    const j = await (await fetch(`${BRIDGE}/api/health`)).json();
+    bridgeOnline = !!j.ok;
+  } catch { bridgeOnline = false; }
+  setBridgeStatus();
+
+  if (bridgeOnline) {
+    const list = await refreshProjects();
+    if (list.length) await openProject(list[0].id);
+    else {
+      currentProject = "untitled";
+      $("#project-select").innerHTML = `<option value="untitled">untitled</option>`;
+      await saveProject();
+    }
+  } else {
+    const saved = localStorage.getItem("nanoengine.scene");
+    if (saved) {
+      try { engine.loadScene(JSON.parse(saved)); loadSceneLibrary(); $("#project-name").textContent = engine.scene.name || "local"; } catch {}
+    }
+    currentProject = localStorage.getItem("nanoengine.project") || "local";
+    $("#project-select").innerHTML = `<option value="${esc(currentProject)}">${esc(currentProject)} (local)</option>`;
+    renderTree(); renderInspector(); syncStatus();
+  }
+}
+
+$("#btn-save").addEventListener("click", () => saveProject().catch((e) => {
+  setMenuLabel("#btn-save", "⚠ Error", "Save");
+  console.error(e);
+}));
+$("#project-select").addEventListener("change", (e) => openProject(e.target.value).catch(console.error));
+document.querySelectorAll(".project-new-btn").forEach((b) => b.addEventListener("click", openNewProjectModal));
+$("#btn-new-project").addEventListener("click", () => {
+  $("#project-error").textContent = "";
+  $("#project-name-input").value = "";
+  $("#project-modal").classList.remove("hidden");
+});
+$("#project-create").addEventListener("click", async () => {
+  const id = $("#project-name-input").value.trim().replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64);
+  if (!id) return;
+  try {
+    const scene = JSON.parse(engine.serialize());
+    if (bridgeOnline) {
+      const r = await fetch(`${BRIDGE}/api/projects`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, scene }),
+      });
+      const j = await r.json();
+      if (!r.ok) { $("#project-error").textContent = j.error || "create failed"; return; }
+      await refreshProjects();
+      await openProject(id);
+    } else {
+      currentProject = id;
+      await saveProject();
+      $("#project-select").innerHTML = `<option value="${esc(id)}">${esc(id)} (local)</option>`;
+    }
+    $("#project-modal").classList.add("hidden");
+  } catch (e) { $("#project-error").textContent = String(e.message || e); }
+});
+
+$("#btn-build").addEventListener("click", async () => {
+  if (!bridgeOnline) { setMenuLabel("#btn-build", "⚠ cần bridge", "Build ZIP"); return; }
+  await saveProject().catch(console.error);
+  const r = await fetch(`${BRIDGE}/api/build/${encodeURIComponent(currentProject)}`, { method: "POST" });
+  const j = await r.json();
+  setMenuLabel("#btn-build", j.ok ? `✓ ${Math.round(j.size / 1024)}KB` : "⚠ error", "Build ZIP");
+});
+
+async function importAsset(file, nodeId) {
+  if (!file) return;
+  const n = engine.getNode(nodeId);
+  const localUrl = URL.createObjectURL(file);
+  if (n) {
+    n.asset = localUrl;
+    renderInspector();
+    if (!engine.playing) engine.render();
+  }
+  engine.scene.assets = engine.scene.assets || [];
+  if (!engine.scene.assets.some((a) => a.url === localUrl)) engine.scene.assets.push({ name: file.name, url: localUrl });
+  renderAssets();
+  if (bridgeOnline && currentProject) {
+    try {
+      const r = await fetch(`${BRIDGE}/api/assets/${encodeURIComponent(currentProject)}?name=${encodeURIComponent(file.name)}`, {
+        method: "POST",
+        headers: { "Content-Type": file.type || "application/octet-stream" },
+        body: await file.arrayBuffer(),
+      });
+      if (r.ok) {
+        const apiUrl = `${BRIDGE}/api/assets/${currentProject}/${encodeURIComponent(file.name)}`;
+        if (n) n.asset = apiUrl;
+        engine.scene.assets = engine.scene.assets || [];
+        const idx = engine.scene.assets.findIndex((a) => a.url === localUrl);
+        if (idx >= 0) engine.scene.assets[idx] = { name: file.name, url: apiUrl };
+        else engine.scene.assets.push({ name: file.name, url: apiUrl });
+        renderAssets();
+        renderInspector();
+        if (!engine.playing) engine.render();
+      }
+    } catch (e) { console.warn("asset upload skipped", e); }
+  }
+}
+
+$("#asset-file").addEventListener("change", (e) => {
+  importAsset(e.target.files?.[0], window.__pendingAssetNode || engine.selectedId);
+  e.target.value = "";
+});
+$("#anim-files").addEventListener("change", async (e) => {
+  const files = [...(e.target.files || [])];
+  e.target.value = "";
+  const node = engine.getNode(window.__pendingAnimNode || engine.selectedId);
+  if (!node || !files.length) return;
+  const ac = animClipOf(node);
+  for (const f of files) {
+    let url = URL.createObjectURL(f);
+    ac.clip.frames.push(url);
+    if (bridgeOnline && currentProject) {
+      try {
+        const r = await fetch(`${BRIDGE}/api/assets/${encodeURIComponent(currentProject)}?name=${encodeURIComponent(f.name)}`, {
+          method: "POST",
+          headers: { "Content-Type": f.type || "application/octet-stream" },
+          body: await f.arrayBuffer(),
+        });
+        if (r.ok) ac.clip.frames[ac.clip.frames.length - 1] = `${BRIDGE}/api/assets/${currentProject}/${encodeURIComponent(f.name)}`;
+      } catch {}
+    }
+  }
+  renderInspector();
+  engine.render();
+  if (!document.querySelector("#sprite-modal").classList.contains("hidden")) buildSpriteStrip();
+});
+$("#menu-import-asset").addEventListener("click", () => { closeMenus(); $("#asset-file").click(); });
+
+window.__bridge = { initBridge, openProject, saveProject, refreshProjects, get online() { return bridgeOnline; }, get current() { return currentProject; } };
+
+/* ---------------- Export ---------------- */
+$("#btn-export").addEventListener("click", () => {
+  $("#export-text").value = engine.serialize();
+  $("#export-modal").classList.remove("hidden");
+});
+$("#export-copy").addEventListener("click", async () => {
+  const t = $("#export-text");
+  try {
+    await navigator.clipboard.writeText(t.value);
+    $("#export-copy").textContent = "✓ Copied";
+  } catch {
+    t.select(); document.execCommand("copy");
+    $("#export-copy").textContent = "✓ Copied";
+  }
+});
+$("#export-download").addEventListener("click", () => {
+  const blob = new Blob([$("#export-text").value], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "scene.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+/* ---------------- Scene library + UI library (lưu trong scene.json) ---------------- */
+let sceneLibrary = [];
+let activeSceneId = "";
+let uiLibrary = [];
+let activeUIId = "";
+const cloneData = (x) => JSON.parse(JSON.stringify(x));
+
+function sceneSnapshot() {
+  const s = JSON.parse(engine.serialize());
+  delete s._scenes; delete s._activeScene;
+  return s;
+}
+
+function syncUIIntoLibrary() {
+  const cur = uiLibrary.find((u) => u.id === activeUIId);
+  if (cur) cur.data = cloneData(engine.scene?.ui || []);
+}
+
+function syncUILayoutFromScene(id) {
+  const sc = engine.scene;
+  if (!sc?._uis) return;
+  uiLibrary = sc._uis.map((l) => ({ id: l.id, name: l.name, data: l.data }));
+  if (sc._uis.some((l) => l.id === id)) activeUIId = id;
+  renderUILayoutSelect();
+  const vis = $("#ui-visible");
+  if (vis) vis.checked = !!sc.uiVisible;
+}
+
+function syncSceneIntoLibrary() {
+  if (!engine.scene || !sceneLibrary.length) return;
+  flushGraph();
+  syncUIIntoLibrary();
+  const item = sceneLibrary.find((s) => s.id === activeSceneId);
+  if (item) item.data = sceneSnapshot();
+  engine.scene._scenes = sceneLibrary.map((s) => ({ id: s.id, name: s.name, data: s.data }));
+  engine.scene._activeScene = activeSceneId;
+  engine.scene._uis = uiLibrary.map((u) => ({ id: u.id, name: u.name, data: u.data }));
+  engine.scene._activeUI = activeUIId;
+}
+
+function renderSceneMenu() {
+  const box = $("#scene-menu-list");
+  if (!box) return;
+  box.innerHTML = sceneLibrary.map((s) =>
+    `<button class="project-item ${s.id === activeSceneId ? "current" : ""}" data-scene="${esc(s.id)}">${icon("i-film")}<span>${esc(s.name)}</span></button>`
+  ).join("");
+  box.querySelectorAll("[data-scene]").forEach((b) => b.addEventListener("click", () => {
+    applyScene(b.dataset.scene);
+    closeMenus();
+  }));
+}
+
+function renderUILayoutSelect() {
+  const sel = $("#ui-select");
+  if (!sel) return;
+  sel.innerHTML = uiLibrary.map((u) =>
+    `<option value="${esc(u.id)}" ${u.id === activeUIId ? "selected" : ""}>${esc(u.name)}</option>`
+  ).join("");
+}
+
+function initUILibrary() {
+  const root = engine.scene;
+  if (Array.isArray(root._uis) && root._uis.length) {
+    uiLibrary = root._uis.map((u) => ({ id: u.id, name: u.name, data: u.data }));
+    activeUIId = root._activeUI || uiLibrary[0].id;
+  } else {
+    uiLibrary = [{ id: "main", name: "Main UI", data: cloneData(root.ui || []) }];
+    activeUIId = "main";
+  }
+  const cur = uiLibrary.find((u) => u.id === activeUIId);
+  root.ui = cloneData(cur?.data || []);
+  root.uiVisible = root.uiVisible ?? false;
+  renderUILayoutSelect();
+}
+
+function loadSceneByName(target) {
+  if (!target) return false;
+  if (target === "__reload__") { applyScene(activeSceneId); return true; }
+  const item = sceneLibrary.find((s) => s.id === target || s.name === target);
+  if (!item) { console.warn("[scene] không tìm thấy scene:", target); return false; }
+  applyScene(item.id);
+  return true;
+}
+
+function applyScene(id) {
+  if (!engine.scene || !sceneLibrary.length) return;
+  syncSceneIntoLibrary();
+  const item = sceneLibrary.find((s) => s.id === id);
+  if (!item) return;
+  activeSceneId = id;
+  const full = {
+    ...cloneData(item.data),
+    _scenes: sceneLibrary.map((s) => ({ id: s.id, name: s.name, data: s.data })),
+    _activeScene: id,
+    _uis: uiLibrary.map((u) => ({ id: u.id, name: u.name, data: u.data })),
+    _activeUI: activeUIId,
+  };
+  engine.loadScene(full);
+  invalidateGraph();
+  $("#project-name").textContent = item.name || item.data?.name || currentProject || "—";
+  initUILibrary();
+  selectedUI = null;
+  engine.showUI = !!engine.scene.uiVisible;
+  renderTree(); renderInspector(); syncStatus();
+  renderSceneMenu(); renderUICanvas();
+}
+
+function loadSceneLibrary() {
+  const root = engine.scene;
+  if (!root) return;
+  if (Array.isArray(root._scenes) && root._scenes.length) {
+    sceneLibrary = root._scenes.map((s) => ({ id: s.id, name: s.name, data: s.data }));
+    activeSceneId = root._activeScene || sceneLibrary[0].id;
+  } else {
+    sceneLibrary = [{ id: "main", name: root.name || "Main Scene", data: sceneSnapshot() }];
+    activeSceneId = "main";
+  }
+  applyScene(activeSceneId);
+}
+
+function createScene(name, data) {
+  syncSceneIntoLibrary();
+  const id = "s" + Math.random().toString(36).slice(2, 8);
+  sceneLibrary.push({ id, name, data: data || { name, background: "#0d1018", camera: { x: 0, y: 0, zoom: 1 }, scripts: {}, nodes: [], ui: [], uiVisible: false, assets: [] } });
+  applyScene(id);
+  renderSceneMenu();
+  saveProject().catch(console.error);
+}
+
+$("#btn-new-scene").addEventListener("click", () => {
+  closeMenus();
+  $("#scene-error").textContent = "";
+  $("#scene-name-input").value = "";
+  $("#scene-modal").classList.remove("hidden");
+});
+$("#scene-create").addEventListener("click", () => {
+  const name = $("#scene-name-input").value.trim();
+  if (!name) return;
+  $("#scene-modal").classList.add("hidden");
+  createScene(name);
+});
+$("#btn-dup-scene").addEventListener("click", () => {
+  const cur = sceneLibrary.find((s) => s.id === activeSceneId);
+  if (!cur) return;
+  const copy = cloneData(cur.data);
+  copy.name = (cur.name || "Scene") + " copy";
+  createScene(copy.name, copy);
+  closeMenus();
+});
+$("#btn-del-scene").addEventListener("click", () => {
+  if (sceneLibrary.length <= 1) { closeMenus(); return; }
+  sceneLibrary = sceneLibrary.filter((s) => s.id !== activeSceneId);
+  activeSceneId = sceneLibrary[0].id;
+  applyScene(activeSceneId);
+  renderSceneMenu();
+  saveProject().catch(console.error);
+  closeMenus();
+});
+
+/* UI layout: chọn bản đã lưu hoặc tạo mới */
+$("#ui-select").addEventListener("change", (e) => {
+  syncUIIntoLibrary();
+  activeUIId = e.target.value;
+  const cur = uiLibrary.find((u) => u.id === activeUIId);
+  engine.scene.ui = cloneData(cur?.data || []);
+  engine.scene._activeUI = activeUIId;
+  selectedUI = null;
+  renderUICanvas(); renderUIProps(); engine.render();
+});
+$("#ui-new").addEventListener("click", () => {
+  syncUIIntoLibrary();
+  const id = "u" + Math.random().toString(36).slice(2, 8);
+  uiLibrary.push({ id, name: "UI " + (uiLibrary.length + 1), data: [] });
+  activeUIId = id;
+  engine.scene.ui = [];
+  engine.scene._activeUI = id;
+  selectedUI = null;
+  renderUILayoutSelect(); renderUICanvas(); renderUIProps(); engine.render();
+});
+$("#ui-save-as").addEventListener("click", () => {
+  syncUIIntoLibrary();
+  engine.scene._uis = uiLibrary.map((u) => ({ id: u.id, name: u.name, data: u.data }));
+  engine.scene._activeUI = activeUIId;
+  const btn = $("#ui-save-as");
+  btn.textContent = "✓ Saved";
+  setTimeout(() => { btn.textContent = "Save as"; }, 1200);
+  saveProject().catch(console.error);
+});
+$("#ui-del").addEventListener("click", () => {
+  if (uiLibrary.length <= 1) return;
+  uiLibrary = uiLibrary.filter((u) => u.id !== activeUIId);
+  activeUIId = uiLibrary[0].id;
+  engine.scene.ui = cloneData(uiLibrary[0].data);
+  engine.scene._activeUI = activeUIId;
+  selectedUI = null;
+  renderUILayoutSelect(); renderUICanvas(); renderUIProps(); engine.render();
+});
+
+renderTree();
+renderInspector();
+syncStatus();
+setTool("select");
+loadSceneLibrary();
+initNodeEditor(engine);
+bindNodeEditorUI(saveProject);
+function renderGraphMenu() {
+  const box = $("#graph-menu-list");
+  if (!box) return;
+  const names = listGraphFiles();
+  const active = engine.scene.activeGraph || "main";
+  box.innerHTML = names.map((nm) => `<div class="graph-row"><button class="project-item ${nm === active ? "current" : ""}" data-graph="${esc(nm)}">${icon("i-polygon")}<span>${esc(nm)}</span></button><button data-graph-del="${esc(nm)}" title="Xóa file graph">🗑</button></div>`).join("");
+}
+$("#btn-node-editor").addEventListener("click", () => { renderGraphMenu(); });
+$("#graph-menu-list").addEventListener("click", async (e) => {
+  const del = e.target.closest("[data-graph-del]");
+  if (del) {
+    e.stopPropagation();
+    closeMenus();
+    await deleteGraphFile(del.dataset.graphDel);
+    renderGraphMenu();
+    return;
+  }
+  const item = e.target.closest("[data-graph]");
+  if (!item) return;
+  closeMenus();
+  await switchGraphFile(item.dataset.graph);
+  openNodeEditor();
+});
+$("#btn-new-graph").addEventListener("click", () => {
+  closeMenus();
+  $("#graph-error").textContent = "";
+  $("#graph-name-input").value = "";
+  $("#graph-modal").classList.remove("hidden");
+});
+$("#graph-create").addEventListener("click", async () => {
+  const nm = $("#graph-name-input").value.trim();
+  const clean = createGraphFile(nm);
+  if (!clean) { $("#graph-error").textContent = "Tên graph trống hoặc không hợp lệ"; return; }
+  $("#graph-modal").classList.add("hidden");
+  await switchGraphFile(clean);
+  openNodeEditor();
+});
+initBridge();
+
+// expose cho debug / devtools
+window.__engine = engine;
+
+/* ---------------- Bottom bars: output + assets ---------------- */
+const nativeConsole = { log: console.log, warn: console.warn, error: console.error };
+function outputLine(level, args) {
+  const box = $("#output-content");
+  if (!box) return;
+  const row = document.createElement("div");
+  if (level === "error") row.className = "err";
+  if (level === "warn") row.className = "warn";
+  const text = args.map((a) => {
+    if (a instanceof Error) return a.message;
+    if (typeof a === "object") { try { return JSON.stringify(a); } catch { return String(a); } }
+    return String(a);
+  }).join(" ");
+  row.textContent = `[${new Date().toLocaleTimeString()}] ${level.toUpperCase()} ${text}`;
+  box.appendChild(row);
+  while (box.childElementCount > 300) box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
+console.log = (...a) => { nativeConsole.log(...a); outputLine("log", a); };
+console.warn = (...a) => { nativeConsole.warn(...a); outputLine("warn", a); };
+console.error = (...a) => { nativeConsole.error(...a); outputLine("error", a); };
+
+function renderAssets() {
+  const box = $("#assets-content");
+  if (!box) return;
+  const list = engine.scene?.assets || [];
+  box.innerHTML = list.length
+    ? list.map((a) => `<div class="asset-item" draggable="true" data-asset="${esc(a.url)}"><img src="${esc(a.url)}" alt=""/><div>${esc(a.name || "asset")}</div></div>`).join("")
+    : `<div class="assets-empty">Chưa có asset · File → Import asset… hoặc kéo ảnh vào đây</div>`;
+  box.querySelectorAll(".asset-item").forEach((item) => {
+    item.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/asset-url", item.dataset.asset));
+  });
+}
+
+canvas.addEventListener("dragover", (e) => e.preventDefault());
+canvas.addEventListener("drop", (e) => {
+  e.preventDefault();
+  const url = e.dataTransfer.getData("text/asset-url");
+  if (!url) return;
+  engine.addNode({ kind: "sprite", name: "Sprite2D", asset: url, width: 64, height: 64, color: "#ffffff" });
+  renderTree(); renderInspector();
+});
+
+function bindBar(toggleId, barId) {
+  const btn = $(toggleId), bar = $("#" + barId);
+  btn.addEventListener("click", () => {
+    bar.classList.toggle("hidden");
+    btn.classList.toggle("active", !bar.classList.contains("hidden"));
+  });
+  document.querySelector(`[data-hide="${barId}"]`)?.addEventListener("click", () => {
+    bar.classList.add("hidden");
+    btn.classList.remove("active");
+  });
+}
+bindBar("#tg-output", "output-bar");
+bindBar("#tg-assets", "assets-bar");
+
+function makeBarDraggable(id) {
+  const bar = $("#" + id);
+  const head = bar.querySelector(".bottom-head");
+  let d = null;
+  head.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button")) return;
+    const r = bar.getBoundingClientRect();
+    d = { x: e.clientX, y: e.clientY, l: r.left, t: r.top };
+    try { head.setPointerCapture(e.pointerId); } catch {}
+    e.preventDefault();
+  });
+  head.addEventListener("pointermove", (e) => {
+    if (!d) return;
+    bar.style.left = clamp(d.l + e.clientX - d.x, 4, window.innerWidth - bar.offsetWidth - 4) + "px";
+    bar.style.top = clamp(d.t + e.clientY - d.y, 4, window.innerHeight - bar.offsetHeight - 4) + "px";
+    bar.style.right = "auto";
+    bar.style.bottom = "auto";
+  });
+  head.addEventListener("pointerup", () => { d = null; });
+  head.addEventListener("pointercancel", () => { d = null; });
+}
+makeBarDraggable("output-bar");
+makeBarDraggable("assets-bar");
+
+$("#tg-lockview").addEventListener("click", (e) => {
+  viewLocked = !viewLocked;
+  e.currentTarget.classList.toggle("active", viewLocked);
+  if (viewLocked && engine.playing) {
+    engine._zoomOverride = false;
+    engine._panOverride = false;
+  }
+});
+
+$("#tg-left").addEventListener("click", (e) => {
+  const p = $(".panel-left");
+  p.classList.toggle("hidden");
+  e.currentTarget.classList.toggle("active", !p.classList.contains("hidden"));
+});
+$("#tg-right").addEventListener("click", (e) => {
+  const p = $(".panel-right");
+  p.classList.toggle("hidden");
+  e.currentTarget.classList.toggle("active", !p.classList.contains("hidden"));
+  positionHandles();
+});
+$("#tg-left").addEventListener("click", () => positionHandles());
+
+const wsEl = $(".workspace");
+function mkHandle(id) {
+  const h = document.createElement("div");
+  h.className = "resize-handle";
+  h.id = id;
+  wsEl.appendChild(h);
+  return h;
+}
+const handleL = mkHandle("rh-left");
+const handleR = mkHandle("rh-right");
+function positionHandles() {
+  const wr = wsEl.getBoundingClientRect();
+  const pl = $(".panel-left"), pr = $(".panel-right");
+  const showL = pl && !pl.classList.contains("hidden");
+  const showR = pr && !pr.classList.contains("hidden");
+  handleL.style.display = showL ? "block" : "none";
+  handleR.style.display = showR ? "block" : "none";
+  if (showL) handleL.style.left = (pl.getBoundingClientRect().right - wr.left - 5) + "px";
+  if (showR) handleR.style.left = (pr.getBoundingClientRect().left - wr.left - 5) + "px";
+}
+function dragHandle(handle, panel, side) {
+  let d = null;
+  handle.addEventListener("pointerdown", (e) => {
+    d = { x: e.clientX };
+    try { handle.setPointerCapture(e.pointerId); } catch {}
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  handle.addEventListener("pointermove", (e) => {
+    if (!d) return;
+    const r = panel.getBoundingClientRect();
+    const w = side === "left" ? e.clientX - r.left : r.right - e.clientX;
+    panel.style.width = clamp(w, 120, Math.round(window.innerWidth * 0.45)) + "px";
+    positionHandles();
+    engine._resize();
+  });
+  const endDrag = () => { d = null; engine._resize(); engine.render(); };
+  handle.addEventListener("pointerup", endDrag);
+  handle.addEventListener("pointercancel", endDrag);
+}
+dragHandle(handleL, $(".panel-left"), "left");
+dragHandle(handleR, $(".panel-right"), "right");
+window.addEventListener("resize", positionHandles);
+requestAnimationFrame(positionHandles);
+
+/* ---------------- Fullscreen game + floating drag button ---------------- */
+function makeDraggable(el) {
+  if (el.__dragBound) return;
+  el.__dragBound = true;
+  let d = null;
+  el.addEventListener("pointerdown", (e) => {
+    d = { x: e.clientX, y: e.clientY, l: el.offsetLeft, t: el.offsetTop };
+    el.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  el.addEventListener("pointermove", (e) => {
+    if (!d) return;
+    el.style.left = clamp(d.l + e.clientX - d.x, 4, window.innerWidth - el.offsetWidth - 4) + "px";
+    el.style.top = clamp(d.t + e.clientY - d.y, 4, window.innerHeight - el.offsetHeight - 4) + "px";
+    el.style.right = "auto";
+    el.style.bottom = "auto";
+  });
+  el.addEventListener("pointerup", () => { d = null; });
+}
+makeDraggable($("#float-exit"));
+makeDraggable($("#float-ui"));
+
+let fullscreen = false;
+let gridBeforeFullscreen = true;
+function setFullscreen(on) {
+  fullscreen = on;
+  $("#app").classList.toggle("fullscreen-game", on);
+  $("#btn-fullscreen").classList.toggle("active", on);
+  $("#float-exit").classList.toggle("hidden", !on);
+  if (on) {
+    gridBeforeFullscreen = engine.showGrid;
+    engine.showGrid = false;
+    $("#btn-grid").classList.remove("active");
+    if (!engine.playing) engine.play();
+  } else {
+    engine.showGrid = gridBeforeFullscreen;
+    $("#btn-grid").classList.toggle("active", engine.showGrid);
+  }
+  syncStatus();
+  setTimeout(() => { engine._resize(); engine.render(); }, 0);
+}
+$("#btn-fullscreen").addEventListener("click", () => setFullscreen(!fullscreen));
+$("#float-exit").addEventListener("click", () => { if (fullscreen) setFullscreen(false); });
+
+/* ---------------- UI edit mode + separate UI editor ---------------- */
+let uiMode = false;
+selectedUI = null;
+let uiDrag = null;
+let uiTool = "select";
+let snapUI = true;
+let uiClipboard = null;
+let uiHandles = [];
+const UIDEG = Math.PI / 180;
+
+function setUIMode(on) {
+  uiMode = on;
+  $("#app").classList.toggle("ui-mode", on);
+  $("#btn-ui-mode").classList.toggle("active", on);
+  $("#float-ui").classList.toggle("hidden", !on);
+  if (!on) $("#ui-modal").classList.add("hidden");
+  engine.showUI = !!engine.scene?.uiVisible;
+  syncStatus();
+  setTimeout(() => { engine._resize(); engine.render(); }, 0);
+}
+$("#btn-ui-mode").addEventListener("click", () => setUIMode(!uiMode));
+$("#float-ui").addEventListener("click", () => { if (uiMode) openUIEditor(); });
+
+function uiDefaults(type) {
+  const base = { id: "u" + Math.random().toString(36).slice(2, 8), type, x: 40, y: 40, w: 120, h: 48, radius: 6, color: "#121722", opacity: 1, rotation: 0, scale: 1 };
+  if (type === "label") return { ...base, text: "Label", color: "transparent", fontSize: 14, w: 140, h: 30 };
+  if (type === "button") return { ...base, text: "Button", color: "#17312c" };
+  if (type === "image") return { ...base, w: 80, h: 80, asset: "" };
+  if (type === "joystick") return { ...base, w: 120, h: 120, stick: { x: 0, y: 0 }, pressed: false };
+  if (type === "slider") return { ...base, w: 180, h: 36, value: 0.4, min: 0, max: 1, knobColor: "#7cf7c4" };
+  if (type === "toggle") return { ...base, w: 64, h: 32, value: true };
+  if (type === "input") return { ...base, w: 180, h: 36, value: "", placeholder: "Nhập..." };
+  if (type === "rect") return { ...base, w: 160, h: 80, color: "#1b2436", radius: 10 };
+  if (type === "circle") return { ...base, w: 80, h: 80, color: "#1b2436" };
+  if (type === "progressbar") return { ...base, w: 180, h: 20, value: 0.5, color: "#121722", knobColor: "#7cf7c4" };
+  return base;
+}
+
+function uiCanvasSize() {
+  const c = $("#ui-canvas"), r = c.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(1, r.width), h = Math.max(1, r.height);
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  }
+  return { w, h, dpr };
+}
+
+function uiCenter(u, cw, ch) {
+  engine._computeWorld();
+  return engine._uiRect(u, 0, { w: cw, h: ch });
+}
+
+function uiDrawElement(ctx, u, cw, ch) {
+  const w = u.w || 120, h = u.h || 48;
+  const { cx, cy } = uiCenter(u, cw, ch);
+  ctx.save();
+  ctx.globalAlpha = u.opacity ?? 1;
+  ctx.translate(cx, cy);
+  ctx.rotate((u.rotation || 0) * UIDEG);
+  ctx.scale(u.scale ?? 1, u.scale ?? 1);
+  ctx.translate(-w / 2, -h / 2);
+  if (u.type === "joystick") {
+    const r2 = Math.min(w, h) / 2;
+    ctx.fillStyle = u.color || "#121722";
+    ctx.globalAlpha = (u.opacity ?? 1) * 0.55;
+    ctx.beginPath(); ctx.arc(w / 2, h / 2, r2, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = u.opacity ?? 1;
+    ctx.strokeStyle = "#7cf7c4"; ctx.lineWidth = 1.5; ctx.stroke();
+    const st = u.stick || { x: 0, y: 0 };
+    ctx.fillStyle = u.knobColor || "#7cf7c4";
+    ctx.beginPath(); ctx.arc(w / 2 + st.x * r2 * 0.55, h / 2 + st.y * r2 * 0.55, r2 * 0.45, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    return;
+  }
+  if (u.type === "circle") {
+    ctx.fillStyle = u.color || "#1b2436";
+    ctx.beginPath(); ctx.arc(w / 2, h / 2, Math.min(w, h) / 2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  if (u.type === "progressbar") {
+    const t = Math.max(0, Math.min(1, u.value ?? 0));
+    ctx.fillStyle = u.color || "#121722";
+    ctx.beginPath(); ctx.roundRect(0, 0, w, h, h / 2); ctx.fill();
+    ctx.fillStyle = u.knobColor || "#7cf7c4";
+    ctx.beginPath(); ctx.roundRect(0, 0, Math.max(h, w * t), h, h / 2); ctx.fill();
+    ctx.restore();
+    return;
+  }
+  if (u.type === "slider") {
+    const t = ((u.value ?? u.min ?? 0) - (u.min ?? 0)) / (((u.max ?? 1) - (u.min ?? 0)) || 1);
+    const ky = h / 2, kh = Math.min(h, 26);
+    ctx.fillStyle = u.color || "#121722";
+    ctx.beginPath(); ctx.roundRect(0, ky - kh / 4, w, kh / 2, kh / 4); ctx.fill();
+    ctx.fillStyle = u.knobColor || "#7cf7c4";
+    ctx.beginPath(); ctx.roundRect(0, ky - kh / 4, Math.max(kh / 2, w * t), kh / 2, kh / 4); ctx.fill();
+    ctx.beginPath(); ctx.arc(Math.max(kh / 2, w * t), ky, kh / 2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    return;
+  }
+  if (u.type === "toggle") {
+    ctx.fillStyle = u.color || "#121722";
+    ctx.beginPath(); ctx.roundRect(0, 0, w, h, h / 2); ctx.fill();
+    ctx.strokeStyle = u.value ? "#7cf7c4" : "#3a4763"; ctx.lineWidth = 2; ctx.stroke();
+    const kx = u.value ? w - h / 2 : h / 2;
+    ctx.fillStyle = u.value ? "#7cf7c4" : "#5d6b85";
+    ctx.beginPath(); ctx.arc(kx, h / 2, h / 2 - 4, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    return;
+  }
+  if (u.type === "input") {
+    ctx.fillStyle = u.color || "#121722";
+    ctx.beginPath(); ctx.roundRect(0, 0, w, h, 8); ctx.fill();
+    ctx.strokeStyle = "#2a3553"; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = u.value ? "#e8edf7" : "#5d6b85";
+    ctx.font = `${u.fontSize || 14}px system-ui, sans-serif`;
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText(u.value || u.placeholder || "Nhập...", 10, h / 2 + 1);
+    ctx.restore();
+    return;
+  }
+  if (u.type === "image" && u.asset) {
+    const img = engine._loadImage(u.asset);
+    if (img?.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, w, h);
+    else { ctx.strokeStyle = "#6ea8ff"; ctx.strokeRect(0, 0, w, h); }
+  } else {
+    ctx.fillStyle = u.color || "#121722";
+    ctx.beginPath(); ctx.roundRect(0, 0, w, h, u.radius ?? 6); ctx.fill();
+    if (u.type === "button") { ctx.strokeStyle = "#7cf7c4"; ctx.lineWidth = 1.5; ctx.stroke(); }
+    if (u.text) {
+      ctx.fillStyle = u.type === "button" ? "#7cf7c4" : "#e8edf7";
+      ctx.font = `600 ${u.fontSize || 14}px system-ui, sans-serif`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(u.text, w / 2, h / 2);
+    }
+  }
+  ctx.restore();
+}
+
+function renderUICanvas() {
+  if ($("#ui-modal").classList.contains("hidden")) return;
+  const c = $("#ui-canvas"), { w, h, dpr } = uiCanvasSize();
+  const ctx = c.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "#0e131d"; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = "rgba(130,160,210,.1)"; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 0; x < w; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+  for (let y = 0; y < h; y += 40) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+  ctx.stroke();
+
+  for (const u of (engine.scene.ui || [])) uiDrawElement(ctx, u, w, h);
+  uiHandles = [];
+  if (!selectedUI) return;
+
+  const u = selectedUI, uw = u.w || 120, uh = u.h || 48;
+  const selC = uiCenter(u, w, h);
+  ctx.save();
+  ctx.translate(selC.cx, selC.cy);
+  ctx.rotate((u.rotation || 0) * UIDEG);
+  ctx.scale(u.scale ?? 1, u.scale ?? 1);
+  ctx.strokeStyle = "#7cf7c4"; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
+  ctx.strokeRect(-uw / 2 - 3, -uh / 2 - 3, uw + 6, uh + 6);
+  ctx.restore();
+
+  if (uiTool !== "select") {
+    const { cx, cy } = selC;
+    const add = (id, x, y, color) => { uiHandles.push({ id, x, y }); ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill(); };
+    if (uiTool === "move") {
+      ctx.strokeStyle = "#ff6b6b"; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + 52, cy); ctx.stroke();
+      add("move", cx + 52, cy, "#ff6b6b");
+    } else if (uiTool === "scale") {
+      ctx.strokeStyle = "#7cf7c4"; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + 44, cy + 44); ctx.stroke();
+      add("scale", cx + 44, cy + 44, "#7cf7c4");
+    } else if (uiTool === "rotate") {
+      ctx.strokeStyle = "#ffc766"; ctx.beginPath(); ctx.arc(cx, cy, 54, 0, Math.PI * 2); ctx.stroke();
+      add("rotate", cx, cy - 54, "#ffc766");
+    }
+  }
+}
+
+function uiLocal(e) {
+  const c = $("#ui-canvas"), r = c.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+function uiHit(p) {
+  const rect = uiCanvas.getBoundingClientRect();
+  for (const u of [...(engine.scene.ui || [])].reverse()) {
+    if (u.locked) continue;
+    const { cx, cy } = uiCenter(u, rect.width, rect.height);
+    const a = -(u.rotation || 0) * UIDEG, c = Math.cos(a), s = Math.sin(a);
+    const dx = p.x - cx, dy = p.y - cy;
+    const lx = (dx * c - dy * s) / (u.scale ?? 1), ly = (dx * s + dy * c) / (u.scale ?? 1);
+    if (Math.abs(lx) <= (u.w || 120) / 2 && Math.abs(ly) <= (u.h || 48) / 2) return u;
+  }
+  return null;
+}
+
+function uiHandleAt(p) {
+  if (uiTool === "select" || !selectedUI) return null;
+  for (const h of uiHandles) if (Math.hypot(p.x - h.x, p.y - h.y) <= 12) return h.id;
+  return null;
+}
+
+function renderUIProps() {
+  const box = $("#ui-props");
+  if (!selectedUI) { box.textContent = "Chọn một phần tử trên canvas để sửa thuộc tính."; return; }
+  const u = selectedUI;
+  box.innerHTML = `
+    <div class="ui-prop-head"><span class="ui-prop-icon">${esc(u.type[0].toUpperCase())}</span><div><b>${esc(u.name || u.type)}</b><small>${esc(u.type)} · ${esc(u.id)}</small></div></div>
+    <div class="ui-sec-head">Transform</div>
+    <div class="grid2">
+      ${field("X", "ui-x", Math.round(u.x || 0), "number")}${field("Y", "ui-y", Math.round(u.y || 0), "number")}
+      ${field("W", "ui-w", u.w, "number")}${field("H", "ui-h", u.h, "number")}
+      ${field("Rotation", "ui-rotation", Math.round(u.rotation || 0), "number", "step=1")}${field("Scale", "ui-scale", u.scale ?? 1, "number", "step=0.05")}
+    </div>
+    <div class="ui-sec-head">Appearance</div>
+    ${field("Name", "ui-name", u.name || "", "text")}
+    ${field("Color", "ui-color", u.color, "color")}
+    ${u.text !== undefined ? field("Text", "ui-text", u.text, "text") : ""}
+    ${u.fontSize !== undefined ? field("Font size", "ui-font", u.fontSize, "number") : ""}
+    ${u.asset !== undefined ? field("Asset URL", "ui-asset", u.asset || "", "text") : ""}
+    ${u.type === "slider" || u.type === "toggle" || u.type === "input" ? `
+      <div class="ui-sec-head">Widget</div>
+      ${u.type === "input" ? field("Placeholder", "ui-placeholder", u.placeholder || "", "text") : ""}
+      <div class="grid2">
+        ${field("Value", "ui-value", typeof u.value === "number" ? u.value : (u.value ?? ""), u.type === "toggle" ? "checkbox" : "number")}
+        ${u.type === "slider" ? field("Min", "ui-min", u.min ?? 0, "number") + field("Max", "ui-max", u.max ?? 1, "number") : ""}
+      </div>` : ""}
+    ${u.type === "joystick" ? `<div class="grid2">${field("Stick X", "ui-stickx", u.stick?.x || 0, "number", "step=0.05")}${field("Stick Y", "ui-sticky", u.stick?.y || 0, "number", "step=0.05")}</div>` : ""}
+    <div class="ui-sec-head">Placement</div>
+    <label class="field"><span>Anchor</span><select id="ui-anchor">
+      <option value="">— none —</option>
+      ${engine.nodes.filter((o) => !["screen", "panel"].includes(o.kind)).map((o) => `<option value="${esc(o.id)}" ${u.anchorNode === o.id ? "selected" : ""}>${esc(o.name || o.id)}</option>`).join("")}
+    </select></label>
+    ${u.anchorNode ? `<div class="grid2">${field("Offset X", "ui-ax", u.anchorOffset?.x || 0, "number")}${field("Offset Y", "ui-ay", u.anchorOffset?.y || 0, "number")}</div>` : ""}
+    <label class="field"><span>Parent UI</span><select id="ui-parent-sel"><option value="">— none —</option>${(engine.scene.ui || []).filter((o) => o.id !== u.id).map((o) => `<option value="${esc(o.id)}" ${u.parentUI === o.id ? "selected" : ""}>${esc(o.name || o.type)}</option>`).join("")}</select></label>
+    <div class="grid2">${field("Layout", "ui-layout", u.layout || "", "text")}${field("Gap", "ui-gap", u.gap ?? 6, "number")}</div>
+    ${field("Padding", "ui-padding", u.padding ?? 8, "number")}
+    <div class="ui-prop-actions">
+      <button class="mini-btn" id="ui-delete">Delete element</button>
+    </div>`;
+  const map = { "ui-x": "x", "ui-y": "y", "ui-w": "w", "ui-h": "h", "ui-color": "color", "ui-text": "text", "ui-font": "fontSize", "ui-asset": "asset", "ui-rotation": "rotation", "ui-scale": "scale", "ui-name": "name", "ui-layout": "layout", "ui-gap": "gap", "ui-padding": "padding", "ui-value": "value", "ui-min": "min", "ui-max": "max", "ui-placeholder": "placeholder" };
+  const stickApply = (input) => {
+    u.stick = { x: u.stick?.x || 0, y: u.stick?.y || 0 };
+    if (input.dataset.key === "ui-stickx") u.stick.x = parseFloat(input.value) || 0;
+    else u.stick.y = parseFloat(input.value) || 0;
+    renderUICanvas();
+  };
+  box.querySelectorAll("[data-key]").forEach((input) => {
+    const apply = () => {
+      if (input.dataset.key === "ui-stickx" || input.dataset.key === "ui-sticky") { stickApply(input); return; }
+      if (input.dataset.key === "ui-ax" || input.dataset.key === "ui-ay") {
+        u.anchorOffset = { x: u.anchorOffset?.x || 0, y: u.anchorOffset?.y || 0 };
+        if (input.dataset.key === "ui-ax") u.anchorOffset.x = parseFloat(input.value) || 0;
+        else u.anchorOffset.y = parseFloat(input.value) || 0;
+        renderUICanvas();
+        return;
+      }
+      const key = map[input.dataset.key];
+      u[key] = input.type === "number" ? (parseFloat(input.value) || 0) : input.value;
+      renderUICanvas();
+    };
+    input.addEventListener("input", apply); input.addEventListener("change", apply);
+  });
+  const parentSel = $("#ui-parent-sel");
+  if (parentSel) parentSel.addEventListener("change", () => {
+    u.parentUI = parentSel.value || undefined;
+    renderUICanvas();
+  });
+  const anchorSel = $("#ui-anchor");
+  if (anchorSel) anchorSel.addEventListener("change", () => {
+    u.anchorNode = anchorSel.value || null;
+    if (u.anchorNode && !u.anchorOffset) u.anchorOffset = { x: 0, y: 0 };
+    if (!u.anchorNode) delete u.anchorOffset;
+    renderUIProps();
+    renderUICanvas();
+  });
+  $("#ui-delete").addEventListener("click", () => {
+    pushUndo();
+    engine.scene.ui = (engine.scene.ui || []).filter((x) => x !== u);
+    selectedUI = null; renderUICanvas(); renderUIProps(); engine.render();
+  });
+}
+
+function renderUIList() {
+  const box = $("#ui-elem-list");
+  if (!box) return;
+  const list = engine.scene.ui || [];
+  box.innerHTML = list.map((u, i) => `
+    <div class="ui-elem-row ${selectedUI === u ? "active" : ""}" data-ui-elem="${esc(u.id)}">
+      <button class="mini ${u.visible === false ? "" : "on"}" data-eye="${esc(u.id)}" title="Ẩn/hiện">${u.visible === false ? "○" : "◉"}</button>
+      <button class="mini ${u.locked ? "locked" : ""}" data-lock="${esc(u.id)}" title="Khoá">${u.locked ? "▣" : "▢"}</button>
+      <span class="t">${i}</span><span class="nm">${esc(u.name || u.text || u.type)}</span><span class="t">${esc(u.type)}</span>
+    </div>`).join("") || `<div class="hint">Chưa có phần tử.</div>`;
+  const count = $("#ui-elem-count");
+  if (count) count.textContent = list.length;
+  box.querySelectorAll("[data-ui-elem]").forEach((row) => row.addEventListener("click", () => {
+    selectedUI = (engine.scene.ui || []).find((u) => u.id === row.dataset.uiElem) || null;
+    renderUIList(); renderUIProps(); renderUICanvas();
+  }));
+  box.querySelectorAll("[data-eye]").forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const u = list.find((x) => x.id === b.dataset.eye);
+    if (u) { u.visible = u.visible === false; renderUIList(); engine.render(); }
+  }));
+  box.querySelectorAll("[data-lock]").forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const u = list.find((x) => x.id === b.dataset.lock);
+    if (u) { u.locked = !u.locked; renderUIList(); }
+  }));
+}
+
+function snapVal(v) {
+  return snapUI ? Math.round(v / 8) * 8 : Math.round(v);
+}
+
+function deleteSelectedUI() {
+  if (!selectedUI) return;
+  engine.scene.ui = (engine.scene.ui || []).filter((u) => u !== selectedUI);
+  selectedUI = null;
+  renderUIList(); renderUIProps(); renderUICanvas(); engine.render();
+}
+
+function pasteUI() {
+  if (!uiClipboard) return;
+  const copy = JSON.parse(JSON.stringify(uiClipboard));
+  copy.id = "u" + Math.random().toString(36).slice(2, 8);
+  copy.name = (uiClipboard.name || uiClipboard.type) + " copy";
+  copy.x = (copy.x || 0) + 16;
+  copy.y = (copy.y || 0) + 16;
+  engine.scene.ui = engine.scene.ui || [];
+  engine.scene.ui.push(copy);
+  selectedUI = copy;
+  renderUIList(); renderUIProps(); renderUICanvas(); engine.render();
+}
+
+function nudgeUI(dx, dy) {
+  if (!selectedUI) return;
+  const u = selectedUI;
+  if (u.anchorNode) {
+    u.anchorOffset = { x: (u.anchorOffset?.x || 0) + dx, y: (u.anchorOffset?.y || 0) + dy };
+  } else {
+    u.x = (u.x || 0) + dx;
+    u.y = (u.y || 0) + dy;
+  }
+  renderUIProps(); renderUICanvas();
+}
+
+function duplicateUI() {
+  if (!selectedUI) return;
+  const copy = JSON.parse(JSON.stringify(selectedUI));
+  copy.id = "u" + Math.random().toString(36).slice(2, 8);
+  copy.name = (selectedUI.name || selectedUI.type) + " copy";
+  copy.x = (copy.x || 0) + 16;
+  copy.y = (copy.y || 0) + 16;
+  engine.scene.ui.push(copy);
+  selectedUI = copy;
+  renderUIList(); renderUIProps(); renderUICanvas(); engine.render();
+}
+
+function reorderUI(dir) {
+  if (!selectedUI) return;
+  const list = engine.scene.ui;
+  const i = list.indexOf(selectedUI);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  renderUIList(); renderUICanvas(); engine.render();
+}
+
+function alignUI(how) {
+  if (!selectedUI) return;
+  const rect = uiCanvas.getBoundingClientRect();
+  const u = selectedUI, w = u.w || 120, h = u.h || 48, pad = 8;
+  if (u.anchorNode) return; // đã neo vào node thế giới: vị trí do anchor quyết định
+  if (how === "left") u.x = pad;
+  if (how === "hcenter") u.x = Math.round((rect.width - w) / 2);
+  if (how === "right") u.x = Math.round(rect.width - w - pad);
+  if (how === "top") u.y = pad;
+  if (how === "vcenter") u.y = Math.round((rect.height - h) / 2);
+  if (how === "bottom") u.y = Math.round(rect.height - h - pad);
+  renderUIProps(); renderUICanvas(); engine.render();
+}
+
+function openUIEditor() {
+  engine.scene.ui = engine.scene.ui || [];
+  $("#ui-visible").checked = !!engine.scene.uiVisible;
+  $("#ui-modal").classList.remove("hidden");
+  renderUICanvas(); renderUIProps(); renderUIList();
+}
+
+function setUITool(tool) {
+  uiTool = tool;
+  document.querySelectorAll("[data-ui-tool]").forEach((b) => b.classList.toggle("active", b.dataset.uiTool === tool));
+  renderUICanvas();
+}
+
+function bindUIBar(id) {
+  const bar = $("#" + id), head = bar.querySelector(".ui-bar-head");
+  const close = bar.querySelector("[data-bar-close]");
+  const toggle = $("#ui-toggle-" + id.replace("ui-bar-", ""));
+  let d = null;
+  head.addEventListener("pointerdown", (e) => {
+    d = { x: e.clientX, y: e.clientY, l: bar.offsetLeft, t: bar.offsetTop };
+    head.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  head.addEventListener("pointermove", (e) => {
+    if (!d) return;
+    const area = $(".ui-editor-scroll");
+    const maxL = area.clientWidth - bar.offsetWidth - 4, maxT = area.clientHeight - bar.offsetHeight - 4;
+    bar.style.left = clamp(d.l + e.clientX - d.x, 4, maxL) + "px";
+    bar.style.top = clamp(d.t + e.clientY - d.y, 4, maxT) + "px";
+    bar.style.right = "auto";
+  });
+  head.addEventListener("pointerup", () => { d = null; });
+  close.addEventListener("click", () => { bar.classList.add("hidden"); toggle.classList.remove("active"); });
+  toggle.addEventListener("click", () => {
+    bar.classList.toggle("hidden");
+    toggle.classList.toggle("active", !bar.classList.contains("hidden"));
+  });
+}
+bindUIBar("ui-bar-create");
+bindUIBar("ui-bar-props");
+
+document.querySelectorAll("[data-ui-add]").forEach((b) => b.addEventListener("click", () => {
+  pushUndo();
+  let u;
+  try {
+    u = uiDefaults(b.dataset.uiAdd);
+  } catch (err) {
+    console.warn("[ui] không tạo được phần tử:", b.dataset.uiAdd, err);
+    return;
+  }
+  engine.scene.ui = engine.scene.ui || [];
+  engine.scene.ui.push(u); selectedUI = u;
+  if (!u.name) u.name = `${u.type} ${engine.scene.ui.length}`;
+  syncUIIntoLibrary();
+  engine.scene.uiVisible = true;
+  engine.showUI = true;
+  const vis = $("#ui-visible");
+  if (vis) vis.checked = true;
+  renderUICanvas(); renderUIProps(); renderUIList(); engine.render();
+}));
+document.querySelectorAll("[data-ui-tool]").forEach((b) => b.addEventListener("click", () => setUITool(b.dataset.uiTool)));
+$("#ui-dup")?.addEventListener("click", duplicateUI);
+$("#ui-up")?.addEventListener("click", () => reorderUI(1));
+$("#ui-down")?.addEventListener("click", () => reorderUI(-1));
+$("#ui-del2")?.addEventListener("click", deleteSelectedUI);
+$("#ui-snap")?.addEventListener("click", (e) => {
+  snapUI = !snapUI;
+  e.currentTarget.classList.toggle("active", snapUI);
+});
+document.querySelectorAll("[data-align]").forEach((b) => b.addEventListener("click", () => alignUI(b.dataset.align)));
+$("#ui-visible").addEventListener("change", (e) => {
+  engine.scene.uiVisible = e.target.checked;
+  engine.showUI = e.target.checked;
+  engine.render();
+});
+$("#ui-exit").addEventListener("click", () => setUIMode(false));
+document.querySelector('#ui-modal [data-close="ui-modal"]').addEventListener("click", () => setUIMode(false));
+
+const uiCanvas = $("#ui-canvas");
+uiCanvas.addEventListener("pointerdown", (e) => {
+  pushUndo();
+  const p = uiLocal(e);
+  const handle = uiTool !== "select" ? uiHandleAt(p) : null;
+  const hit = handle ? selectedUI : uiHit(p);
+  if (hit) {
+    selectedUI = hit;
+    if (hit.type === "toggle" && uiTool === "select" && !handle) {
+      hit.value = !hit.value;
+      renderUICanvas(); renderUIProps();
+      uiDrag = null;
+    } else if (hit.type === "slider" && uiTool === "select" && !handle) {
+      const cc2 = uiCenter(hit, uiCanvas.getBoundingClientRect().width, uiCanvas.getBoundingClientRect().height);
+      uiDrag = { mode: "slider", cx: cc2.cx, cy: cc2.cy, w: hit.w || 180, u: hit };
+    } else if (hit.type === "joystick" && uiTool === "select" && !handle) {
+      const cc2 = uiCenter(hit, uiCanvas.getBoundingClientRect().width, uiCanvas.getBoundingClientRect().height);
+      uiDrag = { mode: "stick", cx: cc2.cx, cy: cc2.cy, maxR: Math.max(8, (Math.min(hit.w || 120, hit.h || 120) / 2) * (hit.scale ?? 1)) };
+    } else if (handle || uiTool !== "select") {
+      const cc = uiCenter(hit, uiCanvas.getBoundingClientRect().width, uiCanvas.getBoundingClientRect().height);
+      const cx = cc.cx, cy = cc.cy;
+      uiDrag = {
+        mode: handle || uiTool, sx: hit.x, sy: hit.y, soffx: hit.anchorOffset?.x || 0, soffy: hit.anchorOffset?.y || 0, srot: hit.rotation || 0,
+        sscale: hit.scale ?? 1, cx, cy, px: p.x, py: p.y,
+        dist: Math.max(1, Math.hypot(p.x - cx, p.y - cy)), angle: Math.atan2(p.y - cy, p.x - cx),
+      };
+    } else uiDrag = null;
+  } else { selectedUI = null; uiDrag = null; }
+  renderUIProps(); renderUICanvas();
+  try { uiCanvas.setPointerCapture(e.pointerId); } catch {}
+});
+uiCanvas.addEventListener("pointermove", (e) => {
+  if (!uiDrag || !selectedUI) return;
+  const p = uiLocal(e), u = selectedUI;
+  if (uiDrag.mode === "slider") {
+    const u = uiDrag.u;
+    const t = Math.max(0, Math.min(1, (p.x - (uiDrag.cx - uiDrag.w / 2)) / uiDrag.w));
+    u.value = (u.min ?? 0) + t * ((u.max ?? 1) - (u.min ?? 0));
+  } else if (uiDrag.mode === "stick") {
+    let dx = (p.x - uiDrag.cx) / uiDrag.maxR, dy = (p.y - uiDrag.cy) / uiDrag.maxR;
+    const m = Math.hypot(dx, dy);
+    if (m > 1) { dx /= m; dy /= m; }
+    u.stick = { x: dx, y: dy };
+    u.pressed = true;
+  } else if (uiDrag.mode === "move") {
+    if (u.anchorNode) {
+      u.anchorOffset = { x: snapVal(uiDrag.soffx + (p.x - uiDrag.px)), y: snapVal(uiDrag.soffy + (p.y - uiDrag.py)) };
+    } else {
+      u.x = snapVal(uiDrag.sx + (p.x - uiDrag.px));
+      u.y = snapVal(uiDrag.sy + (p.y - uiDrag.py));
+    }
+  } else if (uiDrag.mode === "scale") {
+    const minScale = Math.max(0.35, 36 / (u.w || 120));
+    const factor = 1 + ((p.x - uiDrag.px) + (p.y - uiDrag.py)) / 140;
+    u.scale = clamp(uiDrag.sscale * factor, minScale, 5);
+  } else if (uiDrag.mode === "rotate") {
+    u.rotation = uiDrag.srot + (Math.atan2(p.y - uiDrag.cy, p.x - uiDrag.cx) - uiDrag.angle) / UIDEG;
+  }
+  renderUICanvas();
+});
+uiCanvas.addEventListener("pointerup", () => { uiDrag = null; renderUIProps(); });
+new ResizeObserver(() => renderUICanvas()).observe(uiCanvas);
+
+/* ---------------- Sprite editor: crop / atlas / nine-slice ---------------- */
+let spriteNodeId = null;
+let spriteMode = "crop";
+let spriteCrop = { x: 0, y: 0, w: 64, h: 64 };
+let spriteDrag = null;
+
+let spritePreviewTimer = null;
+function stopSpritePreview() {
+  if (spritePreviewTimer) { clearInterval(spritePreviewTimer); spritePreviewTimer = null; }
+  const b = document.querySelector("#sprite-playpause");
+  if (b) b.textContent = "▶ Preview";
+}
+function refreshSpritePreview(idx) {
+  const node = engine.getNode(spriteNodeId);
+  const img = document.querySelector("#sprite-img");
+  if (!node || !img) return;
+  const clip = engine._animClip(node);
+  const i = idx ?? engine._animFrameIndex(node);
+  if (i >= 0 && clip.frames[i] && img.getAttribute("src") !== clip.frames[i]) img.src = clip.frames[i];
+  const label = document.querySelector("#sprite-frame-label");
+  if (label) label.textContent = clip.frames.length ? `${clip.name} · frame ${i + 1}/${clip.frames.length} · ${clip.loop}` : "";
+  document.querySelectorAll(".sprite-thumb").forEach((t, j) => t.classList.toggle("active", j === i));
+}
+function buildSpriteStrip() {
+  const wrap = document.querySelector("#sprite-strip-wrap");
+  const strip = document.querySelector("#sprite-strip");
+  const node = engine.getNode(spriteNodeId);
+  if (!wrap || !strip) return;
+  if (!node || node.kind !== "animated") { wrap.classList.add("hidden"); return; }
+  wrap.classList.remove("hidden");
+  const clip = engine._animClip(node);
+  strip.innerHTML = "";
+  clip.frames.forEach((src, i) => {
+    const im = document.createElement("img");
+    im.className = "sprite-thumb";
+    im.src = src;
+    im.alt = "frame " + (i + 1);
+    im.addEventListener("click", () => {
+      node._animTime = i / (clip.fps || 8);
+      node._animPaused = true;
+      stopSpritePreview();
+      refreshSpritePreview(i);
+      engine.render();
+    });
+    strip.appendChild(im);
+  });
+  refreshSpritePreview();
+}
+document.querySelector("#sprite-playpause")?.addEventListener("click", () => {
+  const node = engine.getNode(spriteNodeId);
+  if (!node) return;
+  if (spritePreviewTimer) { stopSpritePreview(); return; }
+  node._animPaused = false;
+  document.querySelector("#sprite-playpause").textContent = "❚❚ Pause";
+  spritePreviewTimer = setInterval(() => {
+    if (document.querySelector("#sprite-modal").classList.contains("hidden")) { stopSpritePreview(); return; }
+    node._animTime = (node._animTime || 0) + 0.1;
+    refreshSpritePreview();
+    engine.render();
+  }, 100);
+});
+
+function openSpriteEditor() {
+  const n = engine.selected;
+  if (!n || !["sprite", "animated"].includes(n.kind)) return;
+  spriteNodeId = n.id;
+  $("#sprite-url").value = n.asset || "";
+  const c = n.crop || { x: 0, y: 0, w: n.width || 64, h: n.height || 64 };
+  $("#crop-x").value = c.x || 0; $("#crop-y").value = c.y || 0;
+  $("#crop-w").value = c.w || 64; $("#crop-h").value = c.h || 64;
+  const a = n.atlas || {};
+  $("#atlas-cols").value = a.cols || 4; $("#atlas-rows").value = a.rows || 4;
+  $("#atlas-cellw").value = a.cellW || 0; $("#atlas-cellh").value = a.cellH || 0;
+  $("#atlas-pad").value = a.padding || 0; $("#atlas-frame").value = a.frame || 0;
+  const nine = n.nine || {};
+  $("#nine-l").value = nine.l || 12; $("#nine-t").value = nine.t || 12;
+  $("#nine-r").value = nine.r || 12; $("#nine-b").value = nine.b || 12;
+  $("#sprite-modal").classList.remove("hidden");
+  const img = $("#sprite-img");
+  img.src = n.asset || "";
+  spriteCrop = { ...c };
+  updateSpriteSel();
+  stopSpritePreview();
+  buildSpriteStrip();
+}
+
+function updateSpriteSel() {
+  const img = $("#sprite-img"), sel = $("#sprite-sel"), wrap = img.parentElement;
+  if (!img.naturalWidth) { sel.classList.add("hidden"); return; }
+  const ir = img.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+  const sx = ir.width / img.naturalWidth, sy = ir.height / img.naturalHeight;
+  sel.classList.remove("hidden");
+  sel.style.left = (ir.left - wr.left + spriteCrop.x * sx) + "px";
+  sel.style.top = (ir.top - wr.top + spriteCrop.y * sy) + "px";
+  sel.style.width = (spriteCrop.w * sx) + "px";
+  sel.style.height = (spriteCrop.h * sy) + "px";
+}
+
+$("#sprite-img").addEventListener("load", () => {
+  const img = $("#sprite-img");
+  if (!spriteCrop.w || spriteCrop.x + spriteCrop.w > img.naturalWidth) spriteCrop = { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
+  updateSpriteSel();
+});
+$("#sprite-img").addEventListener("error", () => $("#sprite-sel").classList.add("hidden"));
+$("#sprite-url").addEventListener("change", (e) => { $("#sprite-img").src = e.target.value.trim(); });
+$("#sprite-pick").addEventListener("click", () => {
+  window.__pendingAssetNode = spriteNodeId;
+  $("#asset-file").click();
+});
+
+$("#sprite-img").addEventListener("pointerdown", (e) => {
+  const img = $("#sprite-img");
+  if (!img.naturalWidth) return;
+  const r = img.getBoundingClientRect();
+  const x = Math.round((e.clientX - r.left) / r.width * img.naturalWidth);
+  const y = Math.round((e.clientY - r.top) / r.height * img.naturalHeight);
+  spriteDrag = { x, y };
+  spriteCrop = { x, y, w: 1, h: 1 };
+  e.preventDefault();
+});
+$("#sprite-img").addEventListener("pointermove", (e) => {
+  if (!spriteDrag) return;
+  const img = $("#sprite-img"), r = img.getBoundingClientRect();
+  const x = Math.round((e.clientX - r.left) / r.width * img.naturalWidth);
+  const y = Math.round((e.clientY - r.top) / r.height * img.naturalHeight);
+  spriteCrop = {
+    x: Math.min(spriteDrag.x, x), y: Math.min(spriteDrag.y, y),
+    w: Math.max(1, Math.abs(x - spriteDrag.x)), h: Math.max(1, Math.abs(y - spriteDrag.y)),
+  };
+  $("#crop-x").value = spriteCrop.x; $("#crop-y").value = spriteCrop.y;
+  $("#crop-w").value = spriteCrop.w; $("#crop-h").value = spriteCrop.h;
+  updateSpriteSel();
+});
+$("#sprite-img").addEventListener("pointerup", () => { spriteDrag = null; });
+
+$("#sprite-modes").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-mode]");
+  if (!b) return;
+  spriteMode = b.dataset.mode;
+  document.querySelectorAll("#sprite-modes button").forEach((x) => x.classList.toggle("active", x === b));
+  $("#sprite-crop-fields").classList.toggle("hidden", spriteMode !== "crop");
+  $("#sprite-atlas-fields").classList.toggle("hidden", spriteMode !== "atlas");
+  $("#sprite-nine-fields").classList.toggle("hidden", spriteMode !== "nine");
+  $("#sprite-sel").classList.toggle("hidden", spriteMode === "nine");
+});
+
+$("#sprite-apply").addEventListener("click", () => {
+  const n = engine.getNode(spriteNodeId);
+  if (!n) return;
+  n.asset = $("#sprite-url").value.trim();
+  if (spriteMode === "crop") {
+    n.crop = { x: +$("#crop-x").value || 0, y: +$("#crop-y").value || 0, w: +$("#crop-w").value || 64, h: +$("#crop-h").value || 64 };
+    delete n.atlas; delete n.nine;
+  } else if (spriteMode === "atlas") {
+    n.atlas = { cols: +$("#atlas-cols").value || 1, rows: +$("#atlas-rows").value || 1, cellW: +$("#atlas-cellw").value || 0, cellH: +$("#atlas-cellh").value || 0, padding: +$("#atlas-pad").value || 0, frame: +$("#atlas-frame").value || 0 };
+    delete n.crop; delete n.nine;
+  } else {
+    n.nine = { l: +$("#nine-l").value || 0, t: +$("#nine-t").value || 0, r: +$("#nine-r").value || 0, b: +$("#nine-b").value || 0 };
+    delete n.crop; delete n.atlas;
+  }
+  $("#sprite-modal").classList.add("hidden");
+  engine.render(); renderInspector();
+});
+
+$("#sprite-clear").addEventListener("click", () => {
+  const n = engine.getNode(spriteNodeId);
+  if (!n) return;
+  delete n.crop; delete n.atlas; delete n.nine;
+  $("#sprite-modal").classList.add("hidden");
+  engine.render(); renderInspector();
+});
+
+/* ---------------- Script editor: gutter, snippets, caret status ---------------- */
+const SNIPPETS = {
+  move: "n.x += 60 * dt;\nn.y += 30 * dt;",
+  orbit: "n.x = Math.cos(time) * 160;\nn.y = Math.sin(time) * 160;",
+  pulse: "n.scale = 1 + 0.2 * Math.sin(time * 4);",
+  timer: "vars.t = (vars.t || 0) + dt;\nif (vars.t > 2) { vars.t = 0; n.rotation += 90; }",
+  key: "if (engine.keys?.has?.('ArrowRight')) n.x += 120 * dt;",
+};
+function updateScriptGutter() {
+  const code = $("#script-code");
+  const lines = code.value.split("\n").length;
+  $("#script-gutter").textContent = Array.from({ length: lines }, (_, i) => i + 1).join("\n");
+  $("#script-count").textContent = `${lines} lines · ${code.value.length} chars`;
+  $("#script-gutter").scrollTop = code.scrollTop;
+}
+function updateScriptPos() {
+  const code = $("#script-code");
+  const before = code.value.slice(0, code.selectionStart);
+  const parts = before.split("\n");
+  $("#script-pos").textContent = `Ln ${parts.length}, Col ${parts[parts.length - 1].length + 1}`;
+}
+function insertAtCursor(text) {
+  const code = $("#script-code");
+  const a = code.selectionStart, b = code.selectionEnd;
+  code.value = code.value.slice(0, a) + text + code.value.slice(b);
+  code.selectionStart = code.selectionEnd = a + text.length;
+  code.focus();
+  updateScriptGutter(); updateScriptPos();
+}
+$("#script-code").addEventListener("input", () => { updateScriptGutter(); updateScriptPos(); });
+$("#script-code").addEventListener("scroll", () => { $("#script-gutter").scrollTop = $("#script-code").scrollTop; });
+$("#script-code").addEventListener("click", updateScriptPos);
+$("#script-code").addEventListener("keyup", updateScriptPos);
+$("#script-code").addEventListener("keydown", (e) => {
+  if (e.key === "Tab") { e.preventDefault(); insertAtCursor("  "); }
+});
+document.querySelectorAll("[data-snippet]").forEach((b) => b.addEventListener("click", () => insertAtCursor(SNIPPETS[b.dataset.snippet] + "\n")));
+
+/* ---------------- Extra shortcuts ---------------- */
+window.addEventListener("keydown", (e) => {
+  const tag = document.activeElement?.tagName;
+  if (tag === "TEXTAREA" || (tag === "INPUT" && document.activeElement.type !== "checkbox")) return;
+  const k = e.key.toLowerCase();
+  if (!document.querySelector("#ui-modal").classList.contains("hidden")) {
+    if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSelectedUI(); return; }
+    if ((e.ctrlKey || e.metaKey) && k === "d") { e.preventDefault(); duplicateUI(); return; }
+    if ((e.ctrlKey || e.metaKey) && k === "c" && selectedUI) { uiClipboard = JSON.parse(JSON.stringify(selectedUI)); return; }
+    if ((e.ctrlKey || e.metaKey) && k === "v") { e.preventDefault(); pasteUI(); return; }
+    if (e.key.startsWith("Arrow") && selectedUI) {
+      e.preventDefault();
+      const step = (snapUI ? 8 : 1) * (e.shiftKey ? 10 : 1);
+      const dx = e.key === "ArrowRight" ? step : e.key === "ArrowLeft" ? -step : 0;
+      const dy = e.key === "ArrowDown" ? step : e.key === "ArrowUp" ? -step : 0;
+      nudgeUI(dx, dy);
+      return;
+    }
+  }
+  if ((e.ctrlKey || e.metaKey) && k === "z") {
+    e.preventDefault();
+    const neOpen = !document.querySelector("#node-editor-modal").classList.contains("hidden");
+    if (neOpen) { e.shiftKey ? window.__graphRedo?.() : window.__graphUndo?.(); }
+    else e.shiftKey ? doRedo() : doUndo();
+  }
+  else if ((e.ctrlKey || e.metaKey) && k === "y") {
+    e.preventDefault();
+    const neOpen = !document.querySelector("#node-editor-modal").classList.contains("hidden");
+    neOpen ? window.__graphRedo?.() : doRedo();
+  }
+  else if ((e.ctrlKey || e.metaKey) && k === "s") { e.preventDefault(); saveProject().catch(console.error); }
+  else if ((e.ctrlKey || e.metaKey) && k === "n") { e.preventDefault(); openCreate(); }
+  else if ((e.ctrlKey || e.metaKey) && k === "c") { if (engine.selected) copyNodeToClipboard(engine.selected); }
+  else if ((e.ctrlKey || e.metaKey) && k === "v") { e.preventDefault(); pasteClipboard(); }
+  else if (e.code === "Space") { e.preventDefault(); engine.toggle(); syncStatus(); }
+  else if (e.key === "Delete" || e.key === "Backspace") {
+    if (engine.selectedId) { engine.removeNode(engine.selectedId); renderTree(); renderInspector(); }
+  }
+  else if (k === "q") setTool("select");
+  else if (k === "w") setTool("move");
+  else if (k === "e") setTool("scale");
+  else if (k === "r") { if (e.shiftKey) { engine.reset(); syncStatus(); renderInspector(); } else setTool("rotate"); }
+  else if (k === "h") setTool("pan");
+  else if (k === "g") {
+    engine.showGrid = !engine.showGrid;
+    $("#btn-grid").classList.toggle("active", engine.showGrid);
+    closeMenus();
+  }
+  else if (k === "f") setFullscreen(!fullscreen);
+  else if (e.key === "Escape") {
+    if (childModeSourceId) exitChildMode();
+    else if (!nodeCtx.classList.contains("hidden")) closeNodeContext();
+    else if (fullscreen) setFullscreen(false);
+    else if (uiMode) setUIMode(false);
+    else closeMenus();
+  }
+});
+
+renderAssets();
+
+/* ---------------- Undo / Redo (viewport + UI Editor) ---------------- */
+const undoStack = [];
+const redoStack = [];
+let undoing = false;
+
+function pushUndo() {
+  if (undoing) return;
+  const snap = projectSnapshot();
+  if (undoStack[undoStack.length - 1] === snap) return;
+  undoStack.push(snap);
+  if (undoStack.length > 80) undoStack.shift();
+  redoStack.length = 0;
+}
+
+function restoreProjectSnapshot(txt) {
+  undoing = true;
+  try {
+    engine.loadScene(JSON.parse(txt));
+    engine.showUI = !!engine.scene.uiVisible;
+    initUILibrary();
+    selectedUI = null;
+    renderTree();
+    renderInspector();
+    syncStatus();
+  } finally {
+    undoing = false;
+  }
+}
+
+function doUndo() {
+  if (!undoStack.length) return false;
+  const cur = projectSnapshot();
+  let prev = undoStack.pop();
+  while (undoStack.length && prev === cur) prev = undoStack.pop();
+  if (prev === cur) return false;
+  redoStack.push(cur);
+  restoreProjectSnapshot(prev);
+  return true;
+}
+
+function doRedo() {
+  if (!redoStack.length) return false;
+  const cur = projectSnapshot();
+  const next = redoStack.pop();
+  undoStack.push(cur);
+  restoreProjectSnapshot(next);
+  return true;
+}
+
+function resetUndoHistory() {
+  undoStack.length = 0;
+  redoStack.length = 0;
+}
+window.__projectUndo = { push: () => pushUndo(), undo: () => doUndo(), redo: () => doRedo() };
+
+/* ---------------- Autosave + chi bao "chua luu" ---------------- */
+let lastSavedSnapshot = null;
+let autosaveBusy = false;
+
+function projectSnapshot() {
+  flushGraph();
+  return engine.serialize();
+}
+
+function updateSaveState() {
+  const badge = document.querySelector("#save-state");
+  if (!badge) return false;
+  if (autosaveBusy) { badge.textContent = "…"; badge.className = "save-state saving"; return false; }
+  const dirty = lastSavedSnapshot !== null && projectSnapshot() !== lastSavedSnapshot;
+  badge.textContent = dirty ? "●" : "✓";
+  badge.className = "save-state" + (dirty ? " dirty" : "");
+  badge.title = dirty ? "Có thay đổi chưa lưu" : "Đã lưu";
+  return dirty;
+}
+
+async function autosave() {
+  if (autosaveBusy || engine.playing || document.hidden) return;
+  if (!updateSaveState()) return;
+  autosaveBusy = true;
+  updateSaveState();
+  try {
+    await saveProject();
+    lastSavedSnapshot = projectSnapshot();
+  } catch (e) {
+    console.warn("[autosave] lỗi:", e.message);
+  } finally {
+    autosaveBusy = false;
+    updateSaveState();
+  }
+}
+
+setInterval(autosave, 15000);
+document.addEventListener("visibilitychange", () => { if (document.hidden) autosave(); });
+window.__autosave = { updateSaveState, autosave, markSaved: () => { lastSavedSnapshot = projectSnapshot(); updateSaveState(); } };
+
+/* Dự phòng cho WebView: ép chiều cao thẳng từ innerHeight, không tin vh/dvh */
+function fitViewport() {
+  const h = Math.max(1, window.innerHeight);
+  for (const el of [document.documentElement, document.body, $("#app")]) {
+    el.style.setProperty("height", h + "px", "important");
+  }
+  engine._resize();
+}
+window.addEventListener("resize", fitViewport);
+fitViewport();

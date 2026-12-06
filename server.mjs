@@ -1,0 +1,176 @@
+/**
+ * NanoEngine Bridge - Node HTTP server khong can dependency.
+ * Cung cap API file/project/build cho editor (React/Vue sau nay cung goi API nay).
+ */
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+const exec = promisify(execFile);
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const PROJECTS = path.join(ROOT, "projects");
+const PORT = Number(process.env.PORT || 8125);
+const MAX_BODY = 12 * 1024 * 1024;
+fs.mkdirSync(PROJECTS, { recursive: true });
+
+function send(res, code, data, type = "application/json; charset=utf-8") {
+  const body = type.startsWith("application/json") ? JSON.stringify(data) : data;
+  res.writeHead(code, {
+    "Content-Type": type,
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET,PUT,POST,DELETE,OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Cache-Control": "no-store",
+  });
+  res.end(body);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on("data", (c) => {
+      size += c.length;
+      if (size > MAX_BODY) { reject(new Error("body too large")); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+
+const safeId = (s) => (/^[A-Za-z0-9_-]{1,64}$/.test(s || "") ? s : null);
+const safeName = (s) => (/^[A-Za-z0-9._-]{1,120}$/.test(s || "") ? s : null);
+const projectDir = (id) => path.join(PROJECTS, id);
+const scenePath = (id) => path.join(projectDir(id), "scene.json");
+const assetsDir = (id) => path.join(projectDir(id), "assets");
+const buildDir = (id) => path.join(projectDir(id), "build");
+
+function listProjects() {
+  return fs.readdirSync(PROJECTS, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && fs.existsSync(path.join(PROJECTS, d.name, "scene.json")))
+    .map((d) => {
+      const st = fs.statSync(path.join(PROJECTS, d.name, "scene.json"));
+      return { id: d.name, updated: st.mtime.toISOString() };
+    })
+    .sort((a, b) => b.updated.localeCompare(a.updated));
+}
+
+function readScene(id) {
+  if (!fs.existsSync(scenePath(id))) return null;
+  return JSON.parse(fs.readFileSync(scenePath(id), "utf8"));
+}
+
+function writeScene(id, text) {
+  const parsed = JSON.parse(text); // validate truoc khi ghi
+  if (!parsed || !Array.isArray(parsed.nodes)) throw new Error("invalid scene");
+  fs.mkdirSync(projectDir(id), { recursive: true });
+  fs.writeFileSync(scenePath(id), JSON.stringify(parsed, null, 2));
+  return true;
+}
+
+const MIME = {
+  ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg",
+  ".svg": "image/svg+xml", ".zip": "application/zip", ".wasm": "application/wasm",
+};
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+  const p = url.pathname;
+
+  if (req.method === "OPTIONS") return send(res, 204, "");
+
+  try {
+    if (p === "/api/health") return send(res, 200, { ok: true, root: PROJECTS, projects: listProjects().length });
+
+    if (p === "/api/projects" && req.method === "GET") return send(res, 200, { projects: listProjects() });
+
+    if (p === "/api/projects" && req.method === "POST") {
+      const body = JSON.parse((await readBody(req)).toString("utf8"));
+      const id = safeId(body.id);
+      if (!id) return send(res, 400, { error: "invalid id" });
+      if (fs.existsSync(scenePath(id))) return send(res, 409, { error: "exists" });
+      writeScene(id, JSON.stringify(body.scene || { name: id, background: "#0d1018", camera: { x: 0, y: 0, zoom: 1 }, scripts: {}, nodes: [] }));
+      fs.mkdirSync(assetsDir(id), { recursive: true });
+      return send(res, 201, { id });
+    }
+
+    let m = p.match(/^\/api\/projects\/([^/]+)$/);
+    if (m) {
+      const id = safeId(decodeURIComponent(m[1]));
+      if (!id) return send(res, 400, { error: "invalid id" });
+      if (req.method === "GET") {
+        const scene = readScene(id);
+        return scene ? send(res, 200, scene) : send(res, 404, { error: "not found" });
+      }
+      if (req.method === "PUT") {
+        writeScene(id, (await readBody(req)).toString("utf8"));
+        return send(res, 200, { ok: true, updated: new Date().toISOString() });
+      }
+      if (req.method === "DELETE") {
+        if (!fs.existsSync(projectDir(id))) return send(res, 404, { error: "not found" });
+        fs.rmSync(projectDir(id), { recursive: true, force: true });
+        return send(res, 200, { ok: true });
+      }
+    }
+
+    m = p.match(/^\/api\/assets\/([^/]+)$/);
+    if (m && req.method === "POST") {
+      const id = safeId(m[1]);
+      const name = safeName(url.searchParams.get("name"));
+      if (!id || !name) return send(res, 400, { error: "invalid id/name" });
+      fs.mkdirSync(assetsDir(id), { recursive: true });
+      fs.writeFileSync(path.join(assetsDir(id), name), await readBody(req));
+      return send(res, 201, { ok: true, path: `assets/${name}` });
+    }
+
+    m = p.match(/^\/api\/assets\/([^/]+)\/([^/]+)$/);
+    if (m && req.method === "GET") {
+      const id = safeId(m[1]), name = safeName(m[2]);
+      const file = path.join(assetsDir(id || ""), name || "");
+      if (!id || !name || !fs.existsSync(file)) return send(res, 404, { error: "not found" });
+      return send(res, 200, fs.readFileSync(file), MIME[path.extname(name)] || "application/octet-stream");
+    }
+
+    m = p.match(/^\/api\/build\/([^/]+)$/);
+    if (m && req.method === "POST") {
+      const id = safeId(m[1]);
+      if (!id || !fs.existsSync(scenePath(id))) return send(res, 404, { error: "not found" });
+      fs.mkdirSync(buildDir(id), { recursive: true });
+      const name = `${id}-${Date.now()}.zip`;
+      const out = path.join(buildDir(id), name);
+      const inputs = ["scene.json"];
+      if (fs.existsSync(assetsDir(id)) && fs.readdirSync(assetsDir(id)).length) inputs.push("assets");
+      await exec("zip", ["-r", "-q", out, ...inputs], { cwd: projectDir(id) });
+      return send(res, 201, { ok: true, file: name, size: fs.statSync(out).size });
+    }
+
+    m = p.match(/^\/api\/build\/([^/]+)\/([^/]+)$/);
+    if (m && req.method === "GET") {
+      const id = safeId(m[1]), name = safeName(m[2]);
+      const file = path.join(buildDir(id || ""), name || "");
+      if (!id || !name || !fs.existsSync(file)) return send(res, 404, { error: "not found" });
+      return send(res, 200, fs.readFileSync(file), "application/zip");
+    }
+
+    // Static editor files
+    const rel = p === "/" ? "index.html" : decodeURIComponent(p).replace(/^\/+/, "");
+    const file = path.resolve(ROOT, rel);
+    if (!file.startsWith(ROOT + path.sep) && file !== path.join(ROOT, "index.html")) return send(res, 403, { error: "forbidden" });
+    if (fs.existsSync(file) && fs.statSync(file).isFile()) {
+      return send(res, 200, fs.readFileSync(file), MIME[path.extname(file)] || "application/octet-stream");
+    }
+    return send(res, 404, { error: "not found" });
+  } catch (e) {
+    return send(res, 500, { error: String(e.message || e) });
+  }
+});
+
+server.listen(PORT, "127.0.0.1", () => {
+  console.log(`NanoEngine bridge: http://127.0.0.1:${PORT}  (projects: ${PROJECTS})`);
+});

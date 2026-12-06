@@ -1,0 +1,1491 @@
+/**
+ * NanoEngine - runtime prototype.
+ * Scene graph + behavior system + camera + Canvas2D renderer.
+ * Chay duoc trong browser. Sau nay co the thay renderer bang WASM/native
+ * ma khong doi dinh dang scene (JSON).
+ */
+
+const DEG = Math.PI / 180;
+const clampF = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const IDENTITY = { x: 0, y: 0, r: 0, s: 1 };
+
+/** API nho duoc truyen vao script moi frame */
+export const SCRIPT_API = {
+  clamp: (v, a, b) => Math.max(a, Math.min(b, v)),
+  lerp: (a, b, t) => a + (b - a) * t,
+  rand: (min = 0, max = 1) => min + Math.random() * (max - min),
+  wrap: (v, min, max) => ((v - min) % (max - min) + (max - min)) % (max - min) + min,
+  toward: (a, b, step) => a + Math.max(-step, Math.min(step, b - a)),
+};
+
+/** Registry cua "script": moi behavior la mot ham (node, context) => void */
+export const BEHAVIORS = {
+  spin: (n, { dt }) => {
+    n.rotation = ((n.rotation || 0) + (n.spinSpeed || 45) * dt) % 360;
+  },
+  bob: (n, { time }) => {
+    n.y = n._base.y + Math.sin(time * (n.bobSpeed || 2) + (n.phase || 0)) * (n.bobAmount || 20);
+  },
+  pulse: (n, { time }) => {
+    n.scale = n._base.scale * (1 + Math.sin(time * (n.pulseSpeed || 3) + (n.phase || 0)) * (n.pulseAmount || 0.15));
+  },
+  orbit: (n, { time }) => {
+    const speed = n.orbitSpeed || 1;
+    const radius = n.orbitRadius || 120;
+    const cx = n.orbitCenterX ?? 0;
+    const cy = n.orbitCenterY ?? 0;
+    const a = time * speed + (n.phase || 0);
+    n.x = cx + Math.cos(a) * radius;
+    n.y = cy + Math.sin(a) * radius;
+  },
+  drift: (n, { dt }) => {
+    n.x += (n.driftSpeed || 60) * dt;
+    const bound = n.driftMax ?? 520;
+    if (n.x > bound) n.x = -bound;
+  },
+  bounce: (n, { dt }) => {
+    n.x += (n.vx ?? 40) * dt;
+    n.y += (n.vy ?? 30) * dt;
+    if (n.x > 480 || n.x < -480) n.vx = -(n.vx ?? 40);
+    if (n.y > 270 || n.y < -270) n.vy = -(n.vy ?? 30);
+  },
+  followCamera: () => {}, // du xu ly trong Engine.update()
+};
+
+function roundRect(ctx, x, y, w, h, r = 8) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+function polygonPath(ctx, points, close = true) {
+  if (!points?.length) return false;
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+  if (close) ctx.closePath();
+  return true;
+}
+
+function drawShip(ctx, color, n) {
+  const s = n.size || 1;
+  ctx.scale(s, s);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, -22);
+  ctx.lineTo(14, 16);
+  ctx.lineTo(0, 9);
+  ctx.lineTo(-14, 16);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.8)";
+  ctx.beginPath();
+  ctx.ellipse(0, -6, 4, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const t = performance.now() / 1000;
+  const flame = 8 + Math.sin(t * 22) * 4;
+  ctx.fillStyle = "#ffb454";
+  ctx.beginPath();
+  ctx.moveTo(-5, 10);
+  ctx.lineTo(0, 10 + flame);
+  ctx.lineTo(5, 10);
+  ctx.closePath();
+  ctx.fill();
+}
+
+export class Engine {
+  constructor(canvas, hooks = {}) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext("2d");
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.hooks = hooks;
+    this.scripts = new Map();
+    this.scriptErrors = new Map();
+    this.images = new Map();
+    this.showUI = false;
+    this.scene = null;
+    this.nodes = [];
+    this.ordered = [];
+    this.byId = new Map();
+    this.selectedId = null;
+    this.playing = false;
+    this.time = 0;
+    this.fps = 0;
+    this.view = { x: 0, y: 0, zoom: 1 };
+    this.showGrid = true;
+    this.tool = "select";
+    this.handles = [];
+    this.last = performance.now();
+    this.frames = 0;
+    this.fpsAt = this.last;
+    this._loop = this._loop.bind(this);
+    this._resize();
+    new ResizeObserver(() => this._resize()).observe(canvas);
+    this.input = {
+      keysDown: new Set(), keysPressed: new Set(), keysReleased: new Set(),
+      pointer: { x: 0, y: 0, down: false, pressed: false, released: false },
+      pointers: new Map(),
+    };
+    const editable = (t) => t?.closest?.("input, textarea, select");
+    this._focusedInput = null;
+    window.addEventListener("keydown", (e) => {
+      if (this.playing && !editable(e.target) && !this._focusedInput) {
+        const focused = this._focusedElement();
+        if (e.key === "Tab") {
+          e.preventDefault();
+          const list = this._focusables();
+          if (list.length) {
+            const cur = this._focusIndex;
+            this._focusIndex = e.shiftKey
+              ? (cur == null ? list.length - 1 : cur - 1)
+              : (cur == null ? 0 : cur + 1);
+            this._focusedUIInput = this._focusedElement()?.type === "input" ? this._focusedElement().id : null;
+          }
+          return;
+        }
+        const uiInput = this._focusedUIInput ? (this.scene?.ui || []).find((u) => u.id === this._focusedUIInput) : null;
+        if (uiInput) {
+          uiInput.value = uiInput.value || "";
+          if (e.key === "Backspace") uiInput.value = uiInput.value.slice(0, -1);
+          else if (e.key === "Enter") { this._focusedUIInput = null; e.preventDefault(); }
+          else if (e.key.length === 1) uiInput.value += e.key;
+          else return;
+          this.hooks.onUIInput?.(uiInput.id, uiInput.value);
+          return;
+        }
+        if (focused?.type === "slider" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+          const step = (focused.max ?? 1) - (focused.min ?? 0);
+          const d = (e.key === "ArrowRight" ? 0.05 : -0.05) * (step || 1);
+          focused.value = Math.max(focused.min ?? 0, Math.min(focused.max ?? 1, (focused.value ?? 0) + d));
+          this.hooks.onUISlider?.(focused.id, focused.value);
+          e.preventDefault();
+          return;
+        }
+        if ((e.key === "Enter" || e.key === " ") && focused) {
+          if (focused.type === "button") this.hooks.onUIClick?.(focused.id);
+          else if (focused.type === "toggle") { focused.value = !focused.value; this.hooks.onUIToggle?.(focused.id, focused.value); }
+          e.preventDefault();
+          return;
+        }
+      }
+      if (this._focusedInput && this.playing && !editable(e.target)) {
+        const node = this.getNode(this._focusedInput);
+        if (node) {
+          node.value = node.value || "";
+          if (e.key === "Backspace") node.value = node.value.slice(0, -1);
+          else if (e.key === "Enter") {
+            this._focusedInput = null;
+            this.hooks.onTextChanged?.(node.id, node.value);
+            e.preventDefault();
+            return;
+          } else if (e.key.length === 1) node.value += e.key;
+          else return;
+          this.hooks.onTextChanged?.(node.id, node.value);
+          return;
+        }
+      }
+      if (editable(e.target)) return;
+      this.input.keysDown.add(e.key);
+      this.input.keysDown.add(e.code);
+      if (!e.repeat) this.input.keysPressed.add(e.key);
+    });
+    window.addEventListener("keyup", (e) => {
+      if (editable(e.target)) return;
+      this.input.keysDown.delete(e.key);
+      this.input.keysDown.delete(e.code);
+      this.input.keysReleased.add(e.key);
+    });
+    const pLocal = (e) => {
+      const r = canvas.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top, type: e.pointerType || "mouse" };
+    };
+    canvas.addEventListener("pointerdown", (e) => {
+      const p = pLocal(e);
+      this.input.pointers.set(e.pointerId, p);
+      this.input.pointer.x = p.x; this.input.pointer.y = p.y;
+      this.input.pointer.down = true; this.input.pointer.pressed = true;
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      const p = pLocal(e);
+      if (this.input.pointers.has(e.pointerId)) this.input.pointers.set(e.pointerId, p);
+      this.input.pointer.x = p.x; this.input.pointer.y = p.y;
+    });
+    const pEnd = (e) => {
+      this.input.pointers.delete(e.pointerId);
+      if (e.type === "pointerup") { this.input.pointer.down = false; this.input.pointer.released = true; }
+    };
+    canvas.addEventListener("pointerup", (e) => { if (this._sliderDrag?.pointerId === e.pointerId) this._sliderDrag = null; });
+    canvas.addEventListener("pointercancel", (e) => { if (this._sliderDrag?.pointerId === e.pointerId) this._sliderDrag = null; });
+    canvas.addEventListener("pointerup", pEnd);
+    canvas.addEventListener("pointercancel", pEnd);
+    this._initJoystickPointer(canvas, pLocal);
+    canvas.addEventListener("pointerdown", (e) => {
+      if (!this.playing) return;
+      const p0 = pLocal(e);
+      const thit = this._screenHit(p0.x, p0.y);
+      this._focusedInput = thit?.kind === "textinput" ? thit.id : null;
+    });
+    canvas.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      const p = pLocal(e);
+      const hit = this._uiHit(p.x, p.y);
+      if (!hit) return;
+      if (hit.type === "button") this.hooks.onUIClick?.(hit.id);
+      else if (hit.type === "toggle") {
+        hit.value = !hit.value;
+        this.hooks.onUIToggle?.(hit.id, hit.value);
+      } else if (hit.type === "slider") {
+        this._sliderDrag = { pointerId: e.pointerId, id: hit.id };
+        hit.value = this._sliderValueAt(hit, p.x, p.y);
+        this.hooks.onUISlider?.(hit.id, hit.value);
+      } else if (hit.type === "input") {
+        this._focusedUIInput = hit.id;
+      }
+    });
+    this._touchNodes = new Map();
+    canvas.addEventListener("pointerdown", (e) => {
+      if (!this.playing) return;
+      const p = pLocal(e);
+      const hit = this.pick(p.x, p.y);
+      if (hit && !["screen", "panel"].includes(hit.kind)) {
+        this._touchNodes.set(e.pointerId, hit.id);
+        const w = this.screenToWorld(p.x, p.y);
+        this.hooks.onNodeTouch?.("start", hit.id, w.x, w.y);
+      }
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!this.playing) return;
+      const tid = this._touchNodes.get(e.pointerId);
+      if (tid) {
+        const p = pLocal(e);
+        const w = this.screenToWorld(p.x, p.y);
+        this.hooks.onNodeTouch?.("move", tid, w.x, w.y);
+      }
+    });
+    const touchEnd = (e) => {
+      const tid = this._touchNodes.get(e.pointerId);
+      if (!tid) return;
+      this._touchNodes.delete(e.pointerId);
+      if (!this.playing) return;
+      const p = pLocal(e);
+      const w = this.screenToWorld(p.x, p.y);
+      this.hooks.onNodeTouch?.("end", tid, w.x, w.y);
+    };
+    canvas.addEventListener("pointerup", touchEnd);
+    canvas.addEventListener("pointercancel", touchEnd);
+    canvas.addEventListener("pointermove", (e) => {
+      if (this._sliderDrag && this._sliderDrag.pointerId === e.pointerId) {
+        const p = pLocal(e);
+        const u = (this.scene?.ui || []).find((x) => x.id === this._sliderDrag.id);
+        if (u) { u.value = this._sliderValueAt(u, p.x, p.y); this.hooks.onUISlider?.(u.id, u.value); }
+        return;
+      }
+      if (!this.playing) return;
+      const p = pLocal(e);
+      const hit = this._uiHit(p.x, p.y);
+      const id = hit?.id || null;
+      if (id !== this._uiHoverId) {
+        const prev = this._uiHoverId;
+        this._uiHoverId = id;
+        if (prev) this.hooks.onUIHover?.(prev, "exit");
+        if (id) this.hooks.onUIHover?.(id, "enter");
+      }
+    });
+    requestAnimationFrame(this._loop);
+  }
+
+  _resize() {
+    const r = this.canvas.getBoundingClientRect();
+    this.w = Math.max(1, r.width);
+    this.h = Math.max(1, r.height);
+    this.canvas.width = Math.round(this.w * this.dpr);
+    this.canvas.height = Math.round(this.h * this.dpr);
+  }
+
+  loadScene(scene) {
+    this.scene = JSON.parse(JSON.stringify(scene));
+    this._index();
+    this.view.zoom = this.scene.camera?.zoom ?? 1;
+    this.view.x = this.scene.camera?.x ?? 0;
+    this.view.y = this.scene.camera?.y ?? 0;
+    this.time = 0;
+    this.showUI = !!this.scene.uiVisible;
+    this._clearBase();
+    this.reloadScripts();
+  }
+
+  _index() {
+    this.nodes = this.scene.nodes;
+    this.byId = new Map(this.nodes.map((n) => [n.id, n]));
+    const depth = (n) => {
+      let d = 0, p = n.parentId;
+      while (p && this.byId.has(p)) { d++; p = this.byId.get(p).parentId; }
+      return d;
+    };
+    this.ordered = [...this.nodes].sort((a, b) => depth(a) - depth(b) || (a.z || 0) - (b.z || 0));
+    for (const n of this.nodes) n.parent = n.parentId ? this.byId.get(n.parentId) || null : null;
+  }
+
+  snapshotBase(n) {
+    n._base = {
+      x: n.x, y: n.y, scale: n.scale ?? 1, rotation: n.rotation || 0,
+      vx: n.vx || 0, vy: n.vy || 0, clip: n.currentClip,
+    };
+    n._init = { ...n._base };
+  }
+
+  _clearBase() {
+    for (const n of this.nodes) {
+      this.snapshotBase(n);
+      delete n.world;
+    }
+  }
+
+  _restoreSnapshot() {
+    for (const n of this.nodes) {
+      const b = n._init || n._base;
+      if (b) {
+        n.x = b.x; n.y = b.y; n.scale = b.scale;
+        if (b.rotation !== undefined) n.rotation = b.rotation;
+        n.vx = b.vx || 0; n.vy = b.vy || 0;
+        if (b.clip) n.currentClip = b.clip;
+      }
+      delete n.world;
+      delete n._vars;
+      delete n._animTime;
+      delete n._animPaused;
+      n._parts = [];
+      n._emit = 0;
+    }
+    this.time = 0;
+    this._collisionPairs = new Map();
+    this._touchNodes?.clear();
+    this._focusedInput = null;
+    this._zoomOverride = false;
+    this._panOverride = false;
+    this.hooks.onResetGraph?.();
+    this._computeWorld();
+  }
+
+  /** Bien dich tat ca script trong scene thanh ham, goi lai sau khi sua code */
+  reloadScripts() {
+    this.scripts = new Map();
+    this.scriptErrors = new Map();
+    for (const [name, code] of Object.entries(this.scene?.scripts || {})) {
+      try {
+        this.scripts.set(name, new Function("n", "dt", "time", "api", "vars", "engine", '"use strict";\n' + code));
+      } catch (e) {
+        this._reportScriptError(name, e);
+      }
+    }
+    this.hooks.onScriptError?.(null, null);
+  }
+
+  _reportScriptError(name, error) {
+    const msg = String(error?.message || error);
+    const prev = this.scriptErrors.get(name);
+    if (prev && prev.message === msg) { prev.count++; return; }
+    const next = { name, message: msg, count: (prev?.count || 0) + 1 };
+    this.scriptErrors.set(name, next);
+    this.hooks.onScriptError?.(next, this.scriptErrors);
+  }
+
+  getNode(id) { return this.byId.get(id) || null; }
+  get selected() { return this.selectedId ? this.byId.get(this.selectedId) : null; }
+
+  select(id) {
+    this.selectedId = id;
+    if (this.playing) return;
+    const node = id ? this.getNode(id) : null;
+    if (node?.kind === "camera2d") {
+      if (!this._camPreview) this._camPreview = { x: this.view.x, y: this.view.y, zoom: this.view.zoom };
+      this._computeWorld();
+      if (node.world) {
+        this.view.zoom = node.zoom || this.view.zoom;
+        this.view.x = -node.world.x * this.view.zoom;
+        this.view.y = -node.world.y * this.view.zoom;
+      }
+    } else if (this._camPreview) {
+      this.view.x = this._camPreview.x;
+      this.view.y = this._camPreview.y;
+      this.view.zoom = this._camPreview.zoom;
+      this._camPreview = null;
+    }
+  }
+
+  addNode(def) {
+    const n = {
+      id: "n" + Math.random().toString(36).slice(2, 9),
+      x: -this.view.x / this.view.zoom,
+      y: -this.view.y / this.view.zoom,
+      rotation: 0, scale: 1, z: 0, behaviors: [],
+      ...def,
+    };
+    this.nodes.push(n);
+    this._index();
+    this._clearBaseAll();
+    this.select(n.id);
+    return n;
+  }
+
+  _clearBaseAll() {
+    for (const n of this.nodes) {
+      if (!n._base) this.snapshotBase(n);
+      else if (!n._init) n._init = { ...n._base };
+    }
+  }
+
+  duplicateNode(id) {
+    const src = this.getNode(id);
+    if (!src) return null;
+    const { id: _id, name: _name, world: _w, parent: _p, _base, _vars, ...rest } = src;
+    const copy = { ...rest, id: "n" + Math.random().toString(36).slice(2, 9), name: (src.name || "Node") + " copy", x: src.x + 30, y: src.y + 30 };
+    this.nodes.push(copy);
+    this._index();
+    this._clearBaseAll();
+    this.select(copy.id);
+    return copy;
+  }
+
+  centerOn(n) {
+    if (!n?.world) return;
+    this.view.x = -n.world.x * this.view.zoom;
+    this.view.y = -n.world.y * this.view.zoom;
+  }
+
+  removeNode(id) {
+    const doomed = new Set([id]);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const n of this.nodes) {
+        if (n.parentId && doomed.has(n.parentId) && !doomed.has(n.id)) { doomed.add(n.id); changed = true; }
+      }
+    }
+    this.scene.nodes = this.nodes.filter((n) => !doomed.has(n.id));
+    for (const u of this.scene.ui || []) {
+      if (u.anchorNode && doomed.has(u.anchorNode)) {
+        delete u.anchorNode;
+        delete u.anchorOffset;
+      }
+    }
+    if (doomed.has(this.selectedId)) this.selectedId = null;
+    this._index();
+  }
+
+  getGameCameraZoom() {
+    const cam = this.nodes.find((n) => n.kind === "camera2d");
+    if (cam && cam.zoom) return cam.zoom;
+    const fol = this.nodes.find((n) => (n.behaviors || []).includes("followCamera"));
+    if (fol && fol.cameraZoom) return fol.cameraZoom;
+    return this.scene?.camera?.zoom ?? 1;
+  }
+
+  play() {
+    if (this._camPreview) {
+      this.view.x = this._camPreview.x;
+      this.view.y = this._camPreview.y;
+      this.view.zoom = this._camPreview.zoom;
+      this._camPreview = null;
+    }
+    if (!this.playing) {
+      this._editorZoom = this.view.zoom;
+      // Snapshot scene de khoi phuc sau khi dung Run (clone/delete/position runtime)
+      this._playScene = this.serialize();
+    }
+    this._zoomOverride = false;
+    this._panOverride = false;
+    this.playing = true;
+    this.view.zoom = this.getGameCameraZoom();
+  }
+  pause() {
+    const wasPlaying = this.playing;
+    this.playing = false;
+    if (wasPlaying) {
+      if (this._playScene) {
+        try {
+          const snap = JSON.parse(this._playScene);
+          if (Array.isArray(snap.nodes)) {
+            this.scene.nodes = snap.nodes;
+            this.scene.ui = snap.ui || [];
+            this._index();
+            this._clearBaseAll();
+          }
+        } catch (e) { console.warn("[engine] không khôi phục được scene:", e.message); }
+        this._playScene = null;
+      }
+      this._restoreSnapshot();
+    }
+    if (this._editorZoom != null) { this.view.zoom = this._editorZoom; this._editorZoom = null; }
+    this._zoomOverride = false;
+    this._panOverride = false;
+  }
+  toggle() { if (this.playing) this.pause(); else this.play(); }
+  reset() {
+    this.playing = false;
+    this._restoreSnapshot();
+    this.view.x = this.scene.camera?.x ?? 0;
+    this.view.y = this.scene.camera?.y ?? 0;
+    this.view.zoom = this._editorZoom ?? this.scene.camera?.zoom ?? 1;
+    this._editorZoom = null;
+    this.render();
+  }
+  step(dt = 1 / 60) { this.update(dt); this.render(); }
+
+  serialize() {
+    const clean = ({ _base, _init, parent, world, _vars, _animTime, _animPaused, _parts, _emit, ...rest }) => rest;
+    return JSON.stringify({ ...this.scene, nodes: this.nodes.map(clean) }, null, 2);
+  }
+
+  screenToWorld(sx, sy) {
+    return {
+      x: (sx - this.w / 2 - this.view.x) / this.view.zoom,
+      y: (sy - this.h / 2 - this.view.y) / this.view.zoom,
+    };
+  }
+
+  pick(sx, sy, exclude = null) {
+    const p = this.screenToWorld(sx, sy);
+    const list = [...this.nodes].filter((n) => n.world && n.kind !== "screen" && (!exclude || !exclude.has(n.id))).sort((a, b) => (b.z || 0) - (a.z || 0));
+    for (const n of list) {
+      const w = n.world;
+      const dx = p.x - w.x, dy = p.y - w.y;
+      const c = Math.cos(-(w.r || 0) * DEG), s = Math.sin(-(w.r || 0) * DEG);
+      const lx = (dx * c - dy * s) / w.s, ly = (dx * s + dy * c) / w.s;
+      let hit = false;
+      if (n.kind === "circle" || n.kind === "ring") hit = Math.abs(Math.hypot(lx, ly) - (n.kind === "ring" ? n.radius || 40 : 0)) <= (n.kind === "ring" ? 12 : (n.radius || 40));
+      else if (n.kind === "text") hit = Math.abs(lx) < (n.text || "").length * (n.fontSize || 22) * 0.3 && Math.abs(ly) < (n.fontSize || 22);
+      else if (n.kind === "ship") hit = Math.abs(lx) < 18 && Math.abs(ly) < 22;
+      else hit = Math.abs(lx) <= (n.width || 80) / 2 && Math.abs(ly) <= (n.height || 80) / 2;
+      if (hit) return n;
+    }
+    return null;
+  }
+
+  update(dt) {
+    this.time += dt;
+    if (this.playing && !this._zoomOverride) this.view.zoom = this.getGameCameraZoom();
+    const ctxObj = { dt, time: this.time, engine: this };
+
+    for (const n of this.nodes) {
+      if (n.kind === "animated" && !n._animPaused) n._animTime = (n._animTime || 0) + dt;
+    }
+    for (const n of this.nodes) {
+      if (n._dragging) continue;
+      if (!n._base) this.snapshotBase(n);
+      for (const b of n.behaviors || []) BEHAVIORS[b]?.(n, ctxObj);
+    }
+
+    for (const n of this.nodes) {
+      if (n._dragging || !n.script) continue;
+      const fn = this.scripts.get(n.script);
+      if (!fn) { this._reportScriptError(n.script, new Error("script không tồn tại")); continue; }
+      if (!n._vars) n._vars = {};
+      try { fn(n, dt, this.time, SCRIPT_API, n._vars, this); }
+      catch (e) { this._reportScriptError(n.script, e); }
+    }
+
+    for (const n of this.nodes) {
+      if (n._dragging) continue;
+      if (n.bodyType === "fixed" || n.bodyType === "static") continue;
+      if (n.bodyType === "dynamic" || n.dynamic) n.vy = (n.vy || 0) + (this.scene.gravityY ?? 800) * (n.gravityScale ?? 1) * dt;
+      const vx = n.vx || 0, vy = n.vy || 0;
+      if (vx || vy) {
+        // Swept move: khong cho vat xuyen qua collider khi roi nhanh
+        const pw = n.parent?.world || { r: 0, s: 1 };
+        const ang = (pw.r || 0) * DEG, c = Math.cos(ang), sn = Math.sin(ang), ps = pw.s || 1;
+        const wdx = (vx * c - vy * sn) * ps * dt;
+        const wdy = (vx * sn + vy * c) * ps * dt;
+        const w = n.world || { x: n.x, y: n.y };
+        const len = Math.hypot(wdx, wdy);
+        let f = 1, hit = null;
+        if (len > 2) {
+          hit = this.raycast(w.x, w.y, w.x + wdx, w.y + wdy, { ignore: this._subtreeIds(n), mask: n.mask ?? 0xffff });
+          if (hit) f = Math.max(0, Math.min(1, (hit.distance - this._boundsRadius(n) - 0.5) / len));
+        }
+        const mdx = wdx * f, mdy = wdy * f;
+        const a2 = -ang, c2 = Math.cos(a2), s2 = Math.sin(a2);
+        const ldx = (mdx * c2 - mdy * s2) / ps, ldy = (mdx * s2 + mdy * c2) / ps;
+        n.x += ldx;
+        n.y += ldy;
+        if (n._base) { n._base.x += ldx; n._base.y += ldy; }
+        if (hit) {
+          const e = Math.max(0, Math.min(1, n.restitution ?? 0.2));
+          n.vx = -vx * e;
+          n.vy = -vy * e;
+          if (Math.abs(n.vx) < 1) n.vx = 0;
+          if (Math.abs(n.vy) < 1) n.vy = 0;
+        }
+      }
+    }
+    for (const n of this.nodes) {
+      if (n.kind === "particles" && !n._dragging) this._updateParticles(n, dt);
+    }
+    this.hooks.onGraphTick?.(dt);
+    this._computeWorld();
+    if (this.playing) this._detectCollisions();
+
+    const camNode = this.nodes.find((n) => n.kind === "camera2d");
+    const target = camNode || this.nodes.find((n) => (n.behaviors || []).includes("followCamera"));
+    if (target?.world && !(this._joyPointers?.size > 0) && !this._panOverride) {
+      const k = Math.min(1, dt * 5);
+      this.view.x += (-target.world.x * this.view.zoom - this.view.x) * k;
+      this.view.y += (-target.world.y * this.view.zoom - this.view.y) * k;
+    }
+    this.input.keysPressed.clear();
+    this.input.keysReleased.clear();
+    this.input.pointer.pressed = false;
+    this.input.pointer.released = false;
+  }
+
+  _computeWorld() {
+    for (const n of this.ordered) {
+      const p = n.parent?.world || IDENTITY;
+      const r = (n.rotation || 0) * DEG, c = Math.cos(r), s = Math.sin(r);
+      n.world = {
+        x: p.x + ((n.x || 0) * c - (n.y || 0) * s) * p.s,
+        y: p.y + ((n.x || 0) * s + (n.y || 0) * c) * p.s,
+        r: (p.r || 0) + (n.rotation || 0),
+        s: (n.scale ?? 1) * p.s,
+      };
+    }
+  }
+
+  _drawGrid() {
+    const { ctx } = this;
+    const step = 40;
+    const left = (-this.w / 2 - this.view.x) / this.view.zoom;
+    const right = (this.w / 2 - this.view.x) / this.view.zoom;
+    const top = (-this.h / 2 - this.view.y) / this.view.zoom;
+    const bottom = (this.h / 2 - this.view.y) / this.view.zoom;
+    ctx.lineWidth = 1 / this.view.zoom;
+    ctx.strokeStyle = "rgba(130,160,210,.08)";
+    ctx.beginPath();
+    for (let x = Math.floor(left / step) * step; x <= right; x += step) { ctx.moveTo(x, top); ctx.lineTo(x, bottom); }
+    for (let y = Math.floor(top / step) * step; y <= bottom; y += step) { ctx.moveTo(left, y); ctx.lineTo(right, y); }
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(130,160,210,.2)";
+    ctx.beginPath();
+    ctx.moveTo(left, 0); ctx.lineTo(right, 0);
+    ctx.moveTo(0, top); ctx.lineTo(0, bottom);
+    ctx.stroke();
+  }
+
+  _animClip(n) {
+    const clips = n.clips || {};
+    const name = n.currentClip || Object.keys(clips)[0];
+    const c = name ? clips[name] : null;
+    if (c) return { name, frames: c.frames || [], fps: c.fps || n.fps || 8, loop: c.loop || "loop" };
+    return { name: "default", frames: n.frames || [], fps: n.fps || 8, loop: "loop" };
+  }
+
+  _animFrameIndex(n) {
+    const { frames, fps, loop } = this._animClip(n);
+    if (!frames.length) return -1;
+    const t = Math.floor((n._animTime || 0) * fps);
+    if (loop === "once") return Math.min(t, frames.length - 1);
+    if (loop === "pingpong") {
+      if (frames.length <= 1) return 0;
+      const cyc = 2 * frames.length - 2;
+      const m = t % cyc;
+      return m < frames.length ? m : cyc - m;
+    }
+    return t % frames.length;
+  }
+
+  _drawNode(n) {
+    const w = n.world;
+    if (!w || n.screen) return;
+    const { ctx } = this;
+    if (n.bodyType === "fixed") {
+      ctx.save();
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      ctx.translate(n.x || 0, n.y || 0);
+      ctx.rotate((n.rotation || 0) * DEG);
+      const sc = n.scale ?? 1;
+      ctx.scale(sc, sc);
+      ctx.globalAlpha = n.opacity ?? 1;
+      this._paintNode(ctx, n, n.color || "#6ea8ff");
+      ctx.restore();
+      return;
+    }
+    ctx.save();
+    ctx.translate(w.x, w.y);
+    ctx.rotate((w.r || 0) * DEG);
+    ctx.scale(w.s, w.s);
+    ctx.globalAlpha = n.opacity ?? 1;
+    const color = n.color || "#6ea8ff";
+    this._paintNode(ctx, n, color);
+    ctx.restore();
+  }
+
+  _paintNode(ctx, n, color) {
+    switch (n.kind) {
+      case "rect":
+        ctx.fillStyle = color;
+        roundRect(ctx, -(n.width || 80) / 2, -(n.height || 80) / 2, n.width || 80, n.height || 80, n.radius ?? 8);
+        ctx.fill();
+        break;
+      case "circle":
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.arc(0, 0, n.radius || 40, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,.22)"; ctx.lineWidth = 2; ctx.stroke();
+        break;
+      case "ring":
+        ctx.strokeStyle = color; ctx.lineWidth = n.thickness || 3;
+        ctx.beginPath(); ctx.arc(0, 0, n.radius || 60, 0, Math.PI * 2); ctx.stroke();
+        break;
+      case "text":
+        ctx.fillStyle = color;
+        ctx.font = `600 ${n.fontSize || 22}px system-ui, sans-serif`;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(n.text || "", 0, 0);
+        break;
+      case "sprite":
+      case "animated": {
+        let url = n.asset;
+        if (n.kind === "animated") {
+          const clip = this._animClip(n);
+          const idx = this._animFrameIndex(n);
+          if (idx >= 0) url = clip.frames[idx];
+        }
+        const img = this._loadImage(url);
+        const dw = n.width || img?.naturalWidth || 64;
+        const dh = n.height || img?.naturalHeight || 64;
+        if (img?.complete && img.naturalWidth) {
+          ctx.save();
+          ctx.scale(n.flipH ? -1 : 1, n.flipV ? -1 : 1);
+          const r = this._spriteRect(img, n);
+          if (n.nine) this._drawNine(ctx, img, r, dw, dh, n.nine);
+          else ctx.drawImage(img, r.sx, r.sy, r.sw, r.sh, -dw / 2, -dh / 2, dw, dh);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = "#1d2740";
+          roundRect(ctx, -dw / 2, -dh / 2, dw, dh, 6); ctx.fill();
+          ctx.strokeStyle = "#3a6b95"; ctx.stroke();
+          ctx.fillStyle = "#6ea8ff"; ctx.font = "11px system-ui";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText(n.kind === "animated" ? "ANIM" : "SPRITE", 0, 0);
+        }
+        break;
+      }
+      case "polygon":
+        if (polygonPath(ctx, n.points)) {
+          ctx.fillStyle = color; ctx.fill();
+          ctx.strokeStyle = "rgba(255,255,255,.3)"; ctx.lineWidth = 1.5; ctx.stroke();
+        }
+        break;
+      case "line":
+        if ((n.points || []).length >= 2) {
+          ctx.strokeStyle = color; ctx.lineWidth = n.thickness || 3;
+          ctx.lineCap = "round"; ctx.lineJoin = "round";
+          polygonPath(ctx, n.points, false); ctx.stroke();
+        }
+        break;
+      case "particles":
+        ctx.fillStyle = color;
+        for (const pt of n._parts || []) {
+          ctx.globalAlpha = Math.max(0, 1 - pt.life / pt.max);
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, n.size || 3, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = n.opacity ?? 1;
+        break;
+      case "area":
+      case "shapeCollision":
+      case "circleCollision":
+        ctx.fillStyle = color; ctx.globalAlpha = (n.opacity ?? 0.12);
+        if ((n.shape === "circle" || n.kind === "circleCollision")) { ctx.beginPath(); ctx.arc(0, 0, n.radius || 40, 0, Math.PI * 2); ctx.fill(); }
+        else { roundRect(ctx, -(n.width || 80) / 2, -(n.height || 80) / 2, n.width || 80, n.height || 80, 4); ctx.fill(); }
+        ctx.globalAlpha = 0.8;
+        ctx.strokeStyle = "#ffc766"; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
+        if ((n.shape === "circle" || n.kind === "circleCollision")) { ctx.beginPath(); ctx.arc(0, 0, n.radius || 40, 0, Math.PI * 2); ctx.stroke(); }
+        else { roundRect(ctx, -(n.width || 80) / 2, -(n.height || 80) / 2, n.width || 80, n.height || 80, 4); ctx.stroke(); }
+        break;
+      case "camera2d":
+      case "audio":
+        break;
+      case "ship":
+        drawShip(ctx, color, n);
+        break;
+      default:
+        break;
+    }
+  }
+
+  _screenHit(sx, sy) {
+    for (const n of [...this.nodes].reverse()) {
+      if (n.kind !== "textinput") continue;
+      const x = n.x || 0, y = n.y || 0, w = n.width || 200, h = n.height || 36;
+      if (sx >= x && sx <= x + w && sy >= y && sy <= y + h) return n;
+    }
+    return null;
+  }
+
+  _drawScreenNode(n) {
+    const { ctx } = this;
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    if (n.kind === "textinput") {
+      const w = n.width || 200, h = n.height || 36;
+      ctx.fillStyle = n.color || "#121722";
+      ctx.globalAlpha = n.opacity ?? 0.95;
+      roundRect(ctx, n.x || 0, n.y || 0, w, h, 8);
+      ctx.fill();
+      ctx.strokeStyle = this._focusedInput === n.id ? "#7cf7c4" : "#2a3553";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.save();
+      roundRect(ctx, n.x || 0, n.y || 0, w, h, 8);
+      ctx.clip();
+      ctx.fillStyle = n.value ? "#e8edf7" : "#5d6b85";
+      ctx.font = `${n.fontSize || 14}px system-ui, sans-serif`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(n.value ? String(n.value) : (n.placeholder || "Nhập..."), (n.x || 0) + 10, (n.y || 0) + h / 2 + 1);
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
+    if (n.kind === "panel") {
+      ctx.fillStyle = n.color || "#121722";
+      ctx.globalAlpha = n.opacity ?? 0.85;
+      roundRect(ctx, n.x || 0, n.y || 0, n.width || 160, n.height || 60, n.radius ?? 8);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+    ctx.fillStyle = n.color || "#e8edf7";
+    ctx.globalAlpha = n.opacity ?? 1;
+    ctx.font = `600 ${n.fontSize || 14}px system-ui, sans-serif`;
+    ctx.textAlign = n.align || "left";
+    ctx.textBaseline = "top";
+    const x = n.align === "right" ? this.w - (n.x || 16) : (n.x || 16);
+    const y = n.anchor === "bottom" ? this.h - (n.y || 16) - (n.fontSize || 14) : (n.y || 16);
+    ctx.fillText(n.text || "", x, y);
+    ctx.restore();
+  }
+
+  _drawSelection(n, color = "#7cf7c4") {
+    const w = n.world;
+    if (!w) return;
+    const { ctx } = this;
+    ctx.save();
+    ctx.translate(w.x, w.y);
+    ctx.rotate((w.r || 0) * DEG);
+    ctx.scale(w.s, w.s);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2 / (this.view.zoom * w.s);
+    ctx.setLineDash([6 / (this.view.zoom * w.s), 4 / (this.view.zoom * w.s)]);
+    if (n.kind === "circle" || n.kind === "ring") {
+      ctx.beginPath(); ctx.arc(0, 0, (n.radius || 40) + 8, 0, Math.PI * 2); ctx.stroke();
+    } else if (n.kind === "text") {
+      roundRect(ctx, -(n.text || "").length * (n.fontSize || 22) * 0.32, -(n.fontSize || 22) * 0.8,
+        (n.text || "").length * (n.fontSize || 22) * 0.64, (n.fontSize || 22) * 1.6, 4);
+      ctx.stroke();
+    } else if (n.kind === "ship") {
+      roundRect(ctx, -20, -28, 40, 50, 4); ctx.stroke();
+    } else if (n.kind !== "group") {
+      roundRect(ctx, -(n.width || 80) / 2 - 8, -(n.height || 80) / 2 - 8, (n.width || 80) + 16, (n.height || 80) + 16, 6);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _spriteRect(img, n) {
+    let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
+    if (n.atlas?.cols || n.atlas?.rows) {
+      const cols = n.atlas.cols || 1, rows = n.atlas.rows || 1;
+      const pad = n.atlas.padding || 0;
+      const cw = n.atlas.cellW || (sw - pad * (cols - 1)) / cols;
+      const ch = n.atlas.cellH || (sh - pad * (rows - 1)) / rows;
+      const i = Math.max(0, (n.frame || 0)) % (cols * rows);
+      sx = (i % cols) * (cw + pad);
+      sy = Math.floor(i / cols) * (ch + pad);
+      sw = cw; sh = ch;
+    } else if (n.crop) {
+      sx = n.crop.x || 0; sy = n.crop.y || 0;
+      sw = n.crop.w || sw; sh = n.crop.h || sh;
+    }
+    return { sx, sy, sw, sh };
+  }
+
+  _drawNine(ctx, img, r, dw, dh, nine) {
+    const l = nine.l || 0, t = nine.t || 0, right = nine.r || 0, bottom = nine.b || 0;
+    const cx = img.naturalWidth - l - right, cy = img.naturalHeight - t - bottom;
+    const dx = dw - l - right, dy = dh - t - bottom;
+    if (cx <= 0 || cy <= 0 || dx <= 0 || dy <= 0) {
+      ctx.drawImage(img, r.sx, r.sy, r.sw, r.sh, -dw / 2, -dh / 2, dw, dh);
+      return;
+    }
+    const xs = [-dw / 2, -dw / 2 + l, -dw / 2 + l + dx];
+    const ys = [-dh / 2, -dh / 2 + t, -dh / 2 + t + dy];
+    const sws = [l, cx, right], shs = [t, cy, bottom];
+    const sxs = [r.sx, r.sx + l, r.sx + l + cx];
+    const sys = [r.sy, r.sy + t, r.sy + t + cy];
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 3; col++) {
+        if (!sws[col] || !shs[row]) continue;
+        ctx.drawImage(img, sxs[col], sys[row], sws[col], shs[row], xs[col], ys[row], sws[col], shs[row]);
+      }
+    }
+  }
+
+  _loadImage(url) {
+    if (!url) return null;
+    if (this.images.has(url)) return this.images.get(url);
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => { if (!this.playing) this.render(); };
+    img.onerror = () => { if (!this.playing) this.render(); };
+    img.src = url;
+    this.images.set(url, img);
+    return img;
+  }
+
+  _updateParticles(n, dt) {
+    n._parts = n._parts || [];
+    n._emit = (n._emit || 0) + dt * (n.rate || 20);
+    while (n._emit >= 1 && n._parts.length < 400) {
+      n._emit -= 1;
+      n._parts.push({
+        x: 0, y: 0,
+        vx: (Math.random() - 0.5) * (n.spread || 60),
+        vy: -(n.speed || 60) * (0.5 + Math.random() * 0.5),
+        life: 0, max: n.life || 1.5,
+      });
+    }
+    for (const p of n._parts) {
+      p.life += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += (n.gravity || 80) * dt;
+    }
+    n._parts = n._parts.filter((p) => p.life < p.max);
+  }
+
+  _arrowHead(ctx, x, y, angle) {
+    const a = 6;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - Math.cos(angle - 0.5) * a, y - Math.sin(angle - 0.5) * a);
+    ctx.lineTo(x - Math.cos(angle + 0.5) * a, y - Math.sin(angle + 0.5) * a);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  _drawGizmo(n) {
+    if (!n?.world) return;
+    const { ctx } = this;
+    const cx = this.w / 2 + this.view.x + n.world.x * this.view.zoom;
+    const cy = this.h / 2 + this.view.y + n.world.y * this.view.zoom;
+    this.handles = [];
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.lineWidth = 1.5;
+    const dot = (x, y) => { ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill(); };
+    const add = (id, x, y) => this.handles.push({ id, x, y });
+
+    if (this.tool === "move") {
+      ctx.strokeStyle = "#ff6b6b"; ctx.fillStyle = "#ff6b6b";
+      const R = 58;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + R, cy); ctx.stroke();
+      this._arrowHead(ctx, cx + R, cy, 0);
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy + R); ctx.stroke();
+      this._arrowHead(ctx, cx, cy + R, Math.PI / 2);
+      add("move-x", cx + R, cy); add("move-y", cx, cy + R);
+      dot(cx, cy); add("move", cx, cy);
+    } else if (this.tool === "scale") {
+      ctx.strokeStyle = "#7cf7c4"; ctx.fillStyle = "#7cf7c4";
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + 46, cy + 46); ctx.stroke();
+      ctx.fillRect(cx + 39, cy + 39, 14, 14);
+      add("scale", cx + 46, cy + 46);
+      dot(cx, cy);
+    } else if (this.tool === "rotate") {
+      ctx.strokeStyle = "#ffc766"; ctx.fillStyle = "#ffc766";
+      const R = 50;
+      ctx.beginPath(); ctx.arc(cx, cy, R, -0.4, Math.PI * 1.7); ctx.stroke();
+      const hx = cx + Math.cos(-0.4) * R, hy = cy + Math.sin(-0.4) * R;
+      ctx.beginPath(); ctx.arc(hx, hy, 5.5, 0, Math.PI * 2); ctx.fill();
+      add("rotate", hx, hy);
+      dot(cx, cy);
+    }
+    ctx.restore();
+  }
+
+  pickHandle(sx, sy) {
+    if (!["move", "scale", "rotate"].includes(this.tool) || !this.selectedId) return null;
+    for (const h of this.handles) if (Math.hypot(sx - h.x, sy - h.y) <= 11) return h.id;
+    return null;
+  }
+
+  _boundsRadius(n) {
+    const r = (n.radius || 40) * (n.world?.s || n.scale || 1);
+    switch (n.kind) {
+      case "circle": return r;
+      case "area": return n.shape === "circle" ? r : Math.hypot(n.width || 80, n.height || 50) / 2 * (n.world?.s || 1);
+      case "circleCollision": return r;
+      case "shapeCollision": return Math.hypot(n.width || 80, n.height || 50) / 2 * (n.world?.s || 1);
+      case "sprite": case "animated": case "rect": return Math.hypot(n.width || 64, n.height || 64) / 2 * (n.world?.s || 1);
+      case "ring": return r;
+      case "ship": return 22 * (n.size || 1) * (n.world?.s || 1);
+      case "polygon": return Math.max(10, ...(n.points || [[0, 30]]).map((pt) => Math.hypot(pt[0], pt[1]))) * (n.world?.s || 1);
+      case "text": return (n.fontSize || 22) * 2 * (n.world?.s || 1);
+      default: return 30 * (n.world?.s || 1);
+    }
+  }
+
+  _subtreeIds(n) {
+    const set = new Set([n.id]);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const m of this.nodes) {
+        if (m.parentId && set.has(m.parentId) && !set.has(m.id)) { set.add(m.id); changed = true; }
+      }
+    }
+    return set;
+  }
+
+  _isAncestorOf(a, b) {
+    let cur = b.parentId ? this.getNode(b.parentId) : null;
+    while (cur) {
+      if (cur.id === a.id) return true;
+      cur = cur.parentId ? this.getNode(cur.parentId) : null;
+    }
+    return false;
+  }
+
+  _detectCollisions() {
+    const cols = this.nodes.filter((n) => n.world && !n.screen && (n.kind === "area" || n.kind === "shapeCollision" || n.kind === "circleCollision" || n.collider === true));
+    const cur = new Map();
+    for (let i = 0; i < cols.length; i++) {
+      for (let j = i + 1; j < cols.length; j++) {
+        const a = cols[i], b = cols[j];
+        if (this._isAncestorOf(a, b) || this._isAncestorOf(b, a)) continue;
+        const la = a.layer ?? 0, lb = b.layer ?? 0;
+        const maskA = a.mask ?? 0xffff, maskB = b.mask ?? 0xffff;
+        if (!((maskA >> lb) & 1) || !((maskB >> la) & 1)) continue;
+        const dx = b.world.x - a.world.x, dy = b.world.y - a.world.y;
+        const rr = this._boundsRadius(a) + this._boundsRadius(b);
+        if (dx * dx + dy * dy < rr * rr) cur.set(a.id + "|" + b.id, [a.id, b.id]);
+      }
+    }
+    // Lite solver: day tach theo khoi luong dao nguoc + trieu tieu van toc xuyen (dan truot).
+    for (const [aId, bId] of cur.values()) {
+      const a = this.getNode(aId), b = this.getNode(bId);
+      if (!a?.world || !b?.world) continue;
+      const dx = b.world.x - a.world.x, dy = b.world.y - a.world.y;
+      const dist = Math.hypot(dx, dy) || 0.001;
+      const rr = this._boundsRadius(a) + this._boundsRadius(b);
+      const pen = rr - dist;
+      if (pen <= 0) continue;
+      const nx = dx / dist, ny = dy / dist;
+      const invA = (a.bodyType === "dynamic" || a.dynamic) ? 1 / (a.mass || 1) : 0;
+      const invB = (b.bodyType === "dynamic" || b.dynamic) ? 1 / (b.mass || 1) : 0;
+      const invSum = invA + invB;
+      if (!invSum) continue;
+      const move = (n, mx, my) => {
+        const pw = n.parent?.world || { r: 0, s: 1 };
+        const ang = -(pw.r || 0) * DEG, c = Math.cos(ang), sn = Math.sin(ang), ps = pw.s || 1;
+        const lx = (mx * c - my * sn) / ps, ly = (mx * sn + my * c) / ps;
+        n.x += lx; n.y += ly;
+        if (n._base) { n._base.x += lx; n._base.y += ly; }
+        if (n.world) { n.world.x += mx; n.world.y += my; }
+      };
+      move(a, -nx * pen * (invA / invSum), -ny * pen * (invA / invSum));
+      move(b, nx * pen * (invB / invSum), ny * pen * (invB / invSum));
+      const rvx = (b.vx || 0) - (a.vx || 0), rvy = (b.vy || 0) - (a.vy || 0);
+      const vn = rvx * nx + rvy * ny;
+      if (vn < 0) {
+        const e = Math.max(0, Math.min(1, Math.max(a.restitution ?? 0.2, b.restitution ?? 0.2)));
+        const j = -(1 + e) * vn / invSum;
+        a.vx = (a.vx || 0) - j * invA * nx; a.vy = (a.vy || 0) - j * invA * ny;
+        b.vx = (b.vx || 0) + j * invB * nx; b.vy = (b.vy || 0) + j * invB * ny;
+        // ma sat tiep tuyen (Coulomb don gian)
+        const tx = -ny, ty = nx;
+        const vt = (b.vx - a.vx) * tx + (b.vy - a.vy) * ty;
+        const mu = Math.max(0, Math.min(1, Math.min(a.friction ?? 0.3, b.friction ?? 0.3)));
+        const jt = clampF(-vt / invSum, -j * mu, j * mu);
+        a.vx -= jt * invA * tx; a.vy -= jt * invA * ty;
+        b.vx += jt * invB * tx; b.vy += jt * invB * ty;
+      }
+    }
+    const prev = this._collisionPairs || new Map();
+    for (const [key, pair] of cur) {
+      this.hooks.onCollision?.(prev.has(key) ? "stay" : "enter", pair[0], pair[1]);
+    }
+    for (const [key, pair] of prev) {
+      if (!cur.has(key)) this.hooks.onCollision?.("exit", pair[0], pair[1]);
+    }
+    this._collisionPairs = cur;
+  }
+
+  _joyUpdate(u, px, py) {
+    const { cx, cy, w, h } = this._uiRect(u);
+    const maxR = Math.max(8, (Math.min(w, h) / 2) * (u.scale ?? 1));
+    let dx = (px - cx) / maxR, dy = (py - cy) / maxR;
+    const ang = -(u.rotation || 0) * DEG;
+    const c = Math.cos(ang), sn = Math.sin(ang);
+    const lx = dx * c - dy * sn, ly = dx * sn + dy * c;
+    dx = lx; dy = ly;
+    const m = Math.hypot(dx, dy);
+    if (m > 1) { dx /= m; dy /= m; }
+    u.stick = { x: dx, y: dy };
+    u.pressed = true;
+    this.hooks.onUIJoystick?.(u.id, dx, dy);
+  }
+
+  _initJoystickPointer(canvas, pLocal) {
+    this._joyPointers = new Map();
+    canvas.addEventListener("pointerdown", (e) => {
+      if (!this.playing) return;
+      const p = pLocal(e);
+      const hit = this._uiHit(p.x, p.y);
+      if (hit?.type !== "joystick") return;
+      this._joyPointers.set(e.pointerId, hit.id);
+      this._joyUpdate(hit, p.x, p.y);
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      const id = this._joyPointers?.get(e.pointerId);
+      if (!id || !this.playing) return;
+      const u = (this.scene?.ui || []).find((x) => x.id === id);
+      if (u) this._joyUpdate(u, pLocal(e).x, pLocal(e).y);
+    });
+    const endJoy = (e) => {
+      const id = this._joyPointers?.get(e.pointerId);
+      if (!id) return;
+      this._joyPointers.delete(e.pointerId);
+      const u = (this.scene?.ui || []).find((x) => x.id === id);
+      if (u) { u.stick = { x: 0, y: 0 }; u.pressed = false; this.hooks.onUIJoystick?.(id, 0, 0); }
+    };
+    canvas.addEventListener("pointerup", endJoy);
+    canvas.addEventListener("pointercancel", endJoy);
+  }
+
+  _audioCtx() {
+    if (!this._actx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      this._actx = new AC();
+      this._audioCache = new Map();
+      this._audioVoices = new Map();
+    }
+    if (this._actx.state === "suspended") this._actx.resume();
+    return this._actx;
+  }
+
+  async playAudioNode(node, opts = {}) {
+    const ctx = this._audioCtx();
+    const url = opts.asset || node?.asset;
+    if (!ctx || !node || !url) { console.warn("[audio] thiếu AudioContext hoặc asset", node?.name); return false; }
+    try {
+      if (!this._audioCache.has(url)) {
+        const buf = await (await fetch(url)).arrayBuffer();
+        this._audioCache.set(url, await ctx.decodeAudioData(buf));
+      }
+      this.stopAudioNode(node);
+      const src = ctx.createBufferSource();
+      src.buffer = this._audioCache.get(url);
+      const gain = ctx.createGain();
+      gain.gain.value = opts.volume ?? node.volume ?? 1;
+      src.playbackRate.value = opts.pitch ?? node.pitch ?? 1;
+      src.loop = opts.loop ?? node.loop ?? false;
+      src.connect(gain); gain.connect(ctx.destination);
+      src.onended = () => { if (this._audioVoices.get(node.id)?.src === src) this._audioVoices.delete(node.id); };
+      src.start();
+      this._audioVoices.set(node.id, { src, gain });
+      return true;
+    } catch (err) {
+      console.warn("[audio] không phát được:", url, err.message);
+      return false;
+    }
+  }
+
+  stopAudioNode(node) {
+    const v = node ? this._audioVoices?.get(node.id) : null;
+    if (!v) return;
+    try { v.src.stop(); } catch {}
+    this._audioVoices.delete(node.id);
+  }
+
+  setAudioParam(node, { volume, pitch } = {}) {
+    const v = node ? this._audioVoices?.get(node.id) : null;
+    if (!v) return;
+    if (volume !== undefined) v.gain.gain.value = volume;
+    if (pitch !== undefined) v.src.playbackRate.value = pitch;
+  }
+
+  raycast(x1, y1, x2, y2, opts = {}) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (!len) return null;
+    const nx = dx / len, ny = dy / len;
+    this._computeWorld();
+    let best = null;
+    for (const n of this.nodes) {
+      if (!(n.kind === "area" || n.kind === "shapeCollision" || n.kind === "circleCollision" || n.collider === true)) continue;
+      if (opts.ignore?.has?.(n.id)) continue;
+      const layer = n.layer ?? 0;
+      if (opts.mask !== undefined && !((opts.mask >> layer) & 1)) continue;
+      const w = n.world;
+      if (!w) continue;
+      const ox = w.x - x1, oy = w.y - y1;
+      const t = ox * nx + oy * ny;
+      const r = this._boundsRadius(n);
+      const h2 = ox * ox + oy * oy - t * t;
+      if (h2 > r * r) continue;
+      let dist = t - Math.sqrt(r * r - h2);
+      if (dist < 0) {
+        // goc tia nam trong hinh tron -> trung tai 0; nguoc lai hinh tron o phia sau -> bo qua
+        if (ox * ox + oy * oy <= r * r) dist = 0;
+        else continue;
+      }
+      if (dist > len) continue;
+      if (!best || dist < best.distance) best = { node: n, distance: dist, x: x1 + nx * dist, y: y1 + ny * dist };
+    }
+    return best;
+  }
+
+  overlapCircle(x, y, radius, opts = {}) {
+    this._computeWorld();
+    return this.nodes.filter((n) => {
+      if (!(n.kind === "area" || n.kind === "shapeCollision" || n.kind === "circleCollision" || n.collider === true)) return false;
+      if (opts.ignore?.has?.(n.id) || !n.world) return false;
+      const layer = n.layer ?? 0;
+      if (opts.mask !== undefined && !((opts.mask >> layer) & 1)) return false;
+      return Math.hypot(n.world.x - x, n.world.y - y) <= radius + this._boundsRadius(n);
+    });
+  }
+
+  _uiRect(u, depth = 0, size = null) {
+    const w = u.w || 120, h = u.h || 48;
+    const vw = size?.w ?? this.w, vh = size?.h ?? this.h;
+    let left = u.x || 0, top = u.y || 0;
+    if (u.parentUI && depth < 8) {
+      const parent = (this.scene?.ui || []).find((x) => x.id === u.parentUI);
+      if (parent) {
+        const pr = this._uiRect(parent, depth + 1, size);
+        const pl = pr.cx - pr.w / 2, pt = pr.cy - pr.h / 2;
+        const siblings = (this.scene?.ui || []).filter((x) => x.parentUI === parent.id);
+        const idx = Math.max(0, siblings.indexOf(u));
+        const pad = parent.padding ?? 8, gap = parent.gap ?? 6;
+        if (parent.layout === "row") { left = pl + pad + idx * (w + gap) + (u.x || 0); top = pt + pad + (u.y || 0); }
+        else if (parent.layout === "column") { left = pl + pad + (u.x || 0); top = pt + pad + idx * (h + gap) + (u.y || 0); }
+        else { left = pl + (u.x || 0); top = pt + (u.y || 0); }
+      }
+    }
+    let cx = left + w / 2, cy = top + h / 2;
+    if (u.anchorNode) {
+      const n = this.getNode(u.anchorNode);
+      if (n?.world) {
+        cx = vw / 2 + this.view.x + (n.world.x + (u.anchorOffset?.x || 0)) * this.view.zoom;
+        cy = vh / 2 + this.view.y + (n.world.y + (u.anchorOffset?.y || 0)) * this.view.zoom;
+      }
+    }
+    return { cx, cy, w, h, left: cx - w / 2, top: cy - h / 2 };
+  }
+
+  _uiPointerLocal(u, sx, sy) {
+    const { cx, cy } = this._uiRect(u);
+    const a = -(u.rotation || 0) * DEG;
+    const c = Math.cos(a), sn = Math.sin(a), sc = u.scale ?? 1;
+    const dx = sx - cx, dy = sy - cy;
+    return { lx: (dx * c - dy * sn) / sc, ly: (dx * sn + dy * c) / sc };
+  }
+
+  _sliderValueAt(u, sx, sy) {
+    const { lx } = this._uiPointerLocal(u, sx, sy);
+    const w = u.w || 120;
+    const t = Math.max(0, Math.min(1, (lx + w / 2) / w));
+    const min = u.min ?? 0, max = u.max ?? 1;
+    return min + t * (max - min);
+  }
+
+  _focusables() {
+    return (this.scene?.ui || []).filter((u) => ["button", "slider", "toggle", "input"].includes(u.type) && u.interactable !== false);
+  }
+
+  _focusedElement() {
+    const list = this._focusables();
+    if (!list.length) return null;
+    if (this._focusIndex == null) return null;
+    return list[((this._focusIndex % list.length) + list.length) % list.length];
+  }
+
+  _uiHit(sx, sy) {
+    if (!this.showUI || !this.scene?.ui?.length) return null;
+    for (const u of [...this.scene.ui].reverse()) {
+      if (u.visible === false) continue;
+      const w = u.w || 120, h = u.h || 48;
+      const { cx, cy } = this._uiRect(u);
+      const dx = sx - cx, dy = sy - cy;
+      const a = -(u.rotation || 0) * DEG;
+      const c = Math.cos(a), sn = Math.sin(a), sc = u.scale ?? 1;
+      const lx = (dx * c - dy * sn) / sc, ly = (dx * sn + dy * c) / sc;
+      if (Math.abs(lx) <= w / 2 && Math.abs(ly) <= h / 2) return u;
+    }
+    return null;
+  }
+
+  _drawUILayer() {
+    if (!this.showUI || !this.scene?.ui?.length) return;
+    const { ctx } = this;
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    for (const u of this.scene.ui) {
+      if (u.visible === false) continue;
+      const w = u.w || 120, h = u.h || 48;
+      const { cx, cy } = this._uiRect(u);
+      ctx.save();
+      ctx.globalAlpha = u.opacity ?? 1;
+      ctx.translate(cx, cy);
+      ctx.rotate((u.rotation || 0) * DEG);
+      ctx.scale(u.scale ?? 1, u.scale ?? 1);
+      ctx.translate(-w / 2, -h / 2);
+      if (u.type === "joystick") {
+        const r = Math.min(w, h) / 2;
+        ctx.fillStyle = u.color || "#121722";
+        ctx.globalAlpha = (u.opacity ?? 1) * 0.55;
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = u.opacity ?? 1;
+        ctx.strokeStyle = "#7cf7c4"; ctx.lineWidth = 1.5; ctx.stroke();
+        const st = u.stick || { x: 0, y: 0 };
+        ctx.fillStyle = u.knobColor || "#7cf7c4";
+        ctx.beginPath(); ctx.arc(st.x * r * 0.55, st.y * r * 0.55, r * 0.45, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        continue;
+      }
+      if (u.type === "circle") {
+        ctx.fillStyle = u.color || "#1b2436";
+        ctx.beginPath(); ctx.arc(w / 2, h / 2, Math.min(w, h) / 2, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        continue;
+      }
+      if (u.type === "progressbar") {
+        const tv = Math.max(0, Math.min(1, u.value ?? 0));
+        ctx.fillStyle = u.color || "#121722";
+        roundRect(ctx, 0, 0, w, h, h / 2); ctx.fill();
+        ctx.fillStyle = u.knobColor || "#7cf7c4";
+        roundRect(ctx, 0, 0, Math.max(h, w * tv), h, h / 2); ctx.fill();
+        ctx.restore();
+        continue;
+      }
+      if (u.type === "image" && u.asset) {
+        const img = this._loadImage(u.asset);
+        if (img?.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, w, h);
+        ctx.restore();
+        continue;
+      }
+      if (u.type === "slider") {
+        const t = ((u.value ?? u.min ?? 0) - (u.min ?? 0)) / (((u.max ?? 1) - (u.min ?? 0)) || 1);
+        const cy = h / 2, kh = Math.min(h, 26);
+        ctx.fillStyle = u.color || "#121722";
+        roundRect(ctx, 0, cy - kh / 4, w, kh / 2, kh / 4); ctx.fill();
+        ctx.fillStyle = u.knobColor || "#7cf7c4";
+        roundRect(ctx, 0, cy - kh / 4, Math.max(kh / 2, w * t), kh / 2, kh / 4); ctx.fill();
+        ctx.beginPath(); ctx.arc(Math.max(kh / 2, w * t), cy, kh / 2, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = u.knobColor || "#7cf7c4"; ctx.lineWidth = 2; ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+      if (u.type === "toggle") {
+        ctx.fillStyle = u.color || "#121722";
+        roundRect(ctx, 0, 0, w, h, h / 2); ctx.fill();
+        ctx.strokeStyle = u.value ? "#7cf7c4" : "#3a4763"; ctx.lineWidth = 2; ctx.stroke();
+        const kx = u.value ? w - h / 2 : h / 2;
+        ctx.fillStyle = u.value ? "#7cf7c4" : "#5d6b85";
+        ctx.beginPath(); ctx.arc(kx, h / 2, h / 2 - 4, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        continue;
+      }
+      if (u.type === "input") {
+        ctx.fillStyle = u.color || "#121722";
+        roundRect(ctx, 0, 0, w, h, 8); ctx.fill();
+        ctx.strokeStyle = this._focusedUIInput === u.id ? "#7cf7c4" : "#2a3553"; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.save(); roundRect(ctx, 0, 0, w, h, 8); ctx.clip();
+        ctx.fillStyle = u.value ? "#e8edf7" : "#5d6b85";
+        ctx.font = `${u.fontSize || 14}px system-ui, sans-serif`;
+        ctx.textAlign = "left"; ctx.textBaseline = "middle";
+        ctx.fillText(u.value || u.placeholder || "Nhập...", 10, h / 2 + 1);
+        ctx.restore();
+        ctx.restore();
+        continue;
+      }
+      ctx.fillStyle = u.color || "#121722";
+      roundRect(ctx, 0, 0, w, h, u.radius ?? 6);
+      ctx.fill();
+      if (u.type === "button") { ctx.strokeStyle = "#7cf7c4"; ctx.lineWidth = 1.5; ctx.stroke(); }
+      if (u.text) {
+        ctx.fillStyle = u.type === "button" ? "#7cf7c4" : "#e8edf7";
+        ctx.font = `600 ${u.fontSize || 14}px system-ui, sans-serif`;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(u.text, w / 2, h / 2);
+      }
+      ctx.restore();
+    }
+    const focused = this._focusedElement();
+    if (focused) {
+      const { cx, cy, w, h } = this._uiRect(focused);
+      const sc = focused.scale ?? 1;
+      ctx.strokeStyle = "#ffd166";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 3]);
+      ctx.strokeRect(cx - (w * sc) / 2 - 4, cy - (h * sc) / 2 - 4, w * sc + 8, h * sc + 8);
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
+  render() {
+    const { ctx } = this;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.w, this.h);
+    ctx.fillStyle = this.scene?.background || "#0d1018";
+    ctx.fillRect(0, 0, this.w, this.h);
+    if (!this.scene) return;
+    this._computeWorld();
+    if (!this.playing && this._camPreview) {
+      const cn = this.getNode(this.selectedId);
+      if (cn?.kind === "camera2d" && cn.world) {
+        this.view.zoom = cn.zoom || this.view.zoom;
+        this.view.x = -cn.world.x * this.view.zoom;
+        this.view.y = -cn.world.y * this.view.zoom;
+      }
+    }
+
+    ctx.save();
+    ctx.translate(this.w / 2 + this.view.x, this.h / 2 + this.view.y);
+    ctx.scale(this.view.zoom, this.view.zoom);
+    if (this.showGrid) this._drawGrid();
+    const drawList = [...this.ordered].sort((a, b) => (a.z || 0) - (b.z || 0));
+    for (const n of drawList) this._drawNode(n);
+    if (this.selectedId) this._drawSelection(this.getNode(this.selectedId));
+    if (this.dropTargetId && this.dropTargetId !== this.selectedId) this._drawSelection(this.getNode(this.dropTargetId), "#ffa94d");
+    ctx.restore();
+
+    for (const n of this.nodes) if (n.screen) this._drawScreenNode(n);
+    this._drawUILayer();
+    if (["move", "scale", "rotate"].includes(this.tool)) this._drawGizmo(this.selected);
+    else this.handles = [];
+  }
+
+  _loop(now) {
+    const dt = Math.min((now - this.last) / 1000, 0.05);
+    this.last = now;
+    if (this.playing) this.update(dt);
+    this.render();
+    this.frames++;
+    if (now - this.fpsAt >= 500) {
+      this.fps = Math.round((this.frames * 1000) / (now - this.fpsAt));
+      this.frames = 0;
+      this.fpsAt = now;
+      this.hooks.onTick?.(this);
+    }
+    requestAnimationFrame(this._loop);
+  }
+}

@@ -1,0 +1,587 @@
+# Doriax (NanoEngine) — Node System Design
+
+Status: DESIGN ONLY. No node below is claimed working unless marked
+**Implemented** against a real engine API in `js/engine.js` / `js/app.js`.
+Unsupported nodes are explicitly listed as Future.
+
+## 1. Existing capability audit (verified against source)
+
+| Subsystem | Real API | Location | State |
+|---|---|---|---|
+| Scene graph | nodes with transform hierarchy, `_computeWorld()`, parentId | engine.js `loadScene/_index/_computeWorld` | Implemented |
+| Node kinds | group, rect, circle, ring, sprite, animated, polygon, line, particles, area, camera2d, text, screen, panel, ship, audio(placeholder) | engine.js `_drawNode` | Implemented (audio no-op) |
+| Behaviors | spin, bob, pulse, orbit, drift, bounce, followCamera | engine.js `BEHAVIORS` | Implemented |
+| JS scripting | per-node `script`, `(n, dt, time, api, vars, engine)`, compile-once via `reloadScripts()` | engine.js | Implemented |
+| Script API | `api.clamp/lerp/rand/wrap/toward` only | engine.js `SCRIPT_API` | Implemented |
+| Input | **none in engine.** Editor keyboard/pointer only; `engine.keys` snippet is aspirational, not implemented | app.js | Missing |
+| Transform | local `x/y/rotation/scale` + computed world transform; gizmo move/scale/rotate in editor | engine.js, app.js | Implemented |
+| Camera | `camera2d` node follow + view pan/zoom, `screenToWorld()` | engine.js | Implemented (worldToScreen not exposed) |
+| Sprite | asset URL, crop, atlas cols/rows/cell/padding/frame, nine-slice, flipH/V | engine.js `_spriteRect/_drawNine` | Implemented |
+| Animation | frame cycling by `fps` over `frames[]` (animated kind draws `frames[floor(time*fps)%len]`) | engine.js `_drawNode` | Partial: no play/stop/state machine |
+| Particles | rate/life/speed/spread/gravity/size, dt-integrated | engine.js `_updateParticles` | Implemented (params settable) |
+| Physics | **none.** `area` kind is debug outline only; no bodies, velocity, collision events, raycast | engine.js | Missing |
+| Audio | node kind exists, draws nothing, plays nothing | engine.js `case "audio"` | Placeholder |
+| UI layer | `scene.ui[]` panel/button/label/image, drawn when `uiVisible`; **no click/event wiring** | engine.js `_drawUILayer` | Partial |
+| Scenes | editor-side multi-scene library inside one `scene.json` (`_scenes`, `_activeScene`) | app.js | Editor-only; no runtime LoadScene |
+| Persistence | Node bridge REST: projects CRUD, assets upload, build ZIP | server.mjs | Implemented |
+| Rete graph | Number/Add/Output demo nodes, wires, process = sum, saved to `scene.graph` | js/nodeeditor.js | Prototype demo only |
+
+## 2. Node inventory by category
+
+Legend: **I** = bindable to existing API now · **P** = partial (adapter must degrade honestly) · **F** = Future (engine feature missing) · Class: Core/Advanced/Optional/Future.
+
+### A. Events
+On Start (I/Core), On Update (I/Core), Fixed Update (P/Advanced — needs fixed-step accumulator; engine today uses clamped variable dt), On Destroy (P/Advanced — removeNode exists, no destroy callback hook), On Enable/Disable (P/Optional — needs active flag on nodes), On Collision Enter/Stay/Exit (F — no physics), On Trigger Enter/Exit (F), On Mouse Click/Enter/Exit (P/Advanced — editor `pick()` exists; needs runtime pointer picking + hover state), On Key Pressed/Released (F until Input system — M2), On Input Action (F), On Scene Loaded (P — editor applyScene hook exists), On Animation Finished (P — derivable from frame counter), On Timer (I/Core — accumulate dt in runtime), Custom Event (I/Core — blackboard broadcast by name).
+
+### B. Flow Control
+Branch (I/Core), Sequence (I/Core), Switch (I/Advanced), For/ForEach/While/DoWhile/Break/Continue/Return (I/Advanced — pure runtime), Delay (I/Core — runtime timer queue), Wait Until (I/Advanced), Reroute (I/Core — visual only), Subgraph (P/Advanced — M3), Function Entry/Return (P/Advanced — M3, call stack in runtime).
+
+### C. Data
+Boolean/Int/Float/String/Vector2/Color/Array/Null literals (I/Core; Array runtime-only M3), Dictionary (F/Advanced), Object Reference = node id ref (I/Core), Get/Set Variable (I/Core — per-object blackboard like script `vars`), Get/Set Property (P/Core — whitelisted fields only: x,y,rotation,scale,color,opacity,z), Make/Break Struct (P/Optional — Vector2/Color), Convert Type (I/Core), Is Valid (I/Core).
+
+### D. Math
+All listed scalar ops (I/Core, pure). Vector ops + Distance/Dot/Normalize/Length/Rotate/AngleBetween (I/Core, pure Vector2 math). Random (I/Core, seeded option Advanced).
+
+### E. GameObject
+Get GameObject=self (I/Core), Create (I/Advanced — `addNode`), Destroy (I/Core — `removeNode`), Find by name/id/tag (P/Core — by id/name now; tag needs tag field), Get/Add/Remove Component (P/Advanced — "components" = behaviors+script attach; no generic ECS), Set/Get Active (P — needs `visible/active` flag), Set/Get Parent (I/Advanced — parentId exists), Get Children (I/Advanced), Get Transform (I/Core), Set/Compare Tag (P — free-form field to add).
+
+### F. Transform
+Get/Set Position, Translate, Get/Set Rotation, Rotate, Get/Set Scale, Move Towards, Lerp Transform (I/Core); Look At (I/Advanced — atan2); Local/World conversion (I/Advanced — world transform computed; inverse trivial).
+
+### G. Physics
+All categories F/Future except: Get Collision Information (F). Needs a physics core first (bodies on `area` nodes, velocity integration, broadphase). **Do not ship fake physics nodes.** Milestone M4 proposes a minimal Arcade-style solver.
+
+### H. Input
+F until M2 builds an Input system in engine (keyboard state set, pointer state, gamepad later). Then: Is Key Down/Pressed/Released (Core), Get Axis / Input Vector (Core), Get Mouse Position/Button (Core), Get Touch Position/Count (Advanced), Get Gamepad Input (Future).
+
+### I. Camera
+Get Main Camera (I/Core — camera2d node), Set Position/Zoom/Rotation (I/Core — view fields), Camera Follow (I/Core — followCamera behavior), Screen To World (I/Core — `screenToWorld` exists), World To Screen (I/Core — add inverse helper), Camera Shake (P/Advanced — offset noise in runtime), Set Camera Bounds (P/Optional — clamp view).
+
+### J. Animation
+Play/Stop/Pause/Resume/Set Speed/Set Frame/Get Current/Is Playing (P/Core — animated kind renders by time*fps; runtime must own a per-node `animTime` instead of global time to support pause/scrub — small engine change), Crossfade (F/Advanced — needs blending), Set Animation Parameter (F — no animator state machine).
+
+### K. Sprite & Rendering
+Set/Get Sprite asset (I/Core), Set Sprite Color/Opacity (I/Core), Set Sorting Order = z (I/Core), Set Flip X/Y (I/Core), Set Visibility (P — `visible` flag needed), Set Sorting Layer (P — z bands), Spawn Particle / Set Particle Emission (I/Advanced — particles kind params exist), Set Material / Set Shader Parameter (F/Future — Canvas2D has no material system).
+
+### L. Audio
+All F until an audio backend exists (WebAudio in editor/preview; native later). Play/Stop/Pause/Volume/Pitch/Loop are M4 candidates.
+
+### M. Scene Management
+Get Current Scene (I/Core — active scene name), Set Scene Variable (I/Advanced — scene-level blackboard), Load/Reload/Unload/Change Scene (P/Advanced — editor `applyScene` exists; runtime node needs play-mode scene swap), Get Scene Object (I/Advanced — by id/name), Instantiate/Destroy Prefab (F — no prefab asset system yet).
+
+### N. UI
+Set Text/Get Text (I/Core), Set Image (I/Core), Show/Hide UI (I/Core — `uiVisible`), Set UI Position/Scale/Color (I/Core), Set Button Interactable (P — needs `interactable` flag + input hit-test), On Button Click / Slider / Input / Toggle Changed (P/Advanced — UI layer exists, event wiring is M3; Slider/Toggle/Input element kinds don't exist yet → F for those three).
+
+### O. Time
+Delta Time (I/Core — runtime dt), Time Since Startup (I/Core), Frame Count (I/Core), Fixed Delta Time (P — constant 1/60 until fixed stepper), Get/Set Time Scale (I/Advanced — multiply dt in runtime), Timer (I/Core), Stopwatch (I/Optional).
+
+### P. Debug
+Print/Warning/Error (I/Core → Output bar), Watch Value (I/Advanced), Assert (I/Core), Breakpoint (P/Optional — pause flag), Draw Line/Circle/Rectangle/Ray (P/Advanced — needs debug-draw overlay in engine render; editor grid exists but not API).
+
+### Q. Networking
+Entire category **Future**. No networking in engine. Listed for socket-type completeness only.
+
+## 3. Category hierarchy
+
+```
+Graph
+├─ Events        (exec roots; no exec-in)
+├─ Flow          (exec → exec)
+├─ Data          (pure values)
+├─ Math          (pure, scalar + Vector2)
+├─ GameObject    (identity/lifecycle)
+├─ Transform     (reads/writes node transform)
+├─ Physics       (Future until M4)
+├─ Input         (Future until M2)
+├─ Camera
+├─ Animation
+├─ Sprite        (rendering props + particles)
+├─ Audio         (Future until M4)
+├─ Scene
+├─ UI
+├─ Time
+├─ Debug
+└─ Networking    (Future)
+```
+
+## 4. Dependency map (node category → engine prerequisite)
+
+- Events OnUpdate/Timer/Start → runtime loop hook (exists: `Engine.update`).
+- Transform/GameObject → scene graph (exists).
+- Sprite/Particles/Camera → renderer features (exist).
+- UI setters → UI layer (exists); UI events → input hit-test (M3).
+- Input nodes → **Input system (missing, M2)**.
+- Physics nodes → **Physics core (missing, M4)**.
+- Audio nodes → **Audio backend (missing, M4)**.
+- Animation control → per-node animTime (small engine change, M2).
+- Scene load nodes → play-mode scene manager (M3).
+- Networking → transport (Future).
+
+## 5. Socket type specification
+
+Types: `Execution, Boolean, Integer, Float, String, Vector2, Color, GameObject, Transform, Component, Array, Object, Any`.
+
+Rules:
+- Execution pins connect only to Execution pins; data pins never carry flow.
+- Strict matching with an explicit conversion lattice: Int→Float, Int→String, Float→String, Bool→String, Vector2→String, Color→String, Any→Any (runtime check, error node marked red), everything else must match exactly.
+- GameObject pins carry a node reference (id at runtime); Transform is a typed view over a GameObject (editor convenience, resolves to parent node).
+- Each socket declares: key, name, type, multi (bool), default value.
+- Invalid connections are rejected at connect time (editor) **and** re-validated at compile time (headless safety).
+
+## 6. Execution model
+
+Two-layer model (keeps Rete dumb, runtime smart):
+
+1. **Data subgraph**: pure nodes evaluated lazily with memoization per activation; cycles detected at compile time and rejected.
+2. **Execution flow**: imperative interpreter. Event nodes are roots. The runtime calls root graphs on engine callbacks (`onStart`, per-frame `onUpdate(dt)`, input callbacks when M2 lands). Flow pins sequence statements; `Delay/WaitUntil` suspend via a frame-scheduled continuation queue. `Return/Break/Continue` are interpreter control signals.
+3. **Blackboard**: per-GameObject variables (same lifetime idea as script `vars`) + scene variables. Get/Set Variable nodes read/write it.
+4. **Determinism**: one `update(dt)` per frame; data evaluation order = topological; no wall-clock reads inside pure nodes (time enters via Time nodes).
+
+JS scripts keep working unchanged; a graph and a script may coexist on one node
+(graph attached like `script`, field name `graph`).
+
+## 7. Graph serialization schema
+
+Stored at `scene.graphs[name]` inside `scene.json` (same pattern as `_scenes`/`_uis`).
+Compatible with Rete `toJSON()` shape, extended versioned:
+
+```json
+{
+  "schema": "doriax-graph@1",
+  "id": "nanoengine-graph@1.0.0",
+  "name": "MainGraph",
+  "nodes": {
+    "12": {
+      "id": 12, "type": "transform.getPosition", "name": "Get Position",
+      "position": [320, 180], "data": { "target": { "ref": "player" } },
+      "inputs": {
+        "execIn":  { "connections": [{ "node": 7, "output": "execOut" }] },
+        "target":  { "connections": [{ "node": 3, "output": "value" }] }
+      },
+      "outputs": {
+        "execOut": { "connections": [{ "node": 15, "input": "execIn" }] },
+        "position": { "connections": [] }
+      }
+    }
+  }
+}
+```
+
+Node *definitions* (sockets, defaults, validation) live in a versioned registry,
+never in the file — files store only instances + wiring + user data. Unknown
+node types on load → placeholder node with error badge, data preserved.
+
+## 8. Compiler / runtime architecture
+
+```
+GraphDoc (pure JSON)
+  → Registry        node definitions (built-ins + plugins), socket schemas
+  → Validator       types, cycles, missing exec roots
+  → Compiler        data DAG topo-sort + exec instruction list per event root
+  → Runtime         FrameContext { dt, time, blackboard, pending timers }
+      ├─ Adapters   Transform/Sprite/Camera/UI/Particles — ONLY layer touching engine APIs
+      └─ Engine     existing Engine APIs (addNode, fields, view, _loadImage...)
+```
+
+- UI (DOM/React/Vue/Rete view) renders GraphDoc; it never executes gameplay.
+- Plugins register node definitions + adapter handlers; engine core unchanged.
+- Rete is M0's view only; swapping the view later does not touch runtime.
+
+## 9. Integration plan with existing systems
+
+| Existing system | Integration |
+|---|---|
+| scene.json + bridge | `scene.graphs[]` persisted by existing Save/PUT; no server change |
+| Scene library (`_scenes`) | each scene may own graphs; applyScene already re-renders UI library — extend similarly |
+| JS scripts | coexist; graph compiles to data+flow, scripts remain escape hatch |
+| Behaviors | graph nodes may read/write behavior params (e.g. orbitRadius) via Get/Set Property whitelist |
+| Sprite atlas/crop/nine-slice | Sprite nodes write the same fields the Sprite Editor writes |
+| UI Editor layouts | UI nodes target `scene.ui` elements by id; Show/Hide toggles `uiVisible` |
+| Assets bar / bridge assets | asset references stay URLs; no new pipeline |
+
+## 10. Android UX specification
+
+- Touch targets ≥ 40px; node header drag via pointer events with `touch-action:none` (already the pattern used).
+- Pan = 1-finger drag on empty canvas; zoom = pinch + wheel; Fit button always visible.
+- Node creation: bottom-sheet library (searchable, categorized) instead of desktop context menus.
+- Long-press a port → highlight compatible targets; invalid targets dimmed (connection validation made tactile).
+- Minimap: M3 (nice-to-have; Fit + zoom covers small screens first).
+- Multi-select/copy-paste/undo/comments/grouping: editor features roadmap M1–M3, not runtime blockers.
+
+## 11. Implementation roadmap
+
+- **M0 — Foundation (Core)**: registry + schema above; validator; compiler for pure data/math/flow; runtime executing only Data+Math+Debug nodes headlessly (unit-testable without renderer). Editor: typed sockets in current Rete view.
+- **M1 — Playable slice (Core)**: Event roots OnStart/OnUpdate/OnTimer/CustomEvent; Transform + GameObject + Get/Set Variable/Property; Time nodes; Print. A graph moves a sprite and reacts to a variable — comparable to today's JS scripts.
+- **M2 — feel systems**: Input system in engine (keyboard/pointer state) → Input nodes; per-node animTime → Animation control nodes; Camera set/shake; Sprite set/flip/opacity; Particles emission control.
+- **M3 — UI & scenes**: UI hit-testing + button events; scene manager in play mode (Load/Reload); Subgraph + Function nodes; Array basics; editor multi-select/copy-paste/undo.
+- **M4 — engine features first, nodes second**: minimal physics (velocity + area overlap + collision events), WebAudio backend → Audio + Physics node categories. Nodes ship only with their backend.
+- **M5 — Future**: materials/shaders, prefabs, networking, minimap/grouping polish.
+
+Rule for every milestone: a node is marked implemented only when its adapter
+calls a real engine API and a runnable scene proves it.
+
+## 12. Pruned v2 — nodes that cannot be done are REMOVED (2026-12-05)
+
+Rule: a node stays in the system only if it binds to an engine API that
+exists today, or to pure runtime math/flow with no engine dependency.
+Everything else is removed from the inventory (not "Future").
+
+### Removed entirely
+- **G. Physics** (all): engine has no bodies/velocity/collision. `area` is a debug outline only.
+- **L. Audio** (all): audio node is a placeholder; no playback backend.
+- **Q. Networking** (all): no transport exists.
+- **H. Input** (all): engine exposes no keyboard/mouse/touch/gamepad state to scripts.
+- Events: On Collision Enter/Stay/Exit, On Trigger Enter/Exit (no physics),
+  On Mouse Click/Enter/Exit, On Key Pressed/Released, On Input Action (no input system),
+  On Fixed Update (engine uses clamped variable dt; no fixed stepper),
+  On Enable/Disable (nodes have no active flag).
+- K: Set Material, Set Shader Parameter (Canvas2D renderer has no materials).
+- J: Crossfade Animation, Set Animation Parameter (no animator/blending; frame cycling only).
+- M: Instantiate/Destroy Prefab (no prefab system).
+- N: On Slider Changed, On Input Changed, On Toggle Changed (those UI element kinds do not exist).
+- C: Dictionary (no container runtime yet; re-add only with M0 typed-socket work).
+
+### Kept (v2 inventory, the only officially supported list)
+- **Events**: On Start, On Update, On Destroy, On Scene Loaded, On Animation Finished, On Timer, Custom Event.
+- **Flow**: Branch, Sequence, Switch, For Loop, For Each, While Loop, Do While, Break, Continue, Return, Delay, Wait Until, Reroute, Subgraph, Function Entry, Function Return.
+- **Data**: Boolean, Integer, Float, String, Vector2, Color, Array, Object Reference, Null, Get Variable, Set Variable, Get Property, Set Property, Make Struct, Break Struct, Convert Type, Is Valid.
+- **Math**: all scalar ops incl. Modulo/Power/Sqrt/Absolute/Lerp/Remap/Sin/Cos/Tan/Atan2/Floor/Ceil/Round/Random + Vector Add/Subtract/Multiply/Divide/Rotate, Distance, Dot Product, Normalize, Length, Angle Between.
+- **GameObject**: Get GameObject, Create GameObject, Destroy GameObject, Find GameObject, Get/Add/Remove Component (behavior/script attach), Set/Get Active, Set/Get Parent, Get Children, Get Transform, Set Tag, Compare Tag.
+- **Transform**: Get/Set Position, Translate, Get/Set Rotation, Rotate, Get/Set Scale, Look At, Move Towards, Lerp Transform, Local To World, World To Local.
+- **Camera**: Get Main Camera, Set Camera Position/Zoom/Rotation, Camera Follow, Camera Shake, Screen To World, World To Screen, Set Camera Bounds.
+- **Animation**: Play/Stop/Pause/Resume Animation, Set Animation Speed/Frame, Get Current Animation, Is Animation Playing.
+- **Sprite**: Set/Get Sprite, Set Sprite Color, Set Opacity, Set Sorting Layer/Order, Set Flip X/Y, Set Visibility, Spawn Particle, Set Particle Emission.
+- **Scene**: Load Scene, Reload Scene, Unload Scene, Get Current Scene, Change Scene, Get Scene Object, Set Scene Variable.
+- **UI**: Set Text, Get Text, Set Image, Set Button Interactable, Show UI, Hide UI, Set UI Position/Scale/Color, On Button Click.
+- **Time**: Delta Time, Fixed Delta Time, Time Since Startup, Set/Get Time Scale, Timer, Stopwatch, Frame Count.
+- **Debug**: Print, Warning, Error, Draw Line/Circle/Rectangle/Ray, Watch Value, Breakpoint, Assert.
+
+Already runnable today in the editor demo: Number, Add, Subtract, Multiply,
+Divide, Modulo, Power, Sqrt, Absolute, Min, Max, Clamp, Lerp, Remap, Sin, Cos,
+Tan, Atan2, Floor, Ceil, Round, Random, Output. Everything else above binds to
+existing engine fields/APIs but ships only with its milestone adapter (M1+).
+
+## 13. M2 implemented (2026-12-05)
+
+- Engine Input system (`engine.input`): keysDown/Pressed/Released (cleared per
+  update), pointer position/button, active pointers with touch count.
+  Editable-target events are ignored so typing in Inspector never drives gameplay.
+- Per-node animation clock: `animated` nodes advance `_animTime` by dt unless
+  `_animPaused`; renderer frames from `_animTime` (scrubbable/pausable).
+- Graph nodes: IsKeyDown/Pressed/Released, GetAxis, GetInputVector,
+  GetMousePosition, GetMouseButton, GetTouchPosition, GetTouchCount,
+  GetGamepadAxis; Play/Pause/StopAnimation, SetAnimationSpeed/Frame,
+  IsAnimationPlaying, GetCurrentAnimation, OnAnimationFinished
+  (fires when the target's frame index wraps).
+- Because the Input system now exists in the engine, the Input node category
+  is un-pruned; Physics/Audio/Networking remain excluded.
+
+## 14. M3 implemented (2026-12-05)
+
+- UI layer hit-testing in engine (`_uiRect/_uiHit`), click + hover enter/exit
+  hooks fired only while playing.
+- UI elements may anchor to any world node (`anchorNode` + `anchorOffset`);
+  drawing and hit-testing share `_uiRect`, so anchored UI tracks camera
+  pan/zoom. UI Editor edits anchor + offsets; dragging an anchored element
+  edits its offset.
+- Graph nodes: OnButtonClick/OnUIEnter/OnUIExit, SetText/GetText, SetImage,
+  ShowUI/HideUI, SetUIPosition/SetUIScale/SetUIColor, SetUIAnchor,
+  GetCamera/SetCameraZoom, LoadScene/ReloadScene (via app hook into the
+  scene library), GetCurrentScene.
+- Inspector gained a Graph attach field (`node.graph = "main"`); Self
+  resolution prefers the attached node.
+
+## 15. Touch + lite collision + Camera UI options (2026-12-05)
+
+- Engine touch events for world nodes (start/move/end per pointer, tracked by
+  pointerId) → graph roots OnTouchStart/Move/End with optional target filter,
+  GetTouchPosition from last touch point.
+- Lite collision (honest scope): collider nodes are `area` kinds or any node
+  with `collider=true`; overlap uses bounding circles (no solver/push-out).
+  Enter/Stay/Exit hooks → OnCollisionEnter/Stay/Exit graph roots (targetA/B
+  filters only when explicitly Find/wired, otherwise any pair).
+  SetVelocity/GetVelocity/AddForce (dv = F/mass, mass default 1) drive the
+  engine velocity integration; Inspector exposes Collider + Mass per node.
+- Camera2D Inspector has a UI section: Show UI toggle plus list/add/remove of
+  UI elements anchored to that camera.
+
+## 16. M4 lite + Joystick + center placement (2026-12-05)
+
+- Deleting a node clears `anchorNode` on every UI element that referenced it
+  (or its descendants) — anchored UI never sticks to a ghost position.
+- Joystick UI element: base + knob rendering, drag with clamp to unit circle,
+  spring-back on release; same behaviour in UI Editor preview (drag knob).
+- Graph: GetJoystick (x/y/pressed), OnJoystickChange event root.
+- New graph nodes spawn at the center of the node-editor viewport
+  (pan/zoom aware), with slight cascade offset.
+- M4 lite physics: velocity integration already present; nodes with
+  `dynamic=true` receive gravity (`scene.gravityY ?? 800` × gravityScale);
+  overlapping collider pairs are pushed apart by inverse mass and the
+  approaching velocity component is cancelled (slide, restitution 0).
+  No friction/rotation solver — documented lite scope.
+- Audio backend in engine (WebAudio): lazy AudioContext, decoded-buffer cache,
+  per-node voice with volume/pitch/loop; graph nodes PlaySound/StopSound/
+  SetVolume/SetPitch. Inspector Audio section (asset/volume/pitch/loop).
+
+## 17. Body types, TextInput, multi-graph files, loops/operators (2026-12-05)
+
+- `bodyType`: none | fixed (screen-fixed, drawn in screen space, no physics)
+  | static (world-fixed collider, velocity/gravity ignored) |
+  dynamic (gravity + velocity + solver reactions). Legacy `dynamic:true`
+  still counts as dynamic. Inspector exposes Body select + Collider/Mass.
+- ShapeCollision (box) and CircleCollision kinds join Area2D as colliders.
+- TextInput kind (screen-space): click to focus while playing, typing appends,
+  Enter blurs and fires OnTextChanged; graph nodes GetTextInput/SetTextInput.
+- Node Editor now hosts multiple graph files (`scene.graphs[name]`,
+  `scene.activeGraph`, legacy `scene.graph` mirrored from main). The Node
+  button opens a menu to pick/create graph files; the toolbar select switches
+  the active file. Unsaved edits survive close/reopen (dirty tracking) and a
+  ready-queue prevents nodes added during async load from being wiped.
+- Flow additions: If, ElseIf, ForLoop (start/end/step, GetLoopIndex),
+  WhileLoop, Break, Continue (cap 1000 iterations). Logic operator data nodes:
+  Equals, NotEqual, GreaterThan, LessThan, And, Or, Not.
+- Print value input generalized to `any`: prints numbers, text, or variable
+  values (Variable mode on the any socket).
+- Variable creation UI (name/scope/type/default) seeds the blackboard and
+  drops a configured GetVariable node at the view center.
+
+## 17. Child tap semantics, graph-file deletion, axis nodes, edit-mode UI click (2026-12-05)
+
+- Child mode completes only on a tap (release within 12px of press, directly
+  on the target node); a swipe cancels without reparenting.
+- Graph files can be deleted (menu row trash button or toolbar "🗑 File");
+  deleted active file switches to a remaining one and is never re-saved by
+  the switch itself. Main is materialized in `scene.graphs` so counts are real.
+- UI element targeted by graph nodes can be picked from a dropdown of real
+  elements (id) or matched by element Name; missing targets warn to Output.
+  Targeting exec nodes auto-shows the UI layer. UI click hooks fire even
+  while paused (edit-mode preview), hover stays Play-only.
+- Axis nodes: SetX/SetY/GetX/GetY/SetRotation/GetDeg (target defaults to
+  graph owner; Set* syncs `_base` so behaviors don't fight them).
+
+## 18. Joystick accuracy, palette visibility, panel resize (2026-12-05)
+
+- Joystick drag compensates element rotation; camera follow pauses while a
+  joystick pointer is active; the editor canvas no longer pans when a press
+  lands on a joystick. Stick therefore tracks the finger 1:1 from center.
+- Tool palette hides while playing (and in fullscreen); on narrow screens it
+  shifts right of the Scene panel instead of being covered by it.
+- Both side panels are resizable via edge drag handles (120px..45vw),
+  persisted as inline widths for the session; handles track panel
+  visibility/position on toggle and window resize.
+- Add paths hardened: graph adds queue behind editor load and report failures
+  to the status line; UI element creation is guarded and logs failures.
+
+## 18. Camera2D editor preview, UI-name nodes, compact UI editor (2026-12-05)
+
+- Selecting a Camera2D node in the editor frames the viewport on it
+  (child transforms and its zoom), following it while dragged; deselecting
+  or panning restores the previous editor view. Play still uses the
+  camera's own zoom independent of the editor.
+- UI elements gained a `name`; graph nodes find them by id OR name.
+  FindUIByName (name in → element out) and GetUIName (element → name string)
+  expose name-based lookup in the graph.
+- UI Editor bars shrink to clamp(170px, 24vw, 240px) and its scroll area is
+  max(100%, 460px) so it fits short chat frames without covering the screen.
+
+## 19. Two-level UI targeting + graph flush (2026-12-05)
+
+- UI-targeting graph nodes now select by Layout first, then element inside
+  it (`data.uiLayout` + `data.uiId`); lookup searches every layout and
+  matches by id or element Name.
+- ShowUILayout switches the active layout at runtime (saving the previous
+  layout's elements back into the library), so dormant-layout elements can
+  be edited and shown by graph flow.
+- Canvas group visibility resets on editor open (nodes never stay hidden
+  invisibly), and unsaved graph edits flush into `scene.graphs` whenever
+  the project is saved or a scene switch syncs — closing/reopening the
+  editor or reloading the page no longer loses graph work.
+
+## 20. AnimatedSprite2D completion (2026-12-05)
+
+- Named clips: `clips[name] = { frames, fps, loop }` with `currentClip`;
+  legacy `frames[]/fps` remain as the implicit default clip.
+- Loop modes in engine frame calculation: loop (wrap), once (clamp at last
+  frame), pingpong (bounce without repeating endpoints).
+- Inspector edits the active clip (frames/fps/loop), adds/deletes clips,
+  multi-file image import appends to the active clip (bridge upload when online).
+- Sprite Editor shows a frame strip for the active clip: click a thumbnail
+  to scrub (pauses at that frame), Preview plays through frames.
+- Graph: PlayAnimation accepts an optional clip name (switch + restart);
+  OnAnimationFinished honors loop/once semantics; OnAnimationFrame fires
+  when the target enters a chosen frame index. FindObject matches name or id.
+
+## 21. Stop restores initial state; view overrides while playing (2026-12-05)
+
+- Each node keeps an immutable edit-time snapshot `_init` (position,
+  rotation, scale, velocity, clip) separate from the live `_base` used by
+  behaviors. Pause (toggle off Play) and Reset restore `_init`, clear
+  particles/script vars/animation clocks, and reset graph runtime
+  (started set, pending delays, blackboard, time scale) via `onResetGraph`.
+- toggle() delegates to play()/pause() so the Play button gets the same
+  semantics as the API.
+- While playing, manual wheel/pinch zoom sets `_zoomOverride` and manual
+  pan/pinch sets `_panOverride`; the camera zoom forcing and follow lerp
+  respect them until Play/Stop. Editor zoom is restored on stop as before.
+
+## 22. Long-press no longer kills in-flight gestures (2026-12-05)
+
+The 450ms long-press used to null the active drag, so a slow pan start or a
+pinch whose second finger landed late lost its gesture mid-flight (felt as
+"zoom/pan/pinch broken while running"). Now: long-press marks the drag
+instead of destroying it — moving >12px closes the menu and resumes the pan
+from the original press point; starting a pinch cancels the long-press timer.
+
+## 22. Array/JSON variables + nodes, async/fetch, project menu (2026-12-05)
+
+- Array and JSON are first-class variable types (creation modal parses JSON
+  text, comma lists for arrays as fallback) and socket types with inline
+  JSON editors; Get/Set Variable carry them via the any socket.
+- Array nodes: ArrayMake, ArrayGet, ArrayLength, ArraySort (asc/desc),
+  ArrayAdd, ArraySet. JSON nodes: JsonParse, JsonStringify, JsonGet.
+- Async group: FetchData (then/catch exec outputs, result via
+  GetFetchResult), TryCatch (catches synchronous throws from its try chain,
+  then always runs done), Then (next-tick continuation), Assert.
+- Topbar project name is now a menu listing bridge projects with inline
+  delete-free switching and creation, mirroring the File menu list.
+- Node-editor toolbar: graph select widened (130-180px), Save graph button
+  sticky right so it never scrolls away or gets squeezed.
+
+## 23. Project menu, Array shift/pop, Fetch methods, local graphs (2026-12-05)
+
+- The "New project" modal is now a Projects panel: existing bridge projects
+  listed on top (tap to switch) plus the create field; the topbar project
+  name and File menu share the same list.
+- Array nodes gained ArrayShift and ArrayPop (mutate the array in place).
+- FetchData has a method selector (GET/POST/PUT/DELETE), optional body input
+  (JSON content type for POST/PUT) and then/catch exec outputs. Verified
+  end-to-end against the bridge: POST created, PUT updated, DELETE removed.
+- Local node editor per object: Inspector Graph select includes
+  "Local (node này)" and a button opens the node editor bound to that node
+  (`node.graphData`, `node.graph = "local"`). In local mode Self resolves to
+  the node, local variables are keyed by it, the toolbar select shows
+  "Local: <name>", and saving/flushing writes to the node (persisted in
+  scene.json). Rete keeps a single editor instance, so a local graph runs
+  while it is the open graph.
+
+## 24. Multi local graphs per object + spawn/follow nodes (2026-12-05)
+
+- Each object can hold several local graphs: `node.localGraphs = { name: graphJSON }`
+  (`graphData` is kept as an alias of `main` for older data). The Inspector
+  lists them with Open/Delete per graph and a name field to create more; the
+  node editor select shows `Local: <object> / <graph>` entries. Saving,
+  flushing and switching all route to the right local graph.
+- Spawn nodes (group Spawn): CloneSprite (source name, X, Y, Deg, plus
+  Scale, Color, Parent; outputs the cloned object), CloneSpriteTo (source,
+  target, offset X/Y relative to target, Deg), DeleteSprite (name),
+  Follow (mover, target, speed px/s, world-space direction converted to the
+  mover's parent space, `_base` kept in sync so behaviors don't fight it).
+- Name fields on these cards get a sprite dropdown that fills the typed input.
+
+## 25. Undo/Redo, autosave indicator, node runtime errors (2026-12-05)
+
+- Project-level undo/redo: snapshot stack over engine.serialize() taken on
+  viewport pointer-down, inspector focus, context-menu mutations, node
+  creation, UI editor edits (drag/add/delete). Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y;
+  restore reloads the scene and re-syncs the UI library.
+- Node editor has its own undo/redo stack (snapshots of editor.toJSON())
+  with toolbar buttons and the same shortcuts while it is open.
+- Autosave every 15s (and when the app goes to background) whenever the
+  project changed and the game is not playing; save-state badge shows
+  ● unsaved / … saving / ✓ saved.
+- Runtime errors are attached to the failing node: red outline + ⚠ chip
+  with the message (also for async fetch failures); cleared on the next
+  successful run of that node.
+
+## 26. Async-aware Fetch/TryCatch and physics upgrade (2026-12-05)
+
+- TryCatch now tracks asynchronous work: Fetch started inside its Try chain
+  registers on the try scope; when the promise settles the scope routes
+  errors to Catch and then runs Done exactly once (verified: failing fetch
+  printed the Catch branch then Done). Synchronous throws inside the chain
+  still abort to Catch. Errors raised downstream of an async continuation
+  are attributed to the scope instead of only the node badge.
+- Physics: collision pairs respect `layer`/`mask` bitmasks; the solver uses
+  per-body restitution (max of the pair, clamped) and Coulomb-style friction
+  on the tangent axis; Inspector exposes Layer/Mask/Restitution/Friction for
+  collider nodes. Engine gained `raycast(x1,y1,x2,y2,{mask,ignore})` and
+  `overlapCircle(x,y,r,{mask,ignore})` against collider bounding circles,
+  with graph nodes Raycast (hit/didHit/hitX/hitY/distance) and
+  OverlapCircle (first/count).
+
+## 27. UI widgets, container layout, focus navigation (2026-12-05)
+
+- New UI element kinds: slider (min/max/value, drag sets value),
+  toggle (tap flips), input (tap focuses, typing edits, Enter blurs).
+- Elements can have `parentUI`; the parent's `layout` (row/column/free),
+  `gap` and `padding` position children automatically, resolved by
+  `_uiRect` recursively (cycle-guarded, depth 8). Anchor-to-world still
+  works on top.
+- Keyboard navigation while playing: Tab/Shift+Tab cycle focusable UI
+  (button/slider/toggle/input) with a focus ring; arrows adjust a focused
+  slider; Enter/Space activate buttons/toggles.
+- Graph nodes: OnSliderChanged / OnToggleChanged / OnInputChanged,
+  GetSliderValue / GetToggleValue / GetUIInputValue,
+  SetSliderValue / SetToggleValue. Verified: slider drag 0.5→0.94 fires the
+  graph, toggle flips, typed text lands in the input, Tab focuses the slider.
+
+## 28. Swept collision, multi local-graph runtime (2026-12-05)
+
+- Tunneling fix: moving bodies sweep against collider bounding circles
+  (engine.raycast) before integrating; on contact they stop at the surface
+  and reflect velocity with restitution. Verified a fast-falling dynamic
+  circle lands on a static one (y = -60 contact) instead of passing through.
+  Raycast also no longer reports circles behind the ray origin as hits at 0.
+- Every local graph now runs at Play, not just the open one: hidden Rete
+  editor instances are created per object/local graph, each with its own
+  runtime state (started set, pending delays, loop stack, animation frame
+  map, errors, try scopes) swapped in around its tick; the graph currently
+  open in the editor is skipped to avoid double execution. Shared time and
+  global blackboard stay common. Verified Sun and Moon local graphs both
+  fired while the editor was closed.
+- Note: `node.server.mjs` autosave persists test scenes; the demo scene was
+  restored after testing.
+
+## 29. Play snapshot restore + array/string collection nodes (2026-12-05)
+
+- Play now snapshots the scene (nodes + UI) and Pause restores it exactly:
+  sprites cloned or deleted by CloneSprite/CloneSpriteTo/DeleteSprite during
+  the run disappear/reappear, positions and components return to the
+  pre-run state. Verified a clone created mid-run is gone after pause.
+- New graph nodes: ForEach (array loop with Item output and Body/Done exec),
+  ForIn (JSON object loop with Key/Value), Filter (equals/greater/less/
+  contains), Slice, Splice (in-place, Removed output), Split,
+  Uppercase, Lowercase. All verified in the editor (ForEach printed its
+  items, ForIn printed keys a/b, Splice produced [1,9,3], Slice 6,7,
+  Split x,y,z, Filter 5, Lowercase abc).
+- JSON/array inline inputs now use text editors (previously a number input
+  made JSON entry impossible).
+
+## 30. Source node + UI editor upgrades (2026-12-06)
+
+- Source node (group Source): editable JS code plus user-defined connection
+  ports. Each port has a direction (input/output) and a socket type from
+  number/boolean/string/vector2/color/gameobject/any/array/json/execution.
+  Ports are stored in `node.data.ports` so they survive save/load; the code
+  runs on the exec input with input ports as named arguments and writes
+  outputs to `out.<port>`; it receives api (SCRIPT_API), dt, time and engine.
+  Card UI: code textarea, port rows (type change/remove), and an add-port row.
+  Verified `out.result = a * 2 + b` with a=10,b=5 prints 25; a port added in
+  the UI appears in the node and in the serialized graph.
+- UI Editor upgrades: element list (tap to select), duplicate, z-order up/down,
+  delete, six alignment buttons, and new element kinds Rect, Circle and
+  ProgressBar (drawn both in the editor preview and at runtime).
+
+## 31. UI Editor professional pass (2026-12-06)
+
+- UI Kit panel reorganized into sections: element palette (11 kinds),
+  tools (select/move/scale/rotate, snap toggle), layout management,
+  hierarchy with per-element visibility and lock toggles plus count.
+- Interactions: snap-to-8px while dragging/nudging, keyboard Delete,
+  Ctrl+D duplicate, Ctrl+C/V element clipboard, arrow-key nudge
+  (Shift = x10), locked elements cannot be grabbed on canvas but remain
+  selectable in the list, hidden elements are skipped at runtime and in
+  hit-testing.
+- Properties panel grouped into Transform / Appearance / Widget /
+  Placement with a header showing the selected element, instead of one
+  undifferentiated field dump.
