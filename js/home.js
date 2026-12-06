@@ -93,9 +93,9 @@ function renderProjects() {
       buildBtn.title = isPhaser ? "Project Phaser không build APK được" : "";
     }
     if (webBtn) {
-      const canWeb = !inApk && isPhaser;
+      const canWeb = isPhaser;
       webBtn.style.display = canWeb ? "" : "none";
-      webBtn.title = inApk ? "Cần bridge trên máy có toolchain" : "";
+      webBtn.title = "";
     }
     menu.classList.remove("hidden");
     const r = btn.getBoundingClientRect();
@@ -134,6 +134,10 @@ $("#project-menu").querySelectorAll("[data-act]").forEach((b) => b.addEventListe
     if (target.mode === "phaser") { toast("Project Phaser (web) không build APK được", true); return; }
     openBuildModal(target);
   } else if (act === "webbuild") {
+    if (window.NanoNative && typeof window.NanoNative.startWebBuild === "function") {
+      startNativeWebBuild(target);
+      return;
+    }
     try {
       const r = await fetch(`${BRIDGE}/api/webbuild/${encodeURIComponent(target.id)}`, { method: "POST" });
       const j = await r.json();
@@ -185,6 +189,23 @@ $("#build-confirm").addEventListener("click", async () => {
     $("#build-confirm").disabled = false;
   }
 });
+
+function startNativeWebBuild(target) {
+  try {
+    const job = window.NanoNative.startWebBuild(target.id);
+    toast("Đang build web cho " + target.id + "…");
+    const timer = setInterval(() => {
+      let st = {};
+      try { st = JSON.parse(window.NanoNative.getWebBuildStatus(job) || "{}"); } catch { st = { done: true, error: "status lỗi" }; }
+      if (!st.done) return;
+      clearInterval(timer);
+      if (st.error) toast("Build web lỗi: " + st.error, true);
+      else toast(`Đã build web → ${target.id}/Game/ · mở index.html`);
+    }, 300);
+  } catch (err) {
+    toast("Build web lỗi: " + err.message, true);
+  }
+}
 
 function startNativeApkBuild(projectId) {
   $("#build-error").textContent = "";

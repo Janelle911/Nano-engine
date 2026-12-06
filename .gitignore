@@ -9,3 +9,4 @@ android/debug.keystore
 *.apk
 !android/template.apk
 *.idsig
+web-player/runtime.js

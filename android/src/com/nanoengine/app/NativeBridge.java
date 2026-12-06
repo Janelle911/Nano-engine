@@ -352,7 +352,7 @@ public class NativeBridge {
         File out = new File(outDir, name);
 
         ApkBuilder.Result r = ApkBuilder.build(
-                new File(ctx.getApplicationInfo().sourceDir),
+                ensureTemplate(),
                 text.getBytes("UTF-8"),
                 new File(proj, "assets"),
                 keystore, "android", "androiddebugkey", "android",
@@ -377,6 +377,154 @@ public class NativeBridge {
             job.put("path", out.getAbsolutePath());
             job.put("size", r.size);
         }
+    }
+
+    /* ---------------- Build web standalone trong app (khong can Node) ---------------- */
+
+    private static final Map<String, JSONObject> WEB_JOBS = new ConcurrentHashMap<>();
+
+    @JavascriptInterface
+    public String startWebBuild(final String projectId) {
+        final String jobId = "web" + System.currentTimeMillis();
+        final JSONObject job = new JSONObject();
+        try {
+            job.put("percent", 0);
+            job.put("stage", "Bắt đầu…");
+            job.put("done", false);
+            job.put("log", new JSONArray());
+        } catch (Exception ignored) {}
+        WEB_JOBS.put(jobId, job);
+        APK_POOL.submit(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    buildWebJob(projectId, job);
+                    synchronized (job) {
+                        job.put("done", true);
+                        job.put("percent", 100);
+                        job.put("stage", "Hoàn tất");
+                    }
+                } catch (Throwable e) {
+                    synchronized (job) {
+                        try {
+                            job.put("done", true);
+                            job.put("stage", "Lỗi");
+                            job.put("error", String.valueOf(e.getMessage() != null ? e.getMessage() : e));
+                        } catch (Exception ignored) {}
+                    }
+                }
+            }
+        });
+        return jobId;
+    }
+
+    @JavascriptInterface
+    public String getWebBuildStatus(String jobId) {
+        JSONObject job = WEB_JOBS.get(jobId);
+        if (job == null) return "{\"done\":true,\"error\":\"job not found\"}";
+        synchronized (job) { return job.toString(); }
+    }
+
+    private void buildWebJob(String projectId, JSONObject job) throws Exception {
+        File proj = projectDir(projectId);
+        File sceneFile = new File(proj, "scene.json");
+        if (!sceneFile.isFile()) throw new IOException("Project không tồn tại");
+        if (!hasAllFiles()) throw new IOException("Chưa có quyền truy cập bộ nhớ (MANAGE_EXTERNAL_STORAGE)");
+
+        String text = new String(LocalServer.readAll(new FileInputStream(sceneFile)), "UTF-8");
+        JSONObject scene = new JSONObject(text);
+        JSONObject meta = scene.optJSONObject("_meta");
+        if (meta == null || !"phaser".equals(meta.optString("mode"))) {
+            throw new IOException("Build web chỉ áp dụng cho project Phaser (web)");
+        }
+        webProgress(job, 10, "Chuẩn bị…");
+
+        File out = new File(proj, "Game");
+        deleteRec(out);
+        File assetsOut = new File(out, "assets");
+        File jsOut = new File(new File(out, "js"), "vendor");
+        if (!assetsOut.mkdirs() && !assetsOut.isDirectory()) throw new IOException("Không tạo được thư mục Game");
+        jsOut.mkdirs();
+
+        copyAsset("web-player/index.html", new File(out, "index.html"));
+        copyAsset("web-player/runtime.js", new File(new File(out, "js"), "runtime.js"));
+        copyAsset("js/vendor/phaser.min.js", new File(jsOut, "phaser.min.js"));
+        webProgress(job, 35, "Đã copy runtime");
+
+        String rewritten = text.replace("/api/assets/" + projectId + "/", "./assets/");
+        writeText(new File(out, "scene.json"), rewritten);
+        JSONObject sceneOut = new JSONObject(rewritten);
+        writeText(new File(new File(out, "js"), "scene-data.js"), "window.__SCENE_DATA = " + sceneOut.toString() + ";\n");
+        webProgress(job, 55, "Đã đóng gói scene");
+
+        File srcAssets = new File(proj, "assets");
+        if (srcAssets.isDirectory()) copyTree(srcAssets, assetsOut);
+        webProgress(job, 95, "Đã copy assets");
+
+        synchronized (job) { job.put("path", out.getAbsolutePath()); }
+    }
+
+    private static void webProgress(JSONObject job, int percent, String stage) {
+        synchronized (job) {
+            try {
+                job.put("percent", percent);
+                job.put("stage", stage);
+                JSONArray log = job.optJSONArray("log");
+                if (log == null) { log = new JSONArray(); job.put("log", log); }
+                log.put(percent + "% " + stage);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private void copyAsset(String name, File dst) throws IOException {
+        File parent = dst.getParentFile();
+        if (parent != null) parent.mkdirs();
+        java.io.InputStream in = ctx.getAssets().open(name);
+        FileOutputStream out = new FileOutputStream(dst);
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        in.close();
+        out.close();
+    }
+
+    private static void writeText(File f, String text) throws IOException {
+        File parent = f.getParentFile();
+        if (parent != null) parent.mkdirs();
+        FileOutputStream out = new FileOutputStream(f);
+        out.write(text.getBytes("UTF-8"));
+        out.close();
+    }
+
+    private void copyTree(File src, File dst) throws IOException {
+        File[] kids = src.listFiles();
+        if (kids == null) return;
+        if (!dst.exists() && !dst.mkdirs()) throw new IOException("Không tạo được " + dst);
+        for (File k : kids) {
+            File d = new File(dst, k.getName());
+            if (k.isDirectory()) copyTree(k, d);
+            else {
+                FileInputStream in = new FileInputStream(k);
+                FileOutputStream out = new FileOutputStream(d);
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                in.close();
+                out.close();
+            }
+        }
+    }
+
+    private File ensureTemplate() throws IOException {
+        File f = new File(ctx.getCacheDir(), "nanoengine-template.apk");
+        java.io.InputStream in = ctx.getAssets().open("template.apk");
+        FileOutputStream out = new FileOutputStream(f);
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        in.close();
+        out.close();
+        return f;
     }
 
     private File ensureKeystore() throws IOException {

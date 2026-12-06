@@ -80,7 +80,7 @@ function transformModule(src, modName) {
   return `__def("${modName}", function (exports, require) {\n${code}\n${tail}\n});`;
 }
 
-function bundleRuntime(root) {
+export function bundleRuntime(root) {
   const defs = MODULES.map(([name, rel]) => {
     const file = path.join(root, rel);
     if (!fs.existsSync(file)) throw new Error("Thiếu runtime: " + rel);

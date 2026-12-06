@@ -20,6 +20,15 @@ mkdir -p "$OUT/assets" "$OUT/gen" "$OUT/classes" "$OUT/dex"
 # 1) Web app -> assets (APK chay index.html tu assets qua local server)
 cp -r ../index.html ../home.html ../css ../js "$OUT/assets/"
 cp debug.keystore "$OUT/assets/debug.keystore"
+if [ -f template.apk ]; then cp template.apk "$OUT/assets/template.apk"; fi
+
+# Web player runtime (build web trong app): tao bundle tu JS hien tai
+if command -v node >/dev/null 2>&1; then
+  ( cd .. && node tools/make-web-runtime.mjs >/dev/null )
+fi
+[ -f ../web-player/runtime.js ] || { echo "Thiếu web-player/runtime.js (cần Node để tạo)"; exit 1; }
+mkdir -p "$OUT/assets/web-player"
+cp ../web-player/index.html ../web-player/runtime.js "$OUT/assets/web-player/"
 
 # 1b) Project mau -> assets (lan dau mo app se chep vao bo nho)
 for d in ../projects/sample-*/; do

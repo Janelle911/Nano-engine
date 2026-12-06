@@ -765,3 +765,16 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Ket qua: projects/<id>/build/<id>-<stamp>.apk, hien thi duong dan trong
   modal Build (khong con link tai qua bridge khi chay trong app).
 - Project Phaser van bi chan build APK.
+
+## 44. Template com.nano.test + build web trong app (2026-12-06)
+
+- make-template.sh tao `template.apk` voi package `com.nano.test`, label
+  `test_app` (activity giu full name com.nanoengine.app.MainActivity), tu web
+  shell + classes.dex cua APK goc. build.sh nhung template.apk vao assets de
+  build trong app; ApkBuilder dung assets/template.apk thay vi APK dang chay
+  => APK build ra khong trung package voi NanoEngine.
+- Build web trong app: `web-player/runtime.js` duoc bundle luc build bang
+  Node (tools/make-web-runtime.mjs), dong vao APK assets. NativeBridge
+  .startWebBuild(id) chep index.html/runtime/phaser + scene (URL asset doi
+  sang ./assets/) + assets vao `projects/<id>/Game`; khong can bridge Node.
+- Home hien "Build Web (Phaser)…" cho ca khi chay trong APK (project phaser).
