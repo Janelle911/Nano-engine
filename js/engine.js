@@ -636,7 +636,7 @@ export class Engine {
 
     const camNode = this.nodes.find((n) => n.kind === "camera2d");
     const target = camNode || this.nodes.find((n) => (n.behaviors || []).includes("followCamera"));
-    if (target?.world && !(this._joyPointers?.size > 0) && !this._panOverride) {
+    if (target?.world && !this._panOverride) {
       const k = Math.min(1, dt * 5);
       this.view.x += (-target.world.x * this.view.zoom - this.view.x) * k;
       this.view.y += (-target.world.y * this.view.zoom - this.view.y) * k;

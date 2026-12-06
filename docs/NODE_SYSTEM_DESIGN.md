@@ -729,3 +729,10 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Preview tren bridge: GET /webgame/<id>/ (server.mjs).
 - Joystick: sua loi ve lech - luc chay game joystick duoc ve o goc tren-trai
   thay vi tam widget; gio ve dung tam (w/2, h/2) khop voi hit-test.
+
+## 41. Camera follow khi đang giữ joystick (2026-12-06)
+
+- Engine.update bo dieu kien tat camera follow khi `_joyPointers` co touch:
+  truoc day giu joystick thi camera dung yen, tha ra moi chay theo.
+  Gio camera bam theo target lien tuc (van ton trong `_panOverride` khi
+  nguoi dung tu keo khung nhin).
