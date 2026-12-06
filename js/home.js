@@ -84,13 +84,20 @@ function renderProjects() {
     menuTarget = projects.find((p) => p.id === btn.dataset.dots) || null;
     const menu = $("#project-menu");
     const buildBtn = menu.querySelector('[data-act="build"]');
+    const webBtn = menu.querySelector('[data-act="webbuild"]');
+    const inApk = !!window.NanoNative;
+    const isPhaser = menuTarget?.mode === "phaser";
     if (buildBtn) {
-      const inApk = !!window.NanoNative;
-      const canBuild = !inApk && menuTarget?.mode !== "phaser";
+      const canBuild = !inApk && !isPhaser;
       buildBtn.style.display = canBuild ? "" : "none";
-      buildBtn.title = menuTarget?.mode === "phaser"
+      buildBtn.title = isPhaser
         ? "Project Phaser không build APK được"
         : inApk ? "Không build được trong APK đã cài (thiếu Android build-tools)" : "";
+    }
+    if (webBtn) {
+      const canWeb = !inApk && isPhaser;
+      webBtn.style.display = canWeb ? "" : "none";
+      webBtn.title = inApk ? "Cần bridge trên máy có toolchain" : "";
     }
     menu.classList.remove("hidden");
     const r = btn.getBoundingClientRect();
@@ -128,6 +135,13 @@ $("#project-menu").querySelectorAll("[data-act]").forEach((b) => b.addEventListe
   } else if (act === "build") {
     if (target.mode === "phaser") { toast("Project Phaser (web) không build APK được", true); return; }
     openBuildModal(target);
+  } else if (act === "webbuild") {
+    try {
+      const r = await fetch(`${BRIDGE}/api/webbuild/${encodeURIComponent(target.id)}`, { method: "POST" });
+      const j = await r.json();
+      if (!r.ok || j.error) throw new Error(j.error || "build web failed");
+      toast(`Đã build web → ${target.id}/${j.dir}/ (${j.files} file) · mở: ${location.origin}${j.preview}`);
+    } catch (err) { toast("Build web lỗi: " + err.message, true); }
   } else if (act === "export-zip") {
     try {
       const j = await (await fetch(`${BRIDGE}/api/build/${encodeURIComponent(target.id)}`, { method: "POST" })).json();

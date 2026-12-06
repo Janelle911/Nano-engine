@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { buildProjectApk } from "./build-apk.mjs";
+import { buildWebGame } from "./build-web.mjs";
 
 const exec = promisify(execFile);
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -219,6 +220,39 @@ const server = http.createServer(async (req, res) => {
       if (!id || !name || !fs.existsSync(file)) return send(res, 404, { error: "not found" });
       res.writeHead(200, { "Content-Type": "application/vnd.android.package-archive", "Content-Disposition": `attachment; filename="${name}"`, "Content-Length": fs.statSync(file).size });
       return fs.createReadStream(file).pipe(res);
+    }
+
+    // Build web standalone cho project Phaser -> projects/<id>/Game/
+    m = p.match(/^\/api\/webbuild\/([^/]+)$/);
+    if (m && req.method === "POST") {
+      const id = safeId(m[1]);
+      if (!id || !fs.existsSync(scenePath(id))) return send(res, 404, { error: "project not found" });
+      try {
+        const r = await buildWebGame({ root: ROOT, projectId: id });
+        return send(res, 200, { ...r, preview: `/webgame/${id}/` });
+      } catch (e) {
+        return send(res, 400, { error: String(e.message || e) });
+      }
+    }
+
+    // Preview web build: /webgame/<id>/...
+    m = p.match(/^\/webgame\/([^/]+)(?:\/(.*))?$/);
+    if (m && req.method === "GET") {
+      const id = safeId(decodeURIComponent(m[1]));
+      if (!id) return send(res, 400, { error: "invalid id" });
+      if (m[2] === undefined) {
+        res.writeHead(302, { Location: `/webgame/${id}/` });
+        return res.end();
+      }
+      const base = path.join(projectDir(id), "Game");
+      const rel = decodeURIComponent(m[2] || "") || "index.html";
+      const file = path.resolve(base, rel);
+      if (!file.startsWith(base + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, { error: "not found" });
+      const type = MIME[path.extname(file)] || "application/octet-stream";
+      const body = type.startsWith("application/json") ? JSON.parse(fs.readFileSync(file, "utf8"))
+        : type.startsWith("text/") ? fs.readFileSync(file, "utf8")
+        : fs.readFileSync(file);
+      return send(res, 200, body, type);
     }
 
     // File trong project (khong chi assets): doc/ghi/xoa/liet ke

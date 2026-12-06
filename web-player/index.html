@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>NanoEngine Game</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0d1018; overflow: hidden; }
+    #game { display: block; width: 100vw; height: 100vh; touch-action: none; }
+    #err { position: fixed; left: 8px; right: 8px; bottom: 8px; color: #ff9aaa; font: 12px/1.4 ui-monospace, monospace; white-space: pre-wrap; pointer-events: none; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="err" class="hidden"></div>
+  <!-- nodeeditor.js can query this khi runtime khoi tao -->
+  <div id="node-editor-modal" class="hidden"></div>
+  <script src="./js/vendor/phaser.min.js"></script>
+  <script src="./js/scene-data.js"></script>
+  <script src="./js/runtime.js"></script>
+</body>
+</html>

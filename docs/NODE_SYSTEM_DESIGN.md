@@ -713,3 +713,19 @@ from the original press point; starting a pinch cancels the long-press timer.
   ("Project Phaser (web) không build APK được").
 - Template APK phai tao lai moi khi web shell doi:
   bash android/build.sh && bash android/make-template.sh
+
+## 40. Build web standalone cho project Phaser (2026-12-06)
+
+- Home → "Build Web (Phaser)…" (chi hien voi project phaser) tao
+  `projects/<id>/Game/` gom: index.html, scene.json, assets/, js/runtime.js,
+  js/scene-data.js, js/vendor/phaser.min.js.
+- Runtime duoc bundle tu engine.js + inputmodes.js + nodeeditor.js (graph
+  runtime) + phaser-renderer.js + player.js bang mot module loader nho
+  (import/export -> require/exports), nen Game/ chay bang script thuong:
+  mo thang index.html (file://) hoac bat ky static server nao, khong can
+  NanoEngine bridge.
+- scene.json duoc nhung san vao js/scene-data.js (khong can fetch) va asset
+  URL duoc doi tu /api/assets/<id>/... sang ./assets/....
+- Preview tren bridge: GET /webgame/<id>/ (server.mjs).
+- Joystick: sua loi ve lech - luc chay game joystick duoc ve o goc tren-trai
+  thay vi tam widget; gio ve dung tam (w/2, h/2) khop voi hit-test.

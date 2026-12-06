@@ -1358,12 +1358,12 @@ export class Engine {
         const r = Math.min(w, h) / 2;
         ctx.fillStyle = u.color || "#121722";
         ctx.globalAlpha = (u.opacity ?? 1) * 0.55;
-        ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(w / 2, h / 2, r, 0, Math.PI * 2); ctx.fill();
         ctx.globalAlpha = u.opacity ?? 1;
         ctx.strokeStyle = "#7cf7c4"; ctx.lineWidth = 1.5; ctx.stroke();
         const st = u.stick || { x: 0, y: 0 };
         ctx.fillStyle = u.knobColor || "#7cf7c4";
-        ctx.beginPath(); ctx.arc(st.x * r * 0.55, st.y * r * 0.55, r * 0.45, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(w / 2 + st.x * r * 0.55, h / 2 + st.y * r * 0.55, r * 0.45, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
         continue;
       }
