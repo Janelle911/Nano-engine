@@ -34,6 +34,8 @@ function (n, dt, time, api, vars, engine) { "use strict"; /* code của bạn */
 
 ## `api`
 
+### Math
+
 | Hàm | Kết quả |
 |---|---|
 | `api.clamp(v, a, b)` | Kẹp `v` trong `[a, b]` |
@@ -41,6 +43,48 @@ function (n, dt, time, api, vars, engine) { "use strict"; /* code của bạn */
 | `api.rand(min, max)` | Số ngẫu nhiên trong khoảng (mặc định 0..1) |
 | `api.wrap(v, min, max)` | Bọc vòng giá trị |
 | `api.toward(a, b, step)` | Tiến `a` về `b` tối đa `step` |
+| `api.approach(a, b, step)` | Như `toward` (tên quen thuộc hơn) |
+| `api.dist(ax, ay, bx, by)` | Khoảng cách 2 điểm |
+| `api.angle(ax, ay, bx, by)` | Góc từ A tới B, **độ** |
+| `api.deg(r)` / `api.rad(d)` | Đổi radian ↔ độ |
+| `api.sign(v)` | −1 / 0 / 1 |
+| `api.smoothstep(t)` | Làm mượt `t` (0..1) |
+| `api.remap(v, inMin, inMax, outMin, outMax)` | Đổi thang giá trị |
+| `api.chance(p)` | `true` ngẫu nhiên với xác suất `p` |
+| `api.pick(arr)` | Phần tử ngẫu nhiên của mảng |
+
+### Input
+
+| Hàm | Kết quả |
+|---|---|
+| `api.keyDown(name)` | Phím đang giữ (vd `"ArrowRight"`, `" "`) |
+| `api.keyPressed(name)` | Phím vừa bấm trong frame này |
+| `api.pointer()` | `{ x, y, down, worldX, worldY }` |
+| `api.touch()` | Touch đầu tiên `{ x, y, worldX, worldY }` hoặc `null` |
+
+### UI (layout đang hoạt động)
+
+| Hàm | Kết quả |
+|---|---|
+| `api.ui(idOrName)` | Phần tử UI theo id hoặc tên |
+| `api.uiValue(idOrName)` | `value` của UI (slider, toggle, input…) |
+| `api.uiText(idOrName)` | `text` của UI |
+
+### Object trong scene
+
+| Hàm | Kết quả |
+|---|---|
+| `api.find(idOrName)` | Node theo id hoặc tên |
+| `api.nearest(x, y, filter?)` | Node gần nhất (lọc bằng hàm `filter(node)`) |
+
+### Camera
+
+| Hàm | Kết quả |
+|---|---|
+| `api.shake(intensity, duration)` | Rung camera |
+| `api.zoomTo(zoom, duration)` | Zoom mượt |
+| `api.flash(color, duration)` | Nháy màu |
+| `api.fade(alpha, color, duration)` | Fade màn hình |
 
 ## Node `n`
 

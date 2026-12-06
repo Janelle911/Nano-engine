@@ -9,14 +9,87 @@ const DEG = Math.PI / 180;
 const clampF = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const IDENTITY = { x: 0, y: 0, r: 0, s: 1 };
 
-/** API nho duoc truyen vao script moi frame */
+/** API nho duoc truyen vao script moi frame (ham thuan, khong phu thuoc engine) */
 export const SCRIPT_API = {
   clamp: (v, a, b) => Math.max(a, Math.min(b, v)),
   lerp: (a, b, t) => a + (b - a) * t,
   rand: (min = 0, max = 1) => min + Math.random() * (max - min),
   wrap: (v, min, max) => ((v - min) % (max - min) + (max - min)) % (max - min) + min,
   toward: (a, b, step) => a + Math.max(-step, Math.min(step, b - a)),
+  dist: (ax, ay, bx, by) => Math.hypot((bx || 0) - (ax || 0), (by || 0) - (ay || 0)),
+  angle: (ax, ay, bx, by) => Math.atan2((by || 0) - (ay || 0), (bx || 0) - (ax || 0)) * 180 / Math.PI,
+  deg: (r) => (r || 0) * 180 / Math.PI,
+  rad: (d) => (d || 0) * Math.PI / 180,
+  sign: (v) => Math.sign(v),
+  smoothstep: (t) => { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x); },
+  remap: (v, inMin, inMax, outMin, outMax) => outMin + (outMax - outMin) * ((v - inMin) / ((inMax - inMin) || 1)),
+  approach: (a, b, step) => a + Math.max(-step, Math.min(step, b - a)),
+  chance: (p = 0.5) => Math.random() < p,
+  pick: (arr) => (Array.isArray(arr) && arr.length ? arr[Math.floor(Math.random() * arr.length)] : undefined),
 };
+
+/** API day du cho script: phan thuan + helper gan voi Engine dang chay. */
+export function makeScriptApi(engine) {
+  const firstTouch = () => [...(engine?.input?.pointers?.values() || [])].find((p) => p.type === "touch") || null;
+  const toWorld = (x, y) => (engine?.screenToWorld ? engine.screenToWorld(x, y) : { x, y });
+  const hasKey = (set, name) => {
+    if (!set || !name) return false;
+    const n = String(name).toLowerCase();
+    if (n === "space") return set.has(" ") || set.has("Space");
+    for (const k of set) if (String(k).toLowerCase() === n) return true;
+    return false;
+  };
+
+  const api = {
+    ...SCRIPT_API,
+
+    // Input
+    keyDown: (name) => hasKey(engine?.input?.keysDown, name),
+    keyPressed: (name) => hasKey(engine?.input?.keysPressed, name),
+    pointer: () => {
+      const pt = engine?.input?.pointer || { x: 0, y: 0, down: false };
+      const w = toWorld(pt.x, pt.y);
+      return { x: pt.x, y: pt.y, down: !!pt.down, worldX: w.x, worldY: w.y };
+    },
+    touch: () => {
+      const t = firstTouch();
+      if (!t) return null;
+      const w = toWorld(t.x, t.y);
+      return { x: t.x, y: t.y, worldX: w.x, worldY: w.y };
+    },
+
+    // UI (layout dang hoat dong)
+    ui: (idOrName) => (engine?.scene?.ui || []).find((u) => u.id === idOrName || u.name === idOrName) || null,
+    uiValue: (idOrName) => {
+      const u = api.ui(idOrName);
+      return u ? (u.value ?? 0) : 0;
+    },
+    uiText: (idOrName) => {
+      const u = api.ui(idOrName);
+      return u ? String(u.text ?? "") : "";
+    },
+
+    // Object trong scene
+    find: (idOrName) => engine?.getNode(idOrName)
+      || (engine?.nodes || []).find((n) => n.name === idOrName) || null,
+    nearest: (x, y, filter) => {
+      let best = null, bd = Infinity;
+      for (const n of engine?.nodes || []) {
+        if (typeof filter === "function" && !filter(n)) continue;
+        const d = Math.hypot((n.world?.x ?? n.x ?? 0) - x, (n.world?.y ?? n.y ?? 0) - y);
+        if (d < bd) { bd = d; best = n; }
+      }
+      return best;
+    },
+
+    // Camera
+    shake: (intensity, duration) => engine?.cameraShake(intensity, duration),
+    zoomTo: (zoom, duration) => engine?.cameraZoomTo(zoom, duration),
+    flash: (color, duration) => engine?.cameraFlash(color, duration),
+    fade: (alpha, color, duration) => engine?.cameraFade(alpha, color, duration),
+  };
+  return api;
+}
 
 /** Registry cua "script": moi behavior la mot ham (node, context) => void */
 export const BEHAVIORS = {
@@ -127,6 +200,7 @@ export class Engine {
     this.frames = 0;
     this.fpsAt = this.last;
     this._loop = this._loop.bind(this);
+    this.scriptApi = makeScriptApi(this);
     this._resize();
     new ResizeObserver(() => this._resize()).observe(canvas);
     this.input = {
@@ -689,7 +763,7 @@ export class Engine {
       const fn = this.scripts.get(n.script);
       if (!fn) { this._reportScriptError(n.script, new Error("script không tồn tại")); continue; }
       if (!n._vars) n._vars = {};
-      try { fn(n, dt, this.time, SCRIPT_API, n._vars, this); }
+      try { fn(n, dt, this.time, this.scriptApi || SCRIPT_API, n._vars, this); }
       catch (e) { this._reportScriptError(n.script, e); }
     }
 

@@ -3231,7 +3231,7 @@ function executeExecNode(node, depth) {
       const outObj = {};
       try {
         const fn = new Function(...inPorts.map((pt) => pt.key), "out", "api", "dt", "time", "engine", '"use strict";\n' + (node.data.code || ""));
-        fn(...args, outObj, SCRIPT_API, timeState.dt, timeState.time, engineRef);
+        fn(...args, outObj, engineRef?.scriptApi || SCRIPT_API, timeState.dt, timeState.time, engineRef);
         node._outVals = outObj;
         clearNodeError(node);
       } catch (err) {

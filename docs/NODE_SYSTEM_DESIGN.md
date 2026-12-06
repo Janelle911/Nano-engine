@@ -799,3 +799,15 @@ from the original press point; starting a pinch cancels the long-press timer.
   AndroidManifest hay aapt2.
 - Ap dung cho ca build qua bridge (build-apk.mjs) va build trong app
   (NativeBridge.startApkBuild(id, orientation)).
+
+## 47. Mo rong Script API (2026-12-06)
+
+- SCRIPT_API (thuan): them dist, angle, deg, rad, sign, smoothstep, remap,
+  approach, chance, pick.
+- makeScriptApi(engine): API day du truyen vao script, them:
+  - Input: keyDown, keyPressed, pointer ({x,y,down,worldX,worldY}), touch.
+  - UI: ui(idOrName), uiValue, uiText (layout dang hoat dong).
+  - Object: find(idOrName), nearest(x, y, filter?).
+  - Camera: shake, zoomTo, flash, fade.
+- Engine.scriptApi duoc tao mot lan trong constructor; script va Source node
+  deu nhan API nay (Source node dung engineRef.scriptApi).

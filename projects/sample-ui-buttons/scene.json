@@ -6,7 +6,9 @@
     "y": 0,
     "zoom": 1
   },
-  "scripts": {},
+  "scripts": {
+    "testscript": "vars.dist = api.dist(0,0,3,4);\nvars.angle = Math.round(api.angle(0,0,10,0));\nvars.deg = Math.round(api.deg(Math.PI));\nvars.rad = +api.rad(180).toFixed(2);\nvars.sign = api.sign(-5);\nvars.ss = api.smoothstep(0.5);\nvars.remap = api.remap(5,0,10,0,100);\nvars.approach = api.approach(0, 10, 3);\nvars.chance = api.chance(1);\nvars.pick = api.pick(['only']);\nvars.keyDown = api.keyDown('ArrowRight');\nvars.pointerType = typeof api.pointer().worldX;\nvars.touch = api.touch();\nvars.ui = (api.ui('btnRight') || {}).type;\nvars.uiValue = api.uiValue('btnRight');\nvars.uiText = api.uiText('btnRight');\nvars.find = (api.find('Box') || {}).name;\nvars.nearest = (api.nearest(0,0) || {}).name;\napi.shake(6, 0.5); api.flash('#ff0000', 0.4);"
+  },
   "nodes": [
     {
       "id": "box",
@@ -22,7 +24,10 @@
       "behaviors": [],
       "vx": -150,
       "vy": 0,
-      "graph": "main"
+      "graph": "main",
+      "script": "testscript",
+      "scaleX": 1,
+      "scaleY": 1
     }
   ],
   "_uis": [
@@ -433,7 +438,9 @@
           "y": 0,
           "zoom": 1
         },
-        "scripts": {},
+        "scripts": {
+          "testscript": "vars.dist = api.dist(0,0,3,4);\nvars.angle = Math.round(api.angle(0,0,10,0));\nvars.deg = Math.round(api.deg(Math.PI));\nvars.rad = +api.rad(180).toFixed(2);\nvars.sign = api.sign(-5);\nvars.ss = api.smoothstep(0.5);\nvars.remap = api.remap(5,0,10,0,100);\nvars.approach = api.approach(0, 10, 3);\nvars.chance = api.chance(1);\nvars.pick = api.pick(['only']);\nvars.keyDown = api.keyDown('ArrowRight');\nvars.pointerType = typeof api.pointer().worldX;\nvars.touch = api.touch();\nvars.ui = (api.ui('btnRight') || {}).type;\nvars.uiValue = api.uiValue('btnRight');\nvars.uiText = api.uiText('btnRight');\nvars.find = (api.find('Box') || {}).name;\nvars.nearest = (api.nearest(0,0) || {}).name;\napi.shake(6, 0.5); api.flash('#ff0000', 0.4);"
+        },
         "nodes": [
           {
             "id": "box",
@@ -449,7 +456,10 @@
             "behaviors": [],
             "vx": -150,
             "vy": 0,
-            "graph": "main"
+            "graph": "main",
+            "script": "testscript",
+            "scaleX": 1,
+            "scaleY": 1
           }
         ],
         "_uis": [
