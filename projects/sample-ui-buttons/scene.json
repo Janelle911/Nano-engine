@@ -20,7 +20,7 @@
       "radius": 42,
       "color": "#ff9f68",
       "behaviors": [],
-      "vx": -150,
+      "vx": 0,
       "vy": 0,
       "graph": "main"
     }
@@ -138,7 +138,7 @@
               },
               "vx": {
                 "mode": "inline",
-                "value": "-150",
+                "value": "150",
                 "touched": true
               },
               "vy": {
@@ -176,6 +176,83 @@
           "position": [
             300,
             40
+          ],
+          "name": "SetVelocity"
+        },
+        "3": {
+          "id": 3,
+          "data": {
+            "uiId": "btnLeft"
+          },
+          "inputs": {},
+          "outputs": {
+            "out": {
+              "connections": [
+                {
+                  "node": 4,
+                  "input": "execIn",
+                  "data": {}
+                }
+              ]
+            }
+          },
+          "position": [
+            40,
+            200
+          ],
+          "name": "OnButtonClick"
+        },
+        "4": {
+          "id": 4,
+          "data": {
+            "inputs": {
+              "target": {
+                "mode": "object",
+                "objectRef": {
+                  "kind": "self",
+                  "name": ""
+                }
+              },
+              "vx": {
+                "mode": "inline",
+                "value": "-150",
+                "touched": true
+              },
+              "vy": {
+                "mode": "inline",
+                "value": "0",
+                "touched": true
+              }
+            }
+          },
+          "inputs": {
+            "execIn": {
+              "connections": [
+                {
+                  "node": 3,
+                  "output": "out",
+                  "data": {}
+                }
+              ]
+            },
+            "target": {
+              "connections": []
+            },
+            "vx": {
+              "connections": []
+            },
+            "vy": {
+              "connections": []
+            }
+          },
+          "outputs": {
+            "execOut": {
+              "connections": []
+            }
+          },
+          "position": [
+            300,
+            200
           ],
           "name": "SetVelocity"
         }
@@ -221,7 +298,7 @@
             },
             "vx": {
               "mode": "inline",
-              "value": "-150",
+              "value": "150",
               "touched": true
             },
             "vy": {
@@ -261,287 +338,87 @@
           40
         ],
         "name": "SetVelocity"
+      },
+      "3": {
+        "id": 3,
+        "data": {
+          "uiId": "btnLeft"
+        },
+        "inputs": {},
+        "outputs": {
+          "out": {
+            "connections": [
+              {
+                "node": 4,
+                "input": "execIn",
+                "data": {}
+              }
+            ]
+          }
+        },
+        "position": [
+          40,
+          200
+        ],
+        "name": "OnButtonClick"
+      },
+      "4": {
+        "id": 4,
+        "data": {
+          "inputs": {
+            "target": {
+              "mode": "object",
+              "objectRef": {
+                "kind": "self",
+                "name": ""
+              }
+            },
+            "vx": {
+              "mode": "inline",
+              "value": "-150",
+              "touched": true
+            },
+            "vy": {
+              "mode": "inline",
+              "value": "0",
+              "touched": true
+            }
+          }
+        },
+        "inputs": {
+          "execIn": {
+            "connections": [
+              {
+                "node": 3,
+                "output": "out",
+                "data": {}
+              }
+            ]
+          },
+          "target": {
+            "connections": []
+          },
+          "vx": {
+            "connections": []
+          },
+          "vy": {
+            "connections": []
+          }
+        },
+        "outputs": {
+          "execOut": {
+            "connections": []
+          }
+        },
+        "position": [
+          300,
+          200
+        ],
+        "name": "SetVelocity"
       }
     }
   },
   "_meta": {
     "mode": "native"
-  },
-  "_scenes": [
-    {
-      "id": "main",
-      "name": "Sample UI Buttons",
-      "data": {
-        "name": "Sample UI Buttons",
-        "background": "#0d1018",
-        "camera": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        },
-        "scripts": {},
-        "nodes": [
-          {
-            "id": "box",
-            "name": "Box",
-            "kind": "circle",
-            "x": 0,
-            "y": 0,
-            "rotation": 0,
-            "scale": 1,
-            "z": 1,
-            "radius": 42,
-            "color": "#ff9f68",
-            "behaviors": [],
-            "vx": -150,
-            "vy": 0,
-            "graph": "main"
-          }
-        ],
-        "_uis": [
-          {
-            "id": "main",
-            "name": "Main UI",
-            "data": [
-              {
-                "id": "btnLeft",
-                "type": "button",
-                "name": "Nút Trái",
-                "text": "← Trái",
-                "x": 20,
-                "y": 120,
-                "w": 120,
-                "h": 48,
-                "radius": 8,
-                "color": "#17312c",
-                "opacity": 1,
-                "rotation": 0,
-                "scale": 1
-              },
-              {
-                "id": "btnRight",
-                "type": "button",
-                "name": "Nút Phải",
-                "text": "Phải →",
-                "x": 170,
-                "y": 120,
-                "w": 120,
-                "h": 48,
-                "radius": 8,
-                "color": "#17312c",
-                "opacity": 1,
-                "rotation": 0,
-                "scale": 1
-              }
-            ]
-          }
-        ],
-        "_activeUI": "main",
-        "ui": [
-          {
-            "id": "btnLeft",
-            "type": "button",
-            "name": "Nút Trái",
-            "text": "← Trái",
-            "x": 20,
-            "y": 120,
-            "w": 120,
-            "h": 48,
-            "radius": 8,
-            "color": "#17312c",
-            "opacity": 1,
-            "rotation": 0,
-            "scale": 1
-          },
-          {
-            "id": "btnRight",
-            "type": "button",
-            "name": "Nút Phải",
-            "text": "Phải →",
-            "x": 170,
-            "y": 120,
-            "w": 120,
-            "h": 48,
-            "radius": 8,
-            "color": "#17312c",
-            "opacity": 1,
-            "rotation": 0,
-            "scale": 1
-          }
-        ],
-        "uiVisible": true,
-        "activeGraph": "main",
-        "graphs": {
-          "main": {
-            "id": "nanoengine@1.0.0",
-            "nodes": {
-              "1": {
-                "id": 1,
-                "data": {
-                  "uiId": "btnRight"
-                },
-                "inputs": {},
-                "outputs": {
-                  "out": {
-                    "connections": [
-                      {
-                        "node": 2,
-                        "input": "execIn",
-                        "data": {}
-                      }
-                    ]
-                  }
-                },
-                "position": [
-                  40,
-                  40
-                ],
-                "name": "OnButtonClick"
-              },
-              "2": {
-                "id": 2,
-                "data": {
-                  "inputs": {
-                    "target": {
-                      "mode": "object",
-                      "objectRef": {
-                        "kind": "self",
-                        "name": ""
-                      }
-                    },
-                    "vx": {
-                      "mode": "inline",
-                      "value": "-150",
-                      "touched": true
-                    },
-                    "vy": {
-                      "mode": "inline",
-                      "value": "0",
-                      "touched": true
-                    }
-                  }
-                },
-                "inputs": {
-                  "execIn": {
-                    "connections": [
-                      {
-                        "node": 1,
-                        "output": "out",
-                        "data": {}
-                      }
-                    ]
-                  },
-                  "target": {
-                    "connections": []
-                  },
-                  "vx": {
-                    "connections": []
-                  },
-                  "vy": {
-                    "connections": []
-                  }
-                },
-                "outputs": {
-                  "execOut": {
-                    "connections": []
-                  }
-                },
-                "position": [
-                  300,
-                  40
-                ],
-                "name": "SetVelocity"
-              }
-            }
-          }
-        },
-        "graph": {
-          "id": "nanoengine@1.0.0",
-          "nodes": {
-            "1": {
-              "id": 1,
-              "data": {
-                "uiId": "btnRight"
-              },
-              "inputs": {},
-              "outputs": {
-                "out": {
-                  "connections": [
-                    {
-                      "node": 2,
-                      "input": "execIn",
-                      "data": {}
-                    }
-                  ]
-                }
-              },
-              "position": [
-                40,
-                40
-              ],
-              "name": "OnButtonClick"
-            },
-            "2": {
-              "id": 2,
-              "data": {
-                "inputs": {
-                  "target": {
-                    "mode": "object",
-                    "objectRef": {
-                      "kind": "self",
-                      "name": ""
-                    }
-                  },
-                  "vx": {
-                    "mode": "inline",
-                    "value": "-150",
-                    "touched": true
-                  },
-                  "vy": {
-                    "mode": "inline",
-                    "value": "0",
-                    "touched": true
-                  }
-                }
-              },
-              "inputs": {
-                "execIn": {
-                  "connections": [
-                    {
-                      "node": 1,
-                      "output": "out",
-                      "data": {}
-                    }
-                  ]
-                },
-                "target": {
-                  "connections": []
-                },
-                "vx": {
-                  "connections": []
-                },
-                "vy": {
-                  "connections": []
-                }
-              },
-              "outputs": {
-                "execOut": {
-                  "connections": []
-                }
-              },
-              "position": [
-                300,
-                40
-              ],
-              "name": "SetVelocity"
-            }
-          }
-        },
-        "_meta": {
-          "mode": "native"
-        }
-      }
-    }
-  ],
-  "_activeScene": "main"
+  }
 }

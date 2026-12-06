@@ -128,7 +128,7 @@ graph2 = {
             "id": 2,
             "data": {"inputs": {
                 "target": state_object(),
-                "vx": inline("inline", "-150"),
+                "vx": inline("inline", "150"),
                 "vy": inline("inline", "0"),
             }},
             "inputs": {
@@ -139,6 +139,28 @@ graph2 = {
             },
             "outputs": {"execOut": {"connections": []}},
             "position": [300, 40], "name": "SetVelocity",
+        },
+        "3": {
+            "id": 3, "data": {"uiId": "btnLeft"},
+            "inputs": {},
+            "outputs": {"out": {"connections": [{"node": 4, "input": "execIn", "data": {}}]}},
+            "position": [40, 200], "name": "OnButtonClick",
+        },
+        "4": {
+            "id": 4,
+            "data": {"inputs": {
+                "target": state_object(),
+                "vx": inline("inline", "-150"),
+                "vy": inline("inline", "0"),
+            }},
+            "inputs": {
+                "execIn": {"connections": [{"node": 3, "output": "out", "data": {}}]},
+                "target": {"connections": []},
+                "vx": {"connections": []},
+                "vy": {"connections": []},
+            },
+            "outputs": {"execOut": {"connections": []}},
+            "position": [300, 200], "name": "SetVelocity",
         },
     },
 }
