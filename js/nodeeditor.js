@@ -3273,6 +3273,11 @@ function findNodeByName(name) {
   return engineRef?.nodes.find((n) => n.id === key || n.name === key) || null;
 }
 
+/** Nhu findNodeByName nhung fallback ve ghost cua sprite goc da bi xoa luc choi. */
+function findCloneSource(name) {
+  return findNodeByName(name) || engineRef?._cloneGhosts?.get(String(name ?? "")) || null;
+}
+
 function moveNodeWorld(node, dx, dy) {
   const pw = node.parent?.world || { r: 0, s: 1 };
   const ang = -(pw.r || 0) * Math.PI / 180;
@@ -3788,7 +3793,7 @@ function executeExecNode(node, depth) {
       break;
     }
     case "CloneSprite": {
-      const src = findNodeByName(resolveInputOpt(node, "name", new Set()));
+      const src = findCloneSource(resolveInputOpt(node, "name", new Set()));
       if (!src) { console.warn("[graph] CloneSprite: không thấy sprite", resolveInputOpt(node, "name", new Set())); break; }
       const par = resolveInputOpt(node, "parent", new Set());
       cloneEngineNode(src, resolveInputOpt(node, "x", new Set()) ?? src.x, resolveInputOpt(node, "y", new Set()) ?? src.y, resolveInputOpt(node, "deg", new Set()) ?? src.rotation, {
@@ -3802,7 +3807,7 @@ function executeExecNode(node, depth) {
       break;
     }
     case "CloneSpriteTo": {
-      const src = findNodeByName(resolveInputOpt(node, "name", new Set()));
+      const src = findCloneSource(resolveInputOpt(node, "name", new Set()));
       const tgt = findNodeByName(resolveInputOpt(node, "name2", new Set()));
       if (!src || !tgt) { console.warn("[graph] CloneSpriteTo: thiếu sprite nguồn hoặc đích"); break; }
       cloneEngineNode(src, tgt.x + (resolveInputOpt(node, "x", new Set()) ?? 0), tgt.y + (resolveInputOpt(node, "y", new Set()) ?? 0), resolveInputOpt(node, "deg", new Set()) ?? src.rotation, {

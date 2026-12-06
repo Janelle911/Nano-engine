@@ -978,3 +978,15 @@ from the original press point; starting a pinch cancels the long-press timer.
   the bi xoa vinh vien tu graph.
 - Kiem chung: mo local graph cua Bullet template, play 40 frame:
   Bullet[T] con nguyen, clone tao ra va tu xoa theo Delay.
+
+## 65. Ghost clone source khi sprite goc bi xoa (2026-12-06)
+
+- removeNode luc playing: node khong phai _runtime bi xoa se duoc giu lai
+  thanh ghost (JSON da bo world/parent/_base/_vars/... ) trong
+  engine._cloneGhosts theo ten.
+- CloneSprite/CloneSpriteTo dung findCloneSource: node song truoc, ghost
+  sau. Moi clone van deep-copy localGraphs va chay runner rieng tu dau.
+- Clone bi xoa => node local + runner cua no bi xoa (syncRunners don).
+- Ghost clear khi play/pause/loadScene. Test: Bullet local
+  OnStart->Delay(0.2)->DeleteSprite(self) + global clone ngay va clone sau
+  0.5s: clone thu 2 van duoc tao tu ghost sau khi Bullet goc da mat.

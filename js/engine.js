@@ -235,6 +235,7 @@ export class Engine {
     this.showGrid = true;
     this.phaserActive = false;
     this.camFollowId = null;
+    this._cloneGhosts = new Map();
     this._resetCameraFx();
     this.tool = "select";
     this.handles = [];
@@ -492,6 +493,7 @@ export class Engine {
     this._panOverride = false;
     this._resetCameraFx();
     this.camFollowId = null;
+    this._cloneGhosts.clear();
     this.hooks.onResetGraph?.();
     this._computeWorld();
   }
@@ -590,6 +592,17 @@ export class Engine {
       changed = false;
       for (const n of this.nodes) {
         if (n.parentId && doomed.has(n.parentId) && !doomed.has(n.id)) { doomed.add(n.id); changed = true; }
+      }
+    }
+    // Sprite goc bi xoa luc choi: giu du lieu (local graph/scripting) de clone tiep.
+    if (this.playing) {
+      for (const n of this.nodes) {
+        if (!doomed.has(n.id) || n._runtime) continue;
+        try {
+          const ghost = JSON.parse(JSON.stringify(n));
+          for (const k of ["world", "parent", "_base", "_init", "_vars", "_parts", "_emit", "_runtime", "_animTime", "_animPaused", "_dragging"]) delete ghost[k];
+          this._cloneGhosts.set(n.name, ghost);
+        } catch {}
       }
     }
     this.scene.nodes = this.nodes.filter((n) => !doomed.has(n.id));
@@ -862,6 +875,7 @@ export class Engine {
     this._panOverride = false;
     this._resetCameraFx();
     this.camFollowId = null;
+    this._cloneGhosts.clear();
     this.playing = true;
     this.view.zoom = this.getGameCameraZoom();
   }
@@ -888,6 +902,7 @@ export class Engine {
     this._panOverride = false;
     this._resetCameraFx();
     this.camFollowId = null;
+    this._cloneGhosts.clear();
   }
   toggle() { if (this.playing) this.pause(); else this.play(); }
   reset() {
