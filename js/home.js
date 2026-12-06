@@ -88,11 +88,9 @@ function renderProjects() {
     const inApk = !!window.NanoNative;
     const isPhaser = menuTarget?.mode === "phaser";
     if (buildBtn) {
-      const canBuild = !inApk && !isPhaser;
+      const canBuild = !isPhaser;
       buildBtn.style.display = canBuild ? "" : "none";
-      buildBtn.title = isPhaser
-        ? "Project Phaser không build APK được"
-        : inApk ? "Không build được trong APK đã cài (thiếu Android build-tools)" : "";
+      buildBtn.title = isPhaser ? "Project Phaser không build APK được" : "";
     }
     if (webBtn) {
       const canWeb = !inApk && isPhaser;
@@ -166,8 +164,9 @@ function openBuildModal(target) {
 
 $("#build-confirm").addEventListener("click", async () => {
   if (!buildTarget) return;
-  if (window.NanoNative) {
-    $("#build-error").textContent = "Build APK cần bridge Node trên máy có Android build-tools (không chạy được trong APK đang cài).";
+  const nn = window.NanoNative;
+  if (nn && typeof nn.startApkBuild === "function") {
+    startNativeApkBuild(buildTarget.id);
     return;
   }
   $("#build-error").textContent = "";
@@ -186,6 +185,50 @@ $("#build-confirm").addEventListener("click", async () => {
     $("#build-confirm").disabled = false;
   }
 });
+
+function startNativeApkBuild(projectId) {
+  $("#build-error").textContent = "";
+  $("#build-confirm").disabled = true;
+  $("#build-progress-wrap").classList.remove("hidden");
+  $("#build-result").classList.add("hidden");
+  $("#build-progress").style.width = "0%";
+  $("#build-status").textContent = "0% · Bắt đầu…";
+  $("#build-log").textContent = "";
+  try {
+    const job = window.NanoNative.startApkBuild(projectId);
+    if (buildPoll) clearInterval(buildPoll);
+    buildPoll = setInterval(() => pollNativeBuild(job), 300);
+    pollNativeBuild(job);
+  } catch (err) {
+    $("#build-error").textContent = err.message;
+    $("#build-confirm").disabled = false;
+  }
+}
+
+function pollNativeBuild(jobId) {
+  let job = {};
+  try { job = JSON.parse(window.NanoNative.getApkBuildStatus(jobId) || "{}"); }
+  catch (err) {
+    clearInterval(buildPoll); buildPoll = null;
+    $("#build-confirm").disabled = false;
+    $("#build-error").textContent = err.message;
+    return;
+  }
+  $("#build-progress").style.width = (job.percent || 0) + "%";
+  $("#build-status").textContent = `${job.percent || 0}% · ${job.stage || ""}`;
+  if (Array.isArray(job.log)) {
+    $("#build-log").textContent = job.log.join("\n");
+    $("#build-log").scrollTop = $("#build-log").scrollHeight;
+  }
+  if (!job.done) return;
+  clearInterval(buildPoll);
+  buildPoll = null;
+  $("#build-confirm").disabled = false;
+  if (job.error) { $("#build-error").textContent = "Build lỗi: " + job.error; return; }
+  $("#build-result").innerHTML = `✓ ${esc(job.apkName)} (${Math.round((job.size || 0) / 1024)} KB) · lưu tại <code>${esc(job.path)}</code>`;
+  $("#build-result").classList.remove("hidden");
+  toast("Build APK thành công: " + job.apkName);
+}
 
 async function pollBuild(jobId, projectId) {
   try {

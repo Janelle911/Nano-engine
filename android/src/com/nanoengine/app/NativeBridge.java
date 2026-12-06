@@ -9,12 +9,20 @@ import android.webkit.JavascriptInterface;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * Cau noi JavaScript <-> native. Project duoc luu o thu muc cong khai
@@ -23,6 +31,8 @@ import java.util.zip.ZipOutputStream;
  */
 public class NativeBridge {
     private final Context ctx;
+    private static final ExecutorService APK_POOL = Executors.newSingleThreadExecutor();
+    private static final Map<String, JSONObject> APK_JOBS = new ConcurrentHashMap<>();
 
     public NativeBridge(Context ctx) { this.ctx = ctx; }
 
@@ -275,6 +285,111 @@ public class NativeBridge {
             if (kids != null) for (File k : kids) deleteRec(k);
         }
         return f.delete();
+    }
+
+    /* ---------------- Build APK trong app (apksig, khong can build-tools) ---------------- */
+
+    @JavascriptInterface
+    public String startApkBuild(final String projectId) {
+        final String jobId = "apk" + System.currentTimeMillis();
+        final JSONObject job = new JSONObject();
+        try {
+            job.put("percent", 0);
+            job.put("stage", "Bắt đầu…");
+            job.put("done", false);
+            job.put("log", new JSONArray());
+        } catch (Exception ignored) {}
+        APK_JOBS.put(jobId, job);
+
+        APK_POOL.submit(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    buildApkJob(projectId, job);
+                    synchronized (job) {
+                        job.put("done", true);
+                        job.put("percent", 100);
+                        job.put("stage", "Hoàn tất");
+                    }
+                } catch (Throwable e) {
+                    synchronized (job) {
+                        try {
+                            job.put("done", true);
+                            job.put("stage", "Lỗi");
+                            job.put("error", String.valueOf(e.getMessage() != null ? e.getMessage() : e));
+                        } catch (Exception ignored) {}
+                    }
+                }
+            }
+        });
+        return jobId;
+    }
+
+    @JavascriptInterface
+    public String getApkBuildStatus(String jobId) {
+        JSONObject job = APK_JOBS.get(jobId);
+        if (job == null) return "{\"done\":true,\"error\":\"job not found\"}";
+        synchronized (job) { return job.toString(); }
+    }
+
+    private void buildApkJob(String projectId, JSONObject job) throws Exception {
+        File proj = projectDir(projectId);
+        File sceneFile = new File(proj, "scene.json");
+        if (!sceneFile.isFile()) throw new IOException("Project không tồn tại");
+        if (!hasAllFiles()) throw new IOException("Chưa có quyền truy cập bộ nhớ (MANAGE_EXTERNAL_STORAGE)");
+
+        String text = new String(LocalServer.readAll(new FileInputStream(sceneFile)), "UTF-8");
+        JSONObject scene = new JSONObject(text);
+        JSONObject meta = scene.optJSONObject("_meta");
+        if (meta != null && "phaser".equals(meta.optString("mode"))) {
+            throw new IOException("Project Phaser (web) không build APK được");
+        }
+        text = text.replace("/api/assets/" + projectId + "/", "/api/assets/bundled/");
+
+        File keystore = ensureKeystore();
+        File outDir = new File(proj, "build");
+        String name = projectId + "-" + System.currentTimeMillis() + ".apk";
+        File out = new File(outDir, name);
+
+        ApkBuilder.Result r = ApkBuilder.build(
+                new File(ctx.getApplicationInfo().sourceDir),
+                text.getBytes("UTF-8"),
+                new File(proj, "assets"),
+                keystore, "android", "androiddebugkey", "android",
+                out,
+                new ApkBuilder.Progress() {
+                    @Override
+                    public void onProgress(int percent, String stage) {
+                        synchronized (job) {
+                            try {
+                                job.put("percent", percent);
+                                job.put("stage", stage);
+                                JSONArray log = job.optJSONArray("log");
+                                if (log == null) { log = new JSONArray(); job.put("log", log); }
+                                log.put(percent + "% " + stage);
+                            } catch (Exception ignored) {}
+                        }
+                    }
+                });
+
+        synchronized (job) {
+            job.put("apkName", name);
+            job.put("path", out.getAbsolutePath());
+            job.put("size", r.size);
+        }
+    }
+
+    private File ensureKeystore() throws IOException {
+        File f = new File(ctx.getCacheDir(), "nanoengine-debug.keystore");
+        if (f.isFile() && f.length() > 0) return f;
+        java.io.InputStream in = ctx.getAssets().open("debug.keystore");
+        FileOutputStream out = new FileOutputStream(f);
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        in.close();
+        out.close();
+        return f;
     }
 
     private static String esc(String v) {

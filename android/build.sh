@@ -6,6 +6,12 @@ cd "$(dirname "$0")"
 SDK=./sdk/android.jar
 [ -f "$SDK" ] || { echo "Thiếu $SDK (android.jar của Android platform)"; exit 1; }
 
+# Debug keystore: vua de ky APK, vua dong vao assets cho build trong app
+if [ ! -f debug.keystore ]; then
+  keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
+    -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=NanoEngine Debug" >/dev/null 2>&1
+fi
+
 OUT=build
 APK_OUT=../NanoEngine-debug.apk
 rm -rf "$OUT/assets" "$OUT/gen" "$OUT/classes" "$OUT/dex" "$OUT"/*.apk "$OUT/res.zip" 2>/dev/null || true
@@ -13,6 +19,7 @@ mkdir -p "$OUT/assets" "$OUT/gen" "$OUT/classes" "$OUT/dex"
 
 # 1) Web app -> assets (APK chay index.html tu assets qua local server)
 cp -r ../index.html ../home.html ../css ../js "$OUT/assets/"
+cp debug.keystore "$OUT/assets/debug.keystore"
 
 # 1b) Project mau -> assets (lan dau mo app se chep vao bo nho)
 for d in ../projects/sample-*/; do
@@ -29,7 +36,7 @@ aapt2 link -o "$OUT/base.apk" -I "$SDK" --manifest AndroidManifest.xml -A "$OUT/
 
 # 3) Java -> class
 find src "$OUT/gen" -name '*.java' > "$OUT/sources.txt"
-if ! javac -nowarn -source 8 -target 8 -bootclasspath "$SDK" -classpath "$SDK" -d "$OUT/classes" @"$OUT/sources.txt" 2> "$OUT/javac.log"; then
+if ! javac -nowarn -source 8 -target 8 -bootclasspath "$SDK" -classpath "$SDK:libs/apksig.jar" -d "$OUT/classes" @"$OUT/sources.txt" 2> "$OUT/javac.log"; then
   cat "$OUT/javac.log"; echo "javac thất bại"; exit 1
 fi
 for cls in MainActivity LocalServer NativeBridge; do
@@ -37,17 +44,13 @@ for cls in MainActivity LocalServer NativeBridge; do
 done
 
 # 4) class -> dex
-d8 --lib "$SDK" --release --min-api 24 --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')
+d8 --lib "$SDK" --release --min-api 26 --output "$OUT/dex" $(find "$OUT/classes" -name '*.class') libs/apksig.jar
 
 # 5) ghep dex vao APK
 ( cd "$OUT" && cp base.apk unsigned.apk && zip -ujq unsigned.apk dex/classes.dex )
 
 # 6) can hang + ky
 zipalign -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
-if [ ! -f debug.keystore ]; then
-  keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
-    -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=NanoEngine Debug" >/dev/null 2>&1
-fi
 apksigner sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android \
   --ks-key-alias androiddebugkey --out "$APK_OUT" "$OUT/aligned.apk"
 echo "Đã tạo: $(cd .. && pwd)/NanoEngine-debug.apk ($(du -h "$APK_OUT" | cut -f1))"

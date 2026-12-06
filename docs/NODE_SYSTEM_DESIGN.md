@@ -749,3 +749,19 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Camera follow uu tien camFollowId (SetCameraFollow) > camera2d node >
   node co behavior followCamera.
 - Hieu ung duoc reset khi play/pause/loadScene.
+
+## 43. Build APK ngay trong app (Java + apksig) (2026-12-06)
+
+- Khong can Node/build-tools tren dien thoai: NativeBridge.startApkBuild(id)
+  chay ApkBuilder (Java thuan, apksig) tren thread nen; UI poll
+  getApkBuildStatus(job).
+- ApkBuilder dung chinh APK dang chay lam template: giu nguyen cac entry cu
+  (offset khong doi => resources.arsc van aligned), bo META-INF + APK
+  Signing Block cu, append assets/bundled-project (scene.json da doi asset
+  URL sang id "bundled" + assets), viet lai central directory/EOCD roi ky
+  lai v2/v3 bang apksig.
+- apksig 8.7.3 (Libs/apksig.jar) duoc dex vao APK; debug.keystore dong vao
+  assets de ky. minSdk nang len 26 (apksig dung java.nio.file).
+- Ket qua: projects/<id>/build/<id>-<stamp>.apk, hien thi duong dan trong
+  modal Build (khong con link tai qua bridge khi chay trong app).
+- Project Phaser van bi chan build APK.
