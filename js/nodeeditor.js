@@ -518,7 +518,8 @@ const NODE_LIBRARY = [
   { id: "flow", name: "Flow", color: "#ffffff", nodes: ["Branch", "If", "ElseIf", "Sequence", "Delay", "ForLoop", "WhileLoop", "ForEach", "ForIn", "Break", "Continue", "GetLoopIndex"] },
   { id: "logic", name: "Logic", color: "#ffc766", nodes: ["And", "Or", "Not", "Equals", "NotEqual", "GreaterThan", "LessThan"] },
   { id: "data", name: "Data", color: "#ffc766", nodes: ["Number", "Boolean"] },
-  { id: "variables", name: "Variables", color: "#ffd166", nodes: ["GetVariable", "SetVariable", "LocalGet", "LocalSet", "LocalDelete", "LocalHas"] },
+  { id: "variables", name: "Variables", color: "#ffd166", nodes: ["GetVariable", "SetVariable"] },
+  { id: "storage", name: "Storage · localStorage", color: "#a9e6d0", nodes: ["LocalGet", "LocalSet", "LocalDelete", "LocalHas"] },
   { id: "objects", name: "Objects", color: "#ffa94d", nodes: ["Self", "FindObject", "GetPosition"] },
   { id: "transform", name: "Transform", color: "#7cf7c4", nodes: ["SetPosition", "Translate", "SetX", "SetY", "GetX", "GetY", "SetRotation", "GetDeg", "SetVelocityX", "SetVelocityY", "SetScaleX", "SetScaleY", "GetScaleX", "GetScaleY"] },
   { id: "time", name: "Time", color: "#8b9ab5", nodes: ["DeltaTime", "FrameCount", "SetTimeScale"] },
@@ -3602,7 +3603,7 @@ export function textChangedEvent(id, value) {
   });
 }
 
-const GROUP_ORDER = ["events", "flow", "data", "logic", "ui", "array", "json", "async", "variables", "objects", "transform", "time", "math", "input", "animation", "physics", "audio", "scene", "camera", "source", "debug"];
+const GROUP_ORDER = ["events", "flow", "data", "logic", "ui", "array", "json", "async", "variables", "storage", "objects", "transform", "time", "math", "input", "animation", "physics", "audio", "scene", "camera", "source", "debug"];
 
 function renderLibraryGroups(query) {
   const body = document.querySelector("#ne-library-body");
