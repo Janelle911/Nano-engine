@@ -888,3 +888,14 @@ from the original press point; starting a pinch cancels the long-press timer.
 - An toan: chi ten trong whitelist, chan constructor/__proto__/prototype/
   __define/__lookup/caller/callee va phep gan; khong eval JS tuy y.
 - Ten thuoc tinh sau dau cham (self.x) khong bi coi la bien.
+
+## 56. getUI() va clone co van toc (2026-12-06)
+
+- Engine.getUI(layoutName) tra helper: getX(el), getY(el), getDistance(a,b?),
+  getAngle(a,b?). 2 tham so = giua 2 element; 1 tham so: joystick -> do dai
+  / goc cua stick, element khac -> khoang cach / goc tu goc man hinh.
+  Co trong script api.getUI(...) va bieu thuc node input; tab UI chen san chip
+  getUI("layout").getX/Y("id").
+- CloneSprite va CloneSpriteTo co them input VX/VY. Velocity duoc engine tich
+  hop moi frame (khong can OnUpdate); neu template la static/fixed thi clone
+  bo bodyType de van di chuyen.

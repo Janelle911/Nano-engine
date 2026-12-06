@@ -71,6 +71,7 @@ export function makeScriptApi(engine) {
     createUI: (cfg) => engine?.createUIElement(cfg),
     deleteUI: (idOrName) => engine?.deleteUIElement(idOrName),
     findUI: (idOrName) => engine?.findUIElement(idOrName),
+    getUI: (layoutName) => engine?.getUI(layoutName),
     joystick: (idOrName) => {
       const u = engine?.findUIElement(idOrName);
       if (!u || u.type !== "joystick") return null;
@@ -705,6 +706,63 @@ export class Engine {
     if (!idOrName) return null;
     const list = this.scene?.ui || [];
     return list.find((u) => u.id === idOrName) || list.find((u) => u.name === idOrName) || null;
+  }
+
+  /** Truy van UI: getUI("Main UI").getX("btn") / getY / getDistance / getAngle */
+  getUI(layoutName) {
+    const sc = this.scene || {};
+    const layouts = (sc._uis && sc._uis.length)
+      ? sc._uis.map((l) => ({ id: l.id, name: l.name, data: l.data || [] }))
+      : [{ id: sc._activeUI || "main", name: "Main UI", data: sc.ui || [] }];
+    const activeId = sc._activeUI || layouts[0]?.id;
+    const lay = layouts.find((l) => l.id === layoutName || l.name === layoutName)
+      || layouts.find((l) => l.id === activeId) || layouts[0] || null;
+    const elems = () => (lay && lay.id === activeId ? (sc.ui || []) : (lay?.data || []));
+    const findEl = (k) => elems().find((u) => u.id === k || u.name === k)
+      || (sc.ui || []).find((u) => u.id === k || u.name === k) || null;
+    const rectOf = (u) => this._uiRect(u);
+    return {
+      layout: lay,
+      elements: elems(),
+      get: findEl,
+      getX: (k) => { const u = findEl(k); return u ? rectOf(u).cx : 0; },
+      getY: (k) => { const u = findEl(k); return u ? rectOf(u).cy : 0; },
+      // 2 element: khoang cach giua chung; 1 element: do dai stick (joystick) hoac khoang cach tu goc man hinh
+      getDistance: (a, b) => {
+        const ua = findEl(a);
+        if (!ua) return 0;
+        const ra = rectOf(ua);
+        if (b !== undefined) {
+          const ub = findEl(b);
+          if (!ub) return 0;
+          const rb = rectOf(ub);
+          return Math.hypot(ra.cx - rb.cx, ra.cy - rb.cy);
+        }
+        if (ua.type === "joystick") {
+          const r = Math.min(ra.w, ra.h) / 2;
+          return Math.hypot(ua.stick?.x || 0, ua.stick?.y || 0) * r;
+        }
+        return Math.hypot(ra.cx, ra.cy);
+      },
+      // Tuong tu getDistance, tra ve goc do 0..360
+      getAngle: (a, b) => {
+        const ua = findEl(a);
+        if (!ua) return 0;
+        const ra = rectOf(ua);
+        let ang;
+        if (b !== undefined) {
+          const ub = findEl(b);
+          if (!ub) return 0;
+          const rb = rectOf(ub);
+          ang = Math.atan2(rb.cy - ra.cy, rb.cx - ra.cx);
+        } else if (ua.type === "joystick") {
+          ang = Math.atan2(ua.stick?.y || 0, ua.stick?.x || 0);
+        } else {
+          ang = Math.atan2(ra.cy, ra.cx);
+        }
+        return ((ang * 180 / Math.PI) + 360) % 360;
+      },
+    };
   }
 
   createUIElement(cfg = {}) {

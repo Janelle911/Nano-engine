@@ -1415,7 +1415,7 @@ class CloneSpriteComponent extends Component {
   constructor() { super("CloneSprite"); }
   builder(node) {
     node.addInput(new Input("execIn", "", execSocket));
-    for (const [k, l, t] of [["name", "Sprite", "string"], ["x", "X", "number"], ["y", "Y", "number"], ["deg", "Deg", "number"], ["scale", "Scale", "number"], ["color", "Color", "string"]]) {
+    for (const [k, l, t] of [["name", "Sprite", "string"], ["x", "X", "number"], ["y", "Y", "number"], ["deg", "Deg", "number"], ["scale", "Scale", "number"], ["color", "Color", "string"], ["vx", "VX", "number"], ["vy", "VY", "number"]]) {
       node.addInput(new Input(k, l, getSocket(t)));
       ensureInputState(node, k, t);
     }
@@ -1431,7 +1431,7 @@ class CloneSpriteToComponent extends Component {
   constructor() { super("CloneSpriteTo"); }
   builder(node) {
     node.addInput(new Input("execIn", "", execSocket));
-    for (const [k, l, t] of [["name", "Sprite", "string"], ["name2", "Target", "string"], ["x", "Offset X", "number"], ["y", "Offset Y", "number"], ["deg", "Deg", "number"]]) {
+    for (const [k, l, t] of [["name", "Sprite", "string"], ["name2", "Target", "string"], ["x", "Offset X", "number"], ["y", "Offset Y", "number"], ["deg", "Deg", "number"], ["vx", "VX", "number"], ["vy", "VY", "number"]]) {
       node.addInput(new Input(k, l, getSocket(t)));
       ensureInputState(node, k, t);
     }
@@ -2159,9 +2159,15 @@ function renderKeypadTab() {
       chip("touchX()"), chip("touchY()"), chip("touchCount()"),
     );
   } else if (keypadTab === "ui") {
+    parts.push(chip("getDistance(", "getDistance("), chip("getAngle(", "getAngle("));
+    const layouts = listUILayouts();
+    for (const l of layouts) parts.push(chip('getUI("' + l.id + '")', "UI · " + l.name));
+    const act = engineRef?.scene?._activeUI || layouts[0]?.id || "main";
     for (const u of (engineRef?.scene?.ui || []).slice(0, 40)) {
       parts.push(chip('uiValue("' + u.id + '")', "Value · " + (u.name || u.type)));
       if (u.text !== undefined) parts.push(chip('uiText("' + u.id + '")', "Text · " + (u.name || u.type)));
+      parts.push(chip('getUI("' + act + '").getX("' + u.id + '")', "X · " + (u.name || u.type)));
+      parts.push(chip('getUI("' + act + '").getY("' + u.id + '")', "Y · " + (u.name || u.type)));
     }
   }
   box.innerHTML = parts.join("") || `<span class="ne-keypad-empty">Chưa có dữ liệu</span>`;
@@ -2812,6 +2818,7 @@ function exprScope(node) {
     uiValue: (id) => api?.uiValue(id) ?? 0,
     uiText: (id) => api?.uiText(id) ?? "",
     ui: (id) => api?.ui(id) || null,
+    getUI: (name) => engineRef?.getUI(name) || null,
   };
   return scope;
 }
@@ -3246,6 +3253,12 @@ function cloneEngineNode(src, x, y, deg, extra = {}) {
   if (extra.scale !== undefined) copy.scale = extra.scale;
   if (extra.color) copy.color = extra.color;
   if (extra.parentId) copy.parentId = extra.parentId;
+  if (extra.vx !== undefined || extra.vy !== undefined) {
+    // vx/vy tu chay moi frame o engine; static/fixed se chan buoc di chuyen nen bo bodyType.
+    if (copy.bodyType === "static" || copy.bodyType === "fixed") delete copy.bodyType;
+    if (extra.vx !== undefined) copy.vx = extra.vx;
+    if (extra.vy !== undefined) copy.vy = extra.vy;
+  }
   engineRef.nodes.push(copy);
   engineRef._index();
   engineRef._clearBaseAll();
@@ -3727,6 +3740,8 @@ function executeExecNode(node, depth) {
         scale: resolveInputOpt(node, "scale", new Set()),
         color: resolveInputOpt(node, "color", new Set()),
         parentId: par && typeof par === "object" ? par.id : undefined,
+        vx: resolveInputOpt(node, "vx", new Set()),
+        vy: resolveInputOpt(node, "vy", new Set()),
       });
       runExecFrom(node, "execOut", depth);
       break;
@@ -3735,7 +3750,10 @@ function executeExecNode(node, depth) {
       const src = findNodeByName(resolveInputOpt(node, "name", new Set()));
       const tgt = findNodeByName(resolveInputOpt(node, "name2", new Set()));
       if (!src || !tgt) { console.warn("[graph] CloneSpriteTo: thiếu sprite nguồn hoặc đích"); break; }
-      cloneEngineNode(src, tgt.x + (resolveInputOpt(node, "x", new Set()) ?? 0), tgt.y + (resolveInputOpt(node, "y", new Set()) ?? 0), resolveInputOpt(node, "deg", new Set()) ?? src.rotation);
+      cloneEngineNode(src, tgt.x + (resolveInputOpt(node, "x", new Set()) ?? 0), tgt.y + (resolveInputOpt(node, "y", new Set()) ?? 0), resolveInputOpt(node, "deg", new Set()) ?? src.rotation, {
+        vx: resolveInputOpt(node, "vx", new Set()),
+        vy: resolveInputOpt(node, "vy", new Set()),
+      });
       runExecFrom(node, "execOut", depth);
       break;
     }
