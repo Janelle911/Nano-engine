@@ -1,0 +1,1135 @@
+{
+  "name": "Sample Joystick Ship",
+  "background": "#0d1018",
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "zoom": 1
+  },
+  "scripts": {},
+  "nodes": [
+    {
+      "id": "player",
+      "name": "Player Ship",
+      "kind": "ship",
+      "x": 0,
+      "y": 60,
+      "rotation": 0,
+      "scale": 1,
+      "z": 3,
+      "size": 1,
+      "color": "#7cf7c4",
+      "behaviors": [
+        "followCamera"
+      ],
+      "vx": 100,
+      "vy": 60,
+      "graph": "main"
+    }
+  ],
+  "_uis": [
+    {
+      "id": "main",
+      "name": "Main UI",
+      "data": [
+        {
+          "id": "joyMain",
+          "type": "joystick",
+          "name": "Joystick",
+          "x": 30,
+          "y": 120,
+          "w": 140,
+          "h": 140,
+          "radius": 10,
+          "color": "#121722",
+          "opacity": 1,
+          "rotation": 0,
+          "scale": 1,
+          "stick": {
+            "x": 0.5,
+            "y": 0.3
+          },
+          "pressed": false
+        }
+      ]
+    }
+  ],
+  "_activeUI": "main",
+  "ui": [
+    {
+      "id": "joyMain",
+      "type": "joystick",
+      "name": "Joystick",
+      "x": 30,
+      "y": 120,
+      "w": 140,
+      "h": 140,
+      "radius": 10,
+      "color": "#121722",
+      "opacity": 1,
+      "rotation": 0,
+      "scale": 1,
+      "stick": {
+        "x": 0.5,
+        "y": 0.3
+      },
+      "pressed": false
+    }
+  ],
+  "uiVisible": true,
+  "activeGraph": "main",
+  "graphs": {
+    "main": {
+      "id": "nanoengine@1.0.0",
+      "nodes": {
+        "1": {
+          "id": 1,
+          "data": {},
+          "inputs": {},
+          "outputs": {
+            "out": {
+              "connections": [
+                {
+                  "node": 2,
+                  "input": "execIn",
+                  "data": {}
+                }
+              ]
+            }
+          },
+          "position": [
+            40,
+            40
+          ],
+          "name": "OnUpdate"
+        },
+        "2": {
+          "id": 2,
+          "data": {
+            "inputs": {
+              "target": {
+                "mode": "object",
+                "objectRef": {
+                  "kind": "self",
+                  "name": ""
+                }
+              },
+              "vx": {
+                "mode": "inline",
+                "value": "0",
+                "touched": true
+              },
+              "vy": {
+                "mode": "inline",
+                "value": "0",
+                "touched": true
+              }
+            }
+          },
+          "inputs": {
+            "execIn": {
+              "connections": [
+                {
+                  "node": 1,
+                  "output": "out",
+                  "data": {}
+                }
+              ]
+            },
+            "target": {
+              "connections": []
+            },
+            "vx": {
+              "connections": [
+                {
+                  "node": 3,
+                  "input": "out",
+                  "data": {}
+                }
+              ]
+            },
+            "vy": {
+              "connections": [
+                {
+                  "node": 4,
+                  "input": "out",
+                  "data": {}
+                }
+              ]
+            }
+          },
+          "outputs": {
+            "execOut": {
+              "connections": []
+            }
+          },
+          "position": [
+            420,
+            60
+          ],
+          "name": "SetVelocity"
+        },
+        "3": {
+          "id": 3,
+          "data": {
+            "inputs": {
+              "a": {
+                "mode": "math",
+                "value": "0",
+                "touched": true,
+                "op": "multiply",
+                "operands": [
+                  {
+                    "value": "0"
+                  },
+                  {
+                    "value": "200"
+                  }
+                ]
+              },
+              "b": {
+                "mode": "inline",
+                "value": "200",
+                "touched": true
+              }
+            }
+          },
+          "inputs": {
+            "a": {
+              "connections": [
+                {
+                  "node": 5,
+                  "output": "x",
+                  "data": {}
+                }
+              ]
+            },
+            "b": {
+              "connections": []
+            }
+          },
+          "outputs": {
+            "out": {
+              "connections": [
+                {
+                  "node": 2,
+                  "input": "vx",
+                  "data": {}
+                }
+              ]
+            }
+          },
+          "position": [
+            180,
+            200
+          ],
+          "name": "Multiply"
+        },
+        "4": {
+          "id": 4,
+          "data": {
+            "inputs": {
+              "a": {
+                "mode": "math",
+                "value": "0",
+                "touched": true,
+                "op": "multiply",
+                "operands": [
+                  {
+                    "value": "0"
+                  },
+                  {
+                    "value": "200"
+                  }
+                ]
+              },
+              "b": {
+                "mode": "inline",
+                "value": "200",
+                "touched": true
+              }
+            }
+          },
+          "inputs": {
+            "a": {
+              "connections": [
+                {
+                  "node": 5,
+                  "output": "y",
+                  "data": {}
+                }
+              ]
+            },
+            "b": {
+              "connections": []
+            }
+          },
+          "outputs": {
+            "out": {
+              "connections": [
+                {
+                  "node": 2,
+                  "input": "vy",
+                  "data": {}
+                }
+              ]
+            }
+          },
+          "position": [
+            180,
+            300
+          ],
+          "name": "Multiply"
+        },
+        "5": {
+          "id": 5,
+          "data": {
+            "uiId": "joyMain"
+          },
+          "inputs": {},
+          "outputs": {
+            "x": {
+              "connections": [
+                {
+                  "node": 3,
+                  "input": "a",
+                  "data": {}
+                }
+              ]
+            },
+            "y": {
+              "connections": [
+                {
+                  "node": 4,
+                  "input": "a",
+                  "data": {}
+                }
+              ]
+            },
+            "pressed": {
+              "connections": []
+            }
+          },
+          "position": [
+            40,
+            200
+          ],
+          "name": "GetJoystick"
+        }
+      }
+    }
+  },
+  "graph": {
+    "id": "nanoengine@1.0.0",
+    "nodes": {
+      "1": {
+        "id": 1,
+        "data": {},
+        "inputs": {},
+        "outputs": {
+          "out": {
+            "connections": [
+              {
+                "node": 2,
+                "input": "execIn",
+                "data": {}
+              }
+            ]
+          }
+        },
+        "position": [
+          40,
+          40
+        ],
+        "name": "OnUpdate"
+      },
+      "2": {
+        "id": 2,
+        "data": {
+          "inputs": {
+            "target": {
+              "mode": "object",
+              "objectRef": {
+                "kind": "self",
+                "name": ""
+              }
+            },
+            "vx": {
+              "mode": "inline",
+              "value": "0",
+              "touched": true
+            },
+            "vy": {
+              "mode": "inline",
+              "value": "0",
+              "touched": true
+            }
+          }
+        },
+        "inputs": {
+          "execIn": {
+            "connections": [
+              {
+                "node": 1,
+                "output": "out",
+                "data": {}
+              }
+            ]
+          },
+          "target": {
+            "connections": []
+          },
+          "vx": {
+            "connections": [
+              {
+                "node": 3,
+                "input": "out",
+                "data": {}
+              }
+            ]
+          },
+          "vy": {
+            "connections": [
+              {
+                "node": 4,
+                "input": "out",
+                "data": {}
+              }
+            ]
+          }
+        },
+        "outputs": {
+          "execOut": {
+            "connections": []
+          }
+        },
+        "position": [
+          420,
+          60
+        ],
+        "name": "SetVelocity"
+      },
+      "3": {
+        "id": 3,
+        "data": {
+          "inputs": {
+            "a": {
+              "mode": "math",
+              "value": "0",
+              "touched": true,
+              "op": "multiply",
+              "operands": [
+                {
+                  "value": "0"
+                },
+                {
+                  "value": "200"
+                }
+              ]
+            },
+            "b": {
+              "mode": "inline",
+              "value": "200",
+              "touched": true
+            }
+          }
+        },
+        "inputs": {
+          "a": {
+            "connections": [
+              {
+                "node": 5,
+                "output": "x",
+                "data": {}
+              }
+            ]
+          },
+          "b": {
+            "connections": []
+          }
+        },
+        "outputs": {
+          "out": {
+            "connections": [
+              {
+                "node": 2,
+                "input": "vx",
+                "data": {}
+              }
+            ]
+          }
+        },
+        "position": [
+          180,
+          200
+        ],
+        "name": "Multiply"
+      },
+      "4": {
+        "id": 4,
+        "data": {
+          "inputs": {
+            "a": {
+              "mode": "math",
+              "value": "0",
+              "touched": true,
+              "op": "multiply",
+              "operands": [
+                {
+                  "value": "0"
+                },
+                {
+                  "value": "200"
+                }
+              ]
+            },
+            "b": {
+              "mode": "inline",
+              "value": "200",
+              "touched": true
+            }
+          }
+        },
+        "inputs": {
+          "a": {
+            "connections": [
+              {
+                "node": 5,
+                "output": "y",
+                "data": {}
+              }
+            ]
+          },
+          "b": {
+            "connections": []
+          }
+        },
+        "outputs": {
+          "out": {
+            "connections": [
+              {
+                "node": 2,
+                "input": "vy",
+                "data": {}
+              }
+            ]
+          }
+        },
+        "position": [
+          180,
+          300
+        ],
+        "name": "Multiply"
+      },
+      "5": {
+        "id": 5,
+        "data": {
+          "uiId": "joyMain"
+        },
+        "inputs": {},
+        "outputs": {
+          "x": {
+            "connections": [
+              {
+                "node": 3,
+                "input": "a",
+                "data": {}
+              }
+            ]
+          },
+          "y": {
+            "connections": [
+              {
+                "node": 4,
+                "input": "a",
+                "data": {}
+              }
+            ]
+          },
+          "pressed": {
+            "connections": []
+          }
+        },
+        "position": [
+          40,
+          200
+        ],
+        "name": "GetJoystick"
+      }
+    }
+  },
+  "_meta": {
+    "mode": "native"
+  },
+  "_scenes": [
+    {
+      "id": "main",
+      "name": "Sample Joystick Ship",
+      "data": {
+        "name": "Sample Joystick Ship",
+        "background": "#0d1018",
+        "camera": {
+          "x": 0,
+          "y": 0,
+          "zoom": 1
+        },
+        "scripts": {},
+        "nodes": [
+          {
+            "id": "player",
+            "name": "Player Ship",
+            "kind": "ship",
+            "x": 0,
+            "y": 60,
+            "rotation": 0,
+            "scale": 1,
+            "z": 3,
+            "size": 1,
+            "color": "#7cf7c4",
+            "behaviors": [
+              "followCamera"
+            ],
+            "vx": 100,
+            "vy": 60,
+            "graph": "main"
+          }
+        ],
+        "_uis": [
+          {
+            "id": "main",
+            "name": "Main UI",
+            "data": [
+              {
+                "id": "joyMain",
+                "type": "joystick",
+                "name": "Joystick",
+                "x": 30,
+                "y": 120,
+                "w": 140,
+                "h": 140,
+                "radius": 10,
+                "color": "#121722",
+                "opacity": 1,
+                "rotation": 0,
+                "scale": 1,
+                "stick": {
+                  "x": 0,
+                  "y": 0
+                },
+                "pressed": false
+              }
+            ]
+          }
+        ],
+        "_activeUI": "main",
+        "ui": [
+          {
+            "id": "joyMain",
+            "type": "joystick",
+            "name": "Joystick",
+            "x": 30,
+            "y": 120,
+            "w": 140,
+            "h": 140,
+            "radius": 10,
+            "color": "#121722",
+            "opacity": 1,
+            "rotation": 0,
+            "scale": 1,
+            "stick": {
+              "x": 0.5,
+              "y": 0.3
+            },
+            "pressed": false
+          }
+        ],
+        "uiVisible": true,
+        "activeGraph": "main",
+        "graphs": {
+          "main": {
+            "id": "nanoengine@1.0.0",
+            "nodes": {
+              "1": {
+                "id": 1,
+                "data": {},
+                "inputs": {},
+                "outputs": {
+                  "out": {
+                    "connections": [
+                      {
+                        "node": 2,
+                        "input": "execIn",
+                        "data": {}
+                      }
+                    ]
+                  }
+                },
+                "position": [
+                  40,
+                  40
+                ],
+                "name": "OnUpdate"
+              },
+              "2": {
+                "id": 2,
+                "data": {
+                  "inputs": {
+                    "target": {
+                      "mode": "object",
+                      "objectRef": {
+                        "kind": "self",
+                        "name": ""
+                      }
+                    },
+                    "vx": {
+                      "mode": "inline",
+                      "value": "0",
+                      "touched": true
+                    },
+                    "vy": {
+                      "mode": "inline",
+                      "value": "0",
+                      "touched": true
+                    }
+                  }
+                },
+                "inputs": {
+                  "execIn": {
+                    "connections": [
+                      {
+                        "node": 1,
+                        "output": "out",
+                        "data": {}
+                      }
+                    ]
+                  },
+                  "target": {
+                    "connections": []
+                  },
+                  "vx": {
+                    "connections": [
+                      {
+                        "node": 3,
+                        "input": "out",
+                        "data": {}
+                      }
+                    ]
+                  },
+                  "vy": {
+                    "connections": [
+                      {
+                        "node": 4,
+                        "input": "out",
+                        "data": {}
+                      }
+                    ]
+                  }
+                },
+                "outputs": {
+                  "execOut": {
+                    "connections": []
+                  }
+                },
+                "position": [
+                  420,
+                  60
+                ],
+                "name": "SetVelocity"
+              },
+              "3": {
+                "id": 3,
+                "data": {
+                  "inputs": {
+                    "a": {
+                      "mode": "math",
+                      "value": "0",
+                      "touched": true,
+                      "op": "multiply",
+                      "operands": [
+                        {
+                          "value": "0"
+                        },
+                        {
+                          "value": "200"
+                        }
+                      ]
+                    },
+                    "b": {
+                      "mode": "inline",
+                      "value": "200",
+                      "touched": true
+                    }
+                  }
+                },
+                "inputs": {
+                  "a": {
+                    "connections": [
+                      {
+                        "node": 5,
+                        "output": "x",
+                        "data": {}
+                      }
+                    ]
+                  },
+                  "b": {
+                    "connections": []
+                  }
+                },
+                "outputs": {
+                  "out": {
+                    "connections": [
+                      {
+                        "node": 2,
+                        "input": "vx",
+                        "data": {}
+                      }
+                    ]
+                  }
+                },
+                "position": [
+                  180,
+                  200
+                ],
+                "name": "Multiply"
+              },
+              "4": {
+                "id": 4,
+                "data": {
+                  "inputs": {
+                    "a": {
+                      "mode": "math",
+                      "value": "0",
+                      "touched": true,
+                      "op": "multiply",
+                      "operands": [
+                        {
+                          "value": "0"
+                        },
+                        {
+                          "value": "200"
+                        }
+                      ]
+                    },
+                    "b": {
+                      "mode": "inline",
+                      "value": "200",
+                      "touched": true
+                    }
+                  }
+                },
+                "inputs": {
+                  "a": {
+                    "connections": [
+                      {
+                        "node": 5,
+                        "output": "y",
+                        "data": {}
+                      }
+                    ]
+                  },
+                  "b": {
+                    "connections": []
+                  }
+                },
+                "outputs": {
+                  "out": {
+                    "connections": [
+                      {
+                        "node": 2,
+                        "input": "vy",
+                        "data": {}
+                      }
+                    ]
+                  }
+                },
+                "position": [
+                  180,
+                  300
+                ],
+                "name": "Multiply"
+              },
+              "5": {
+                "id": 5,
+                "data": {
+                  "uiId": "joyMain"
+                },
+                "inputs": {},
+                "outputs": {
+                  "x": {
+                    "connections": [
+                      {
+                        "node": 3,
+                        "input": "a",
+                        "data": {}
+                      }
+                    ]
+                  },
+                  "y": {
+                    "connections": [
+                      {
+                        "node": 4,
+                        "input": "a",
+                        "data": {}
+                      }
+                    ]
+                  },
+                  "pressed": {
+                    "connections": []
+                  }
+                },
+                "position": [
+                  40,
+                  200
+                ],
+                "name": "GetJoystick"
+              }
+            }
+          }
+        },
+        "graph": {
+          "id": "nanoengine@1.0.0",
+          "nodes": {
+            "1": {
+              "id": 1,
+              "data": {},
+              "inputs": {},
+              "outputs": {
+                "out": {
+                  "connections": [
+                    {
+                      "node": 2,
+                      "input": "execIn",
+                      "data": {}
+                    }
+                  ]
+                }
+              },
+              "position": [
+                40,
+                40
+              ],
+              "name": "OnUpdate"
+            },
+            "2": {
+              "id": 2,
+              "data": {
+                "inputs": {
+                  "target": {
+                    "mode": "object",
+                    "objectRef": {
+                      "kind": "self",
+                      "name": ""
+                    }
+                  },
+                  "vx": {
+                    "mode": "inline",
+                    "value": "0",
+                    "touched": true
+                  },
+                  "vy": {
+                    "mode": "inline",
+                    "value": "0",
+                    "touched": true
+                  }
+                }
+              },
+              "inputs": {
+                "execIn": {
+                  "connections": [
+                    {
+                      "node": 1,
+                      "output": "out",
+                      "data": {}
+                    }
+                  ]
+                },
+                "target": {
+                  "connections": []
+                },
+                "vx": {
+                  "connections": [
+                    {
+                      "node": 3,
+                      "input": "out",
+                      "data": {}
+                    }
+                  ]
+                },
+                "vy": {
+                  "connections": [
+                    {
+                      "node": 4,
+                      "input": "out",
+                      "data": {}
+                    }
+                  ]
+                }
+              },
+              "outputs": {
+                "execOut": {
+                  "connections": []
+                }
+              },
+              "position": [
+                420,
+                60
+              ],
+              "name": "SetVelocity"
+            },
+            "3": {
+              "id": 3,
+              "data": {
+                "inputs": {
+                  "a": {
+                    "mode": "math",
+                    "value": "0",
+                    "touched": true,
+                    "op": "multiply",
+                    "operands": [
+                      {
+                        "value": "0"
+                      },
+                      {
+                        "value": "200"
+                      }
+                    ]
+                  },
+                  "b": {
+                    "mode": "inline",
+                    "value": "200",
+                    "touched": true
+                  }
+                }
+              },
+              "inputs": {
+                "a": {
+                  "connections": [
+                    {
+                      "node": 5,
+                      "output": "x",
+                      "data": {}
+                    }
+                  ]
+                },
+                "b": {
+                  "connections": []
+                }
+              },
+              "outputs": {
+                "out": {
+                  "connections": [
+                    {
+                      "node": 2,
+                      "input": "vx",
+                      "data": {}
+                    }
+                  ]
+                }
+              },
+              "position": [
+                180,
+                200
+              ],
+              "name": "Multiply"
+            },
+            "4": {
+              "id": 4,
+              "data": {
+                "inputs": {
+                  "a": {
+                    "mode": "math",
+                    "value": "0",
+                    "touched": true,
+                    "op": "multiply",
+                    "operands": [
+                      {
+                        "value": "0"
+                      },
+                      {
+                        "value": "200"
+                      }
+                    ]
+                  },
+                  "b": {
+                    "mode": "inline",
+                    "value": "200",
+                    "touched": true
+                  }
+                }
+              },
+              "inputs": {
+                "a": {
+                  "connections": [
+                    {
+                      "node": 5,
+                      "output": "y",
+                      "data": {}
+                    }
+                  ]
+                },
+                "b": {
+                  "connections": []
+                }
+              },
+              "outputs": {
+                "out": {
+                  "connections": [
+                    {
+                      "node": 2,
+                      "input": "vy",
+                      "data": {}
+                    }
+                  ]
+                }
+              },
+              "position": [
+                180,
+                300
+              ],
+              "name": "Multiply"
+            },
+            "5": {
+              "id": 5,
+              "data": {
+                "uiId": "joyMain"
+              },
+              "inputs": {},
+              "outputs": {
+                "x": {
+                  "connections": [
+                    {
+                      "node": 3,
+                      "input": "a",
+                      "data": {}
+                    }
+                  ]
+                },
+                "y": {
+                  "connections": [
+                    {
+                      "node": 4,
+                      "input": "a",
+                      "data": {}
+                    }
+                  ]
+                },
+                "pressed": {
+                  "connections": []
+                }
+              },
+              "position": [
+                40,
+                200
+              ],
+              "name": "GetJoystick"
+            }
+          }
+        },
+        "_meta": {
+          "mode": "native"
+        }
+      }
+    }
+  ],
+  "_activeScene": "main"
+}

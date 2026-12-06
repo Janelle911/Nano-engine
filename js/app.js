@@ -1139,8 +1139,13 @@ $("#project-create").addEventListener("click", async () => {
   const id = $("#project-name-input").value.trim().replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64);
   if (!id) return;
   try {
-    const scene = JSON.parse(engine.serialize());
-    scene._meta = { mode: document.querySelector("#project-mode")?.value || "native" };
+    // Project moi = rong (khong ke thua scene dang mo)
+    const scene = {
+      name: id, background: "#0d1018", camera: { x: 0, y: 0, zoom: 1 },
+      scripts: {}, nodes: [], ui: [], uiVisible: false, assets: [],
+      graphs: {}, graph: null, activeGraph: "main",
+      _meta: { mode: document.querySelector("#project-mode")?.value || "native" },
+    };
     if (bridgeOnline) {
       const r = await fetch(`${BRIDGE}/api/projects`, {
         method: "POST", headers: { "Content-Type": "application/json" },

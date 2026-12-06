@@ -62,6 +62,7 @@ public class MainActivity extends Activity {
         });
         webView.addJavascriptInterface(new NativeBridge(this), "NanoNative");
         seedBundledProject();
+        seedSampleProjects();
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -113,6 +114,25 @@ public class MainActivity extends Activity {
             copyAssetTree("bundled-project", dest);
         } catch (Exception e) {
             android.util.Log.w("NanoEngine", "seed bundled project failed", e);
+        }
+    }
+
+    /** Lan dau mo app: chep cac project mau (assets/sample-projects) vao bo nho. */
+    private void seedSampleProjects() {
+        try {
+            File projectsRoot = new File(NativeBridge.storageRoot(this), "projects");
+            String[] existing = projectsRoot.list();
+            if (existing != null) {
+                for (String name : existing) {
+                    if (new File(new File(projectsRoot, name), "scene.json").exists()) return;
+                }
+            }
+            String[] samples = getAssets().list("sample-projects");
+            if (samples == null || samples.length == 0) return;
+            projectsRoot.mkdirs();
+            for (String s : samples) copyAssetTree("sample-projects/" + s, new File(projectsRoot, s));
+        } catch (Exception e) {
+            android.util.Log.w("NanoEngine", "seed sample projects failed", e);
         }
     }
 

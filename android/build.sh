@@ -14,6 +14,15 @@ mkdir -p "$OUT/assets" "$OUT/gen" "$OUT/classes" "$OUT/dex"
 # 1) Web app -> assets (APK chay index.html tu assets qua local server)
 cp -r ../index.html ../home.html ../css ../js "$OUT/assets/"
 
+# 1b) Project mau -> assets (lan dau mo app se chep vao bo nho)
+for d in ../projects/sample-*/; do
+  [ -f "$d/scene.json" ] || continue
+  id=$(basename "$d")
+  mkdir -p "$OUT/assets/sample-projects/$id"
+  cp "$d/scene.json" "$OUT/assets/sample-projects/$id/"
+  [ -d "$d/assets" ] && cp -r "$d/assets" "$OUT/assets/sample-projects/$id/"
+done
+
 # 2) Resources
 aapt2 compile --dir res -o "$OUT/res.zip"
 aapt2 link -o "$OUT/base.apk" -I "$SDK" --manifest AndroidManifest.xml -A "$OUT/assets" --java "$OUT/gen" "$OUT/res.zip"
