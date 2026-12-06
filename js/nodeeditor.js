@@ -2844,6 +2844,10 @@ const SAFE_MATH_IDS = new Set(["sin","cos","tan","asin","acos","atan","sqrt","ab
 /** Cac ten duoc phep dung trong bieu thuc + gia tri runtime. */
 function exprScope(node) {
   const api = engineRef?.scriptApi;
+  // Joystick dang dung (pressed) hoac joystick dau tien trong layout hien tai.
+  const joys = (engineRef?.scene?.ui || []).filter((u) => u.type === "joystick");
+  const activeJoy = joys.find((u) => u.pressed) || joys[0] || null;
+  const jx = activeJoy?.stick?.x || 0, jy = activeJoy?.stick?.y || 0;
   const scope = {
     Math,
     sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan,
@@ -2881,6 +2885,10 @@ function exprScope(node) {
     uiText: (id) => api?.uiText(id) ?? "",
     ui: (id) => api?.ui(id) || null,
     getUI: (name) => engineRef?.getUI(name) || null,
+    JoyX: jx,
+    JoyY: jy,
+    JoyDistance: Math.min(1, Math.hypot(jx, jy)),
+    JoyAngle: ((Math.atan2(jy, jx) * 180 / Math.PI) + 360) % 360,
   };
   return scope;
 }

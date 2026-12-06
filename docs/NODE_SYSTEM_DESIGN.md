@@ -998,3 +998,11 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Input da noi ma khong co pending: bam vao = ngat ket noi.
 - Input da noi + dang cho output khac: ket noi cu duoc thay the.
 - Co undo (pushGraphUndo) truoc khi ngat.
+
+## 67. Alias JoyX/JoyY trong bieu thuc node (2026-12-06)
+
+- Bieu thuc input co them JoyX, JoyY (stick -1..1), JoyDistance (0..1),
+  JoyAngle (0..360) lay tu joystick dang pressed hoac joystick dau tien
+  trong layout hien tai.
+- Muc dich: go nhanh "vx: JoyX" thay vi getUI(...).getJoyX(...). Neu con
+  nhieu joystick, dung chip tab UI voi id cu the.
