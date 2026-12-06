@@ -834,3 +834,10 @@ from the original press point; starting a pinch cancels the long-press timer.
   (collapsedTree, giu theo session). Node khong con bi hien nham o depth 0.
 - Create Node: "Node2D" doi ten thanh "Group" (kind group, icon i-group) -
   node transform cha/con de gom nhom sprite cho gon cay scene.
+
+## 50. GetJoystickAngle (2026-12-06)
+
+- Node UI moi GetJoystickAngle: tra ve goc (do, 0..360) tu tam joystick
+  (vi tri ban dau) den vi tri stick hien tai; 0 = phai, 90 = xuong duoi
+  (hei truc y huong xuong), dung voi goc quay cua engine.
+- Dung chung picker layout/element voi GetJoystick.

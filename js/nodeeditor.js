@@ -526,7 +526,7 @@ const NODE_LIBRARY = [
   { id: "math", name: "Math", color: "#6ee7ff", nodes: ["Operator", "Add", "Subtract", "Multiply", "Divide", "Modulo", "Power", "Sqrt", "Absolute", "Min", "Max", "Clamp", "Lerp", "Remap", "Sin", "Cos", "Tan", "Atan2", "Floor", "Ceil", "Round", "Random", "Sign", "Exp", "Log", "DegToRad", "RadToDeg"] },
   { id: "input", name: "Input", color: "#8b9ab5", nodes: ["IsKeyDown", "IsKeyPressed", "IsKeyReleased", "GetAxis", "GetInputVector", "GetMousePosition", "GetMouseButton", "GetTouchPosition", "GetTouchCount", "GetGamepadAxis"] },
   { id: "animation", name: "Animation", color: "#c792ea", nodes: ["PlayAnimation", "PauseAnimation", "StopAnimation", "SetAnimationSpeed", "SetAnimationFrame", "IsAnimationPlaying", "GetCurrentAnimation", "OnAnimationFinished", "OnAnimationFrame"] },
-  { id: "ui", name: "UI", color: "#7cf7c4", nodes: ["OnButtonClick", "OnUIEnter", "OnUIExit", "SetText", "GetText", "SetImage", "ShowUI", "HideUI", "SetUIPosition", "SetUIScale", "SetUIColor", "SetUIAnchor", "GetJoystick", "OnJoystickChange", "OnTextChanged", "GetTextInput", "SetTextInput", "FindUIByName", "GetUIName", "OnUITouch", "GetTouchedUI", "ShowUILayout", "OnSliderChanged", "OnToggleChanged", "OnInputChanged", "GetSliderValue", "GetToggleValue", "GetUIInputValue", "SetSliderValue", "SetToggleValue", "CreateUIElement", "DeleteUIElement", "HideUIElement", "ShowUIElement"] },
+  { id: "ui", name: "UI", color: "#7cf7c4", nodes: ["OnButtonClick", "OnUIEnter", "OnUIExit", "SetText", "GetText", "SetImage", "ShowUI", "HideUI", "SetUIPosition", "SetUIScale", "SetUIColor", "SetUIAnchor", "GetJoystick", "GetJoystickAngle", "OnJoystickChange", "OnTextChanged", "GetTextInput", "SetTextInput", "FindUIByName", "GetUIName", "OnUITouch", "GetTouchedUI", "ShowUILayout", "OnSliderChanged", "OnToggleChanged", "OnInputChanged", "GetSliderValue", "GetToggleValue", "GetUIInputValue", "SetSliderValue", "SetToggleValue", "CreateUIElement", "DeleteUIElement", "HideUIElement", "ShowUIElement"] },
   { id: "scene", name: "Scene", color: "#e8edf7", nodes: ["LoadScene", "ReloadScene", "GetCurrentScene"] },
   { id: "camera", name: "Camera", color: "#6ea8ff", nodes: ["GetCamera", "SetCameraZoom", "CameraZoomTo", "CameraShake", "CameraFlash", "CameraFade", "SetCameraFollow", "StopCameraFollow"] },
   { id: "touch", name: "Touch", color: "#ffa94d", nodes: ["OnTouchStart", "OnTouchMove", "OnTouchEnd", "GetTouchPosition"] },
@@ -1003,6 +1003,15 @@ class GetVelocityComponent extends Component {
     node.addOutput(new Output("x", "X", socket));
     node.addOutput(new Output("y", "Y", socket));
     ensureInputState(node, "target", "gameobject");
+    return node;
+  }
+}
+
+class GetJoystickAngleComponent extends Component {
+  constructor() { super("GetJoystickAngle"); }
+  builder(node) {
+    node.data.uiId = node.data.uiId ?? "";
+    node.addOutput(new Output("out", "Angle", socket));
     return node;
   }
 }
@@ -1917,6 +1926,7 @@ export function initNodeEditor(engine) {
   regComp(new (setAxisComponent("SetY", "value", "Y"))());
   regComp(new (setAxisComponent("SetRotation", "value", "Rotation"))());
   regComp(new GetJoystickComponent());
+  regComp(new GetJoystickAngleComponent());
   regComp(new OnJoystickChangeComponent());
   regComp(new (audioExecComponent("PlaySound", (n) => {
     n.addInput(new Input("asset", "Asset", getSocket("string")));
@@ -2373,7 +2383,7 @@ function render() {
         body.appendChild(inp);
       }
     }
-    if (["OnButtonClick", "OnUIEnter", "OnUIExit", "SetText", "GetText", "SetImage", "SetUIPosition", "SetUIScale", "SetUIColor", "SetUIAnchor", "GetJoystick", "OnJoystickChange", "GetText", "ShowUILayout", "OnSliderChanged", "OnToggleChanged", "OnInputChanged", "GetSliderValue", "GetToggleValue", "GetUIInputValue", "SetSliderValue", "SetToggleValue", "DeleteUIElement", "HideUIElement", "ShowUIElement"].includes(node.name)) {
+    if (["OnButtonClick", "OnUIEnter", "OnUIExit", "SetText", "GetText", "SetImage", "SetUIPosition", "SetUIScale", "SetUIColor", "SetUIAnchor", "GetJoystick", "GetJoystickAngle", "OnJoystickChange", "GetText", "ShowUILayout", "OnSliderChanged", "OnToggleChanged", "OnInputChanged", "GetSliderValue", "GetToggleValue", "GetUIInputValue", "SetSliderValue", "SetToggleValue", "DeleteUIElement", "HideUIElement", "ShowUIElement"].includes(node.name)) {
       const layouts = listUILayouts();
       const layoutOf = layouts.find((l) => l.elements.some((u) => u.id === node.data.uiId || u.name === node.data.uiId));
       const curLayoutId = node.data.uiLayout || layoutOf?.id || engineRef?.scene?._activeUI || layouts[0]?.id || "";
@@ -2715,6 +2725,13 @@ function valueOf(node, outKey = "out", seen = new Set()) {
     const u = uiById(node.data.uiId);
     if (outKey === "pressed") return !!u?.pressed;
     return outKey === "y" ? (u?.stick?.y || 0) : (u?.stick?.x || 0);
+  }
+  if (node.name === "GetJoystickAngle") {
+    // Goc tu tam joystick (vi tri ban dau) den stick, do, 0..360, y huong xuong.
+    const u = uiById(node.data.uiId);
+    const x = u?.stick?.x || 0, y = u?.stick?.y || 0;
+    const a = Math.atan2(y, x) * 180 / Math.PI;
+    return (a + 360) % 360;
   }
   if (node.name === "GetCamera") return engineRef?.nodes.find((n) => n.kind === "camera2d") || null;
   if (node.name === "GetCurrentScene") return engineRef?.hooks.getCurrentScene?.()?.name || engineRef?.scene?.name || "";
