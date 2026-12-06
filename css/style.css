@@ -747,3 +747,19 @@ body.child-mode #game-canvas{cursor:crosshair}
 #ui-bar-props .ui-sec-head{margin:10px 0 6px}
 .ui-prop-actions{margin-top:10px;display:flex;gap:5px}
 .ui-prop-actions .mini-btn{flex:1;margin:0;text-align:center}
+
+/* Assets file manager */
+.head-btn{background:none;border:0;color:#8b9ab5;cursor:pointer;font-size:13px;padding:0 4px;line-height:1}
+.head-btn:hover{color:var(--accent)}
+.asset-crumb{flex:none;display:flex;align-items:center;gap:2px;padding:4px 8px;border-bottom:1px solid var(--line);font:10px ui-monospace,monospace;color:#7d8aa5;overflow-x:auto;white-space:nowrap}
+.asset-crumb button{background:none;border:0;color:#9fb0c8;cursor:pointer;padding:1px 3px;font:inherit}
+.asset-crumb button:hover{color:var(--accent)}
+.asset-crumb .sep{color:#4c5a75}
+.asset-item{user-select:none;-webkit-user-select:none;position:relative}
+.asset-item.folder{color:#ffc766}
+.asset-item.folder .asset-ico{font-size:22px;height:46px;display:grid;place-items:center;background:#0a0f18;border-radius:3px;margin-bottom:4px}
+.asset-item .asset-ico{font-size:20px;height:46px;display:grid;place-items:center;background:#0a0f18;border-radius:3px;margin-bottom:4px;color:#6ea8ff}
+.asset-item.selected{outline:1px solid var(--accent)}
+.asset-new-row{flex:none;display:flex;gap:4px;padding:6px 8px;border-top:1px solid var(--line)}
+.asset-new-row input{flex:1;min-width:0;background:#0d1320;border:1px solid var(--line);border-radius:4px;padding:4px 6px;font-size:11px}
+.asset-new-row .btn{padding:4px 8px;font-size:11px}

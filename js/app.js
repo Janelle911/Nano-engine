@@ -1037,6 +1037,7 @@ async function openProject(id) {
   engine.loadScene(scene);
   loadSceneLibrary();
   currentProject = id;
+  assetPath = "";
   resetUndoHistory();
   $("#project-select").value = id;
   $("#project-name").textContent = scene.name || id;
@@ -1045,6 +1046,7 @@ async function openProject(id) {
   renderTree();
   renderInspector();
   syncStatus();
+  renderAssets();
   if (typeof lastSavedSnapshot !== "undefined") { lastSavedSnapshot = projectSnapshot(); updateSaveState(); }
 }
 
@@ -1494,16 +1496,95 @@ console.log = (...a) => { nativeConsole.log(...a); outputLine("log", a); };
 console.warn = (...a) => { nativeConsole.warn(...a); outputLine("warn", a); };
 console.error = (...a) => { nativeConsole.error(...a); outputLine("error", a); };
 
-function renderAssets() {
+let assetPath = "";
+let assetSelected = null;
+
+function assetUrl(name) {
+    const rel = assetPath ? assetPath + "/" + name : name;
+    const enc = rel.split("/").map((x) => encodeURIComponent(x)).join("/");
+    return `${BRIDGE}/api/assets/${encodeURIComponent(currentProject)}/${enc}`;
+}
+
+function openAssetContext(name, type, x, y) {
+  const menu = $("#asset-context");
+  if (!menu) return;
+  menu.dataset.name = name;
+  menu.dataset.type = type;
+  menu.querySelector('[data-asset-ctx="open"]').style.display = type === "folder" ? "" : "none";
+  menu.classList.remove("hidden");
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  menu.style.left = Math.max(4, Math.min(x, window.innerWidth - w - 4)) + "px";
+  menu.style.top = Math.max(4, Math.min(y, window.innerHeight - h - 4)) + "px";
+}
+
+function attachAssetItem(item) {
+  const name = item.dataset.name, type = item.dataset.type;
+  if (type === "file") item.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/asset-url", assetUrl(name)));
+  item.addEventListener("click", () => {
+    assetSelected = name;
+    document.querySelectorAll(".asset-item").forEach((x) => x.classList.toggle("selected", x === item));
+  });
+  item.addEventListener("dblclick", () => {
+    if (type !== "folder") return;
+    assetPath = assetPath ? assetPath + "/" + name : name;
+    renderAssets();
+  });
+  let timer = null, at = null;
+  item.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("input")) return;
+    at = { x: e.clientX, y: e.clientY };
+    timer = setTimeout(() => {
+      timer = null;
+      openAssetContext(name, type, at.x, at.y);
+      try { navigator.vibrate?.(25); } catch {}
+    }, 450);
+  });
+  const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
+  item.addEventListener("pointermove", (e) => { if (timer && at && Math.hypot(e.clientX - at.x, e.clientY - at.y) > 12) cancel(); });
+  item.addEventListener("pointerup", cancel);
+  item.addEventListener("pointercancel", cancel);
+  item.addEventListener("contextmenu", (e) => e.preventDefault());
+}
+
+async function renderAssets() {
   const box = $("#assets-content");
   if (!box) return;
-  const list = engine.scene?.assets || [];
-  box.innerHTML = list.length
-    ? list.map((a) => `<div class="asset-item" draggable="true" data-asset="${esc(a.url)}"><img src="${esc(a.url)}" alt=""/><div>${esc(a.name || "asset")}</div></div>`).join("")
-    : `<div class="assets-empty">Chưa có asset · File → Import asset… hoặc kéo ảnh vào đây</div>`;
-  box.querySelectorAll(".asset-item").forEach((item) => {
-    item.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/asset-url", item.dataset.asset));
-  });
+  const segs = assetPath.split("/").filter(Boolean);
+  const crumb = $("#asset-crumb");
+  if (crumb) {
+    crumb.innerHTML = `<button data-crumb="">Assets</button>` +
+      segs.map((sg, i) => `<span class="sep">/</span><button data-crumb="${esc(segs.slice(0, i + 1).join("/"))}">${esc(sg)}</button>`).join("") +
+      (segs.length ? `<span class="sep">·</span><button data-crumb-up="1">↑ lên</button>` : "");
+    crumb.querySelectorAll("[data-crumb]").forEach((b) => b.addEventListener("click", () => { assetPath = b.dataset.crumb; renderAssets(); }));
+    crumb.querySelector("[data-crumb-up]")?.addEventListener("click", () => { assetPath = segs.slice(0, -1).join("/"); renderAssets(); });
+  }
+
+  if (!bridgeOnline || !currentProject) {
+    const list = engine.scene?.assets || [];
+    box.innerHTML = list.length
+      ? list.map((a) => `<div class="asset-item" draggable="true" data-asset="${esc(a.url)}"><img src="${esc(a.url)}" alt=""/><div>${esc(a.name || "asset")}</div></div>`).join("")
+      : `<div class="assets-empty">Bridge offline · import ảnh tạm vào scene, hoặc bật bridge để quản lý file thật</div>`;
+    box.querySelectorAll(".asset-item").forEach((item) => item.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/asset-url", item.dataset.asset)));
+    return;
+  }
+
+  let entries = [];
+  try {
+    const r = await fetch(`${BRIDGE}/api/assets/${encodeURIComponent(currentProject)}?path=${encodeURIComponent(assetPath)}`);
+    entries = (await r.json()).entries || [];
+  } catch (err) {
+    console.warn("[assets] không đọc được thư mục:", err.message);
+  }
+  box.innerHTML = entries.length
+    ? entries.map((x) => {
+      const isImg = /\.(png|jpe?g|gif|webp|svg)$/i.test(x.name);
+      const inner = x.type === "folder"
+        ? `<div class="asset-ico">▣</div>`
+        : isImg ? `<img src="${esc(assetUrl(x.name))}" alt=""/>` : `<div class="asset-ico">▤</div>`;
+      return `<div class="asset-item ${x.type === "folder" ? "folder" : ""}" data-name="${esc(x.name)}" data-type="${x.type}" draggable="${x.type === "file"}">${inner}<div>${esc(x.name)}</div></div>`;
+    }).join("")
+    : `<div class="assets-empty">Thư mục trống · bấm ＋ để import file</div>`;
+  box.querySelectorAll(".asset-item").forEach(attachAssetItem);
 }
 
 canvas.addEventListener("dragover", (e) => e.preventDefault());
@@ -1552,6 +1633,69 @@ function makeBarDraggable(id) {
 }
 makeBarDraggable("output-bar");
 makeBarDraggable("assets-bar");
+
+/* ---------------- Assets file manager bindings ---------------- */
+let assetNewMode = null;
+const assetMenu = $("#asset-context");
+function showAssetNewRow(mode) {
+  assetNewMode = mode;
+  $("#asset-new-row").classList.remove("hidden");
+  $("#asset-new-name").value = "";
+  $("#asset-new-name").placeholder = mode === "folder" ? "tên folder" : "tên file";
+  $("#asset-new-name").focus();
+}
+$("#asset-import-btn")?.addEventListener("click", () => $("#asset-import").click());
+$("#asset-newfile-btn")?.addEventListener("click", () => showAssetNewRow("file"));
+$("#asset-newfolder-btn")?.addEventListener("click", () => showAssetNewRow("folder"));
+$("#asset-new-cancel")?.addEventListener("click", () => $("#asset-new-row").classList.add("hidden"));
+$("#asset-new-ok")?.addEventListener("click", async () => {
+  const name = $("#asset-new-name").value.trim();
+  if (!name || !bridgeOnline || !currentProject) return;
+  const q = assetNewMode === "folder"
+    ? `path=${encodeURIComponent(assetPath)}&folder=1&name=${encodeURIComponent(name)}`
+    : `path=${encodeURIComponent(assetPath)}&name=${encodeURIComponent(name)}`;
+  await fetch(`${BRIDGE}/api/assets/${encodeURIComponent(currentProject)}?${q}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: new ArrayBuffer(0),
+  });
+  $("#asset-new-row").classList.add("hidden");
+  renderAssets();
+});
+$("#asset-import")?.addEventListener("change", async (e) => {
+  const files = [...(e.target.files || [])];
+  e.target.value = "";
+  if (!files.length) return;
+  if (!bridgeOnline || !currentProject) {
+    for (const f of files) importAsset(f, engine.selectedId);
+    return;
+  }
+  for (const f of files) {
+    const r = await fetch(`${BRIDGE}/api/assets/${encodeURIComponent(currentProject)}?path=${encodeURIComponent(assetPath)}&name=${encodeURIComponent(f.name)}`, {
+      method: "POST",
+      headers: { "Content-Type": f.type || "application/octet-stream" },
+      body: await f.arrayBuffer(),
+    });
+    if (!r.ok) console.warn("[assets] import thất bại:", f.name);
+  }
+  renderAssets();
+});
+assetMenu?.querySelector('[data-asset-ctx="open"]')?.addEventListener("click", () => {
+  const name = assetMenu.dataset.name;
+  assetMenu.classList.add("hidden");
+  if (assetMenu.dataset.type === "folder") { assetPath = assetPath ? assetPath + "/" + name : name; renderAssets(); }
+});
+assetMenu?.querySelector('[data-asset-ctx="delete"]')?.addEventListener("click", async () => {
+  const name = assetMenu.dataset.name;
+  assetMenu.classList.add("hidden");
+  if (!bridgeOnline || !currentProject) return;
+  const rel = assetPath ? assetPath + "/" + name : name;
+  await fetch(`${BRIDGE}/api/assets/${encodeURIComponent(currentProject)}?path=${encodeURIComponent(rel)}`, { method: "DELETE" });
+  renderAssets();
+});
+document.addEventListener("pointerdown", (e) => {
+  if (!e.target.closest("#asset-context")) assetMenu?.classList.add("hidden");
+}, true);
 
 $("#tg-lockview").addEventListener("click", (e) => {
   viewLocked = !viewLocked;

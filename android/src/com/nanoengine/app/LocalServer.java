@@ -67,8 +67,9 @@ public class LocalServer {
         if (path.startsWith("/api/assets/")) {
             String[] seg = path.substring("/api/assets/".length()).split("/", 2);
             if (seg.length == 2) {
-                File f = new File(new File(new File(storageRoot, seg[0]), "assets"), seg[1]);
-                if (f.isFile() && f.getCanonicalPath().startsWith(storageRoot.getCanonicalPath())) {
+                File assets = new File(new File(storageRoot, seg[0]), "assets");
+                File f = new File(assets, seg[1]);
+                if (f.isFile() && f.getCanonicalPath().startsWith(assets.getCanonicalPath())) {
                     data = readAll(new FileInputStream(f));
                     type = mime(seg[1]);
                 }

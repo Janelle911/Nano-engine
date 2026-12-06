@@ -209,8 +209,21 @@
     <div id="output-content" class="bottom-content"></div>
   </section>
   <section id="assets-bar" class="bottom-bar hidden">
-    <div class="bottom-head"><svg class="ico"><use href="#i-assets"/></svg><span>Assets</span><button data-hide="assets-bar" class="icon-close"><svg class="ico"><use href="#i-close"/></svg></button></div>
+    <div class="bottom-head">
+      <svg class="ico"><use href="#i-assets"/></svg><span>Assets</span>
+      <button id="asset-import-btn" class="head-btn" title="Import file">＋</button>
+      <button id="asset-newfile-btn" class="head-btn" title="New file">▤+</button>
+      <button id="asset-newfolder-btn" class="head-btn" title="New folder">▣+</button>
+      <button data-hide="assets-bar" class="icon-close"><svg class="ico"><use href="#i-close"/></svg></button>
+    </div>
+    <div id="asset-crumb" class="asset-crumb"></div>
     <div id="assets-content" class="assets-content"></div>
+    <div id="asset-new-row" class="asset-new-row hidden">
+      <input id="asset-new-name" placeholder="tên file/folder" spellcheck="false"/>
+      <button id="asset-new-ok" class="btn primary">Tạo</button>
+      <button id="asset-new-cancel" class="btn">Hủy</button>
+    </div>
+    <input type="file" id="asset-import" multiple class="hidden"/>
   </section>
 
   <footer class="statusbar">
@@ -255,6 +268,11 @@
     </div>
     <div id="ne-status" class="ne-status">Click một output rồi click input để nối · kéo đầu node để di chuyển</div>
   </div>
+</div>
+
+<div id="asset-context" class="node-context hidden">
+  <button data-asset-ctx="open">Mở</button>
+  <button data-asset-ctx="delete" class="danger-item">Xóa</button>
 </div>
 
 <div id="node-context" class="node-context hidden">

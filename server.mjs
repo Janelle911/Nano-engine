@@ -119,22 +119,52 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    // Assets: liet ke / tao folder / ghi file / xoa / doc file (ho tro thu muc con)
     m = p.match(/^\/api\/assets\/([^/]+)$/);
-    if (m && req.method === "POST") {
+    if (m) {
       const id = safeId(m[1]);
-      const name = safeName(url.searchParams.get("name"));
-      if (!id || !name) return send(res, 400, { error: "invalid id/name" });
-      fs.mkdirSync(assetsDir(id), { recursive: true });
-      fs.writeFileSync(path.join(assetsDir(id), name), await readBody(req));
-      return send(res, 201, { ok: true, path: `assets/${name}` });
+      if (!id) return send(res, 400, { error: "invalid id" });
+      const root = assetsDir(id);
+      const relRaw = url.searchParams.get("path") || "";
+      const target = path.resolve(root, relRaw);
+      if (target !== root && !target.startsWith(root + path.sep)) return send(res, 403, { error: "forbidden" });
+
+      if (req.method === "GET") {
+        if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) return send(res, 200, { path: relRaw, entries: [] });
+        const entries = fs.readdirSync(target, { withFileTypes: true }).map((d) => {
+          const fp = path.join(target, d.name);
+          const st = fs.statSync(fp);
+          return { name: d.name, type: d.isDirectory() ? "folder" : "file", size: d.isDirectory() ? 0 : st.size, updated: st.mtime.toISOString() };
+        }).sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : a.type === "folder" ? -1 : 1));
+        return send(res, 200, { path: relRaw, entries });
+      }
+      if (req.method === "POST" && url.searchParams.get("folder") === "1") {
+        const name = safeName(url.searchParams.get("name"));
+        if (!name) return send(res, 400, { error: "invalid name" });
+        fs.mkdirSync(path.join(target, name), { recursive: true });
+        return send(res, 201, { ok: true });
+      }
+      if (req.method === "POST") {
+        const name = safeName(url.searchParams.get("name"));
+        if (!name) return send(res, 400, { error: "invalid name" });
+        fs.mkdirSync(target, { recursive: true });
+        fs.writeFileSync(path.join(target, name), await readBody(req));
+        return send(res, 201, { ok: true, path: path.posix.join(relRaw || "", name) });
+      }
+      if (req.method === "DELETE") {
+        if (!fs.existsSync(target) || target === root) return send(res, 404, { error: "not found" });
+        fs.rmSync(target, { recursive: true, force: true });
+        return send(res, 200, { ok: true });
+      }
     }
 
-    m = p.match(/^\/api\/assets\/([^/]+)\/([^/]+)$/);
+    m = p.match(/^\/api\/assets\/([^/]+)\/(.+)$/);
     if (m && req.method === "GET") {
-      const id = safeId(m[1]), name = safeName(m[2]);
-      const file = path.join(assetsDir(id || ""), name || "");
-      if (!id || !name || !fs.existsSync(file)) return send(res, 404, { error: "not found" });
-      return send(res, 200, fs.readFileSync(file), MIME[path.extname(name)] || "application/octet-stream");
+      const id = safeId(m[1]);
+      const root = assetsDir(id || "");
+      const file = path.resolve(root, decodeURIComponent(m[2]));
+      if (!id || !(file === root || file.startsWith(root + path.sep)) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, { error: "not found" });
+      return send(res, 200, fs.readFileSync(file), MIME[path.extname(file)] || "application/octet-stream");
     }
 
     m = p.match(/^\/api\/build\/([^/]+)$/);

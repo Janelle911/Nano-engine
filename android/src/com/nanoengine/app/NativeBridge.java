@@ -107,16 +107,74 @@ public class NativeBridge {
         try { return deleteRec(projectDir(id)); } catch (Exception e) { return false; }
     }
 
+    private File assetTarget(String id, String dir, String name) throws Exception {
+        File root = new File(projectDir(id), "assets");
+        root.mkdirs();
+        File target = new File(root, dir == null || dir.isEmpty() ? name : dir + "/" + name);
+        String rootPath = root.getCanonicalPath();
+        String targetPath = target.getCanonicalPath();
+        if (!targetPath.equals(rootPath) && !targetPath.startsWith(rootPath + File.separator)) throw new IllegalArgumentException("forbidden");
+        return target;
+    }
+
     @JavascriptInterface
-    public boolean writeAsset(String id, String name, String base64) {
+    public boolean writeAsset(String id, String dir, String name, String base64) {
         try {
-            if (name == null || !name.matches("[A-Za-z0-9._-]{1,120}")) return false;
-            File a = new File(projectDir(id), "assets");
-            a.mkdirs();
-            OutputStream out = new FileOutputStream(new File(a, name));
+            if (name == null || !name.matches("[A-Za-z0-9._ -]{1,120}")) return false;
+            File target = assetTarget(id, dir, name);
+            target.getParentFile().mkdirs();
+            OutputStream out = new FileOutputStream(target);
             out.write(Base64.decode(base64, Base64.DEFAULT));
             out.close();
             return true;
+        } catch (Exception e) { return false; }
+    }
+
+    @JavascriptInterface
+    public String listAssets(String id, String dir) {
+        try {
+            File root = new File(projectDir(id), "assets");
+            File target = dir == null || dir.isEmpty() ? root : new File(root, dir);
+            String rootPath = root.getCanonicalPath();
+            String targetPath = target.getCanonicalPath();
+            if (!targetPath.equals(rootPath) && !targetPath.startsWith(rootPath + File.separator)) return "[]";
+            if (!target.isDirectory()) return "[]";
+            File[] kids = target.listFiles();
+            if (kids == null) return "[]";
+            java.util.Arrays.sort(kids, new java.util.Comparator<File>() {
+                @Override public int compare(File a, File b) {
+                    if (a.isDirectory() != b.isDirectory()) return a.isDirectory() ? -1 : 1;
+                    return a.getName().compareToIgnoreCase(b.getName());
+                }
+            });
+            StringBuilder sb = new StringBuilder("[");
+            for (int i = 0; i < kids.length; i++) {
+                File f = kids[i];
+                if (i > 0) sb.append(',');
+                sb.append("{\"name\":\"").append(esc(f.getName())).append("\",\"type\":\"")
+                  .append(f.isDirectory() ? "folder" : "file").append("\",\"size\":").append(f.isDirectory() ? 0 : f.length())
+                  .append(",\"updated\":").append(f.lastModified()).append('}');
+            }
+            return sb.append(']').toString();
+        } catch (Exception e) { return "[]"; }
+    }
+
+    @JavascriptInterface
+    public boolean makeFolder(String id, String dir, String name) {
+        try {
+            File target = assetTarget(id, dir, name);
+            return target.mkdirs() || target.isDirectory();
+        } catch (Exception e) { return false; }
+    }
+
+    @JavascriptInterface
+    public boolean deleteAsset(String id, String path) {
+        try {
+            File root = new File(projectDir(id), "assets");
+            File target = new File(root, path);
+            String rootPath = root.getCanonicalPath();
+            if (!target.getCanonicalPath().startsWith(rootPath + File.separator)) return false;
+            return deleteRec(target);
         } catch (Exception e) { return false; }
     }
 

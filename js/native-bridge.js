@@ -67,15 +67,28 @@
           return resp(ok ? { ok: true } : { error: "not found" }, ok ? 200 : 404);
         }
       }
-      if ((m = path.match(/^\/api\/assets\/([^/?]+)(?:\?name=([^&]+))?$/)) && method === "POST") {
+      if ((m = path.match(/^\/api\/assets\/([^/?]+)(?:\?(.*))?$/))) {
         const id = decodeURIComponent(m[1]);
-        const name = decodeURIComponent(m[2] || "asset.bin");
-        const body = init.body;
-        const base64 = body instanceof ArrayBuffer || ArrayBuffer.isView(body)
-          ? toBase64(body)
-          : toBase64(await new Response(body).arrayBuffer());
-        const ok = NN.writeAsset(id, name, base64);
-        return resp(ok ? { ok: true, path: "assets/" + name } : { error: "write failed" }, ok ? 201 : 500);
+        const params = new URLSearchParams(m[2] || "");
+        const dir = params.get("path") || "";
+        if (method === "GET") return resp({ path: dir, entries: parse(NN.listAssets(id, dir)) });
+        if (method === "POST" && params.get("folder") === "1") {
+          const ok = NN.makeFolder(id, dir, params.get("name") || "folder");
+          return resp(ok ? { ok: true } : { error: "mkdir failed" }, ok ? 201 : 500);
+        }
+        if (method === "POST") {
+          const name = params.get("name") || "asset.bin";
+          const body = init.body;
+          const base64 = body instanceof ArrayBuffer || ArrayBuffer.isView(body)
+            ? toBase64(body)
+            : toBase64(await new Response(body).arrayBuffer());
+          const ok = NN.writeAsset(id, dir, name, base64);
+          return resp(ok ? { ok: true, path: (dir ? dir + "/" : "") + name } : { error: "write failed" }, ok ? 201 : 500);
+        }
+        if (method === "DELETE") {
+          const ok = NN.deleteAsset(id, dir);
+          return resp(ok ? { ok: true } : { error: "not found" }, ok ? 200 : 404);
+        }
       }
       if ((m = path.match(/^\/api\/build\/([^/]+)$/)) && method === "POST") {
         const file = NN.buildZip(decodeURIComponent(m[1]));

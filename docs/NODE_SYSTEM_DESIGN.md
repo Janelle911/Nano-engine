@@ -585,3 +585,22 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Properties panel grouped into Transform / Appearance / Widget /
   Placement with a header showing the selected element, instead of one
   undifferentiated field dump.
+
+## 32. Assets file manager (2026-12-06)
+
+- Assets bar is now a real file browser backed by the bridge (and by the
+  native bridge inside the APK): breadcrumb navigation, enter folder by
+  double-tap, up/back via breadcrumb, per-entry long-press menu with
+  Open/Delete, header actions Import file(s), New file, New folder.
+- Bridge endpoints: GET /api/assets/:id?path= lists a folder,
+  POST ?path=&name= writes a file, POST ?folder=1&name= creates a folder,
+  DELETE ?path= removes file/folder, GET /api/assets/:id/<nested path>
+  serves files. All paths are resolved and checked under the project's
+  assets directory.
+- Native side (APK) mirrors the same operations via NanoNative
+  (listAssets/makeFolder/deleteAsset/writeAsset) and stores them in
+  Documents/NanoEngine/projects/<id>/assets, served to the WebView by the
+  in-app local HTTP server (nested paths supported).
+- Regression note: the assets bar's file list is read from disk, so
+  files imported earlier through the old in-memory list remain only if
+  they were uploaded to the bridge.
