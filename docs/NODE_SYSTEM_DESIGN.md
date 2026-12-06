@@ -936,3 +936,17 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Keypad node input: tabs du lieu (Math/Text/Props/...) + panel dua len tren
   luoi phim, dau keypad sticky, kich thuoc gon hon, max-width 680px,
   max-height 64vh (80vh khi man hinh rat thap).
+
+## 61. Runner dong cho clone/delete + global graph khi mo local (2026-12-06)
+
+- Truoc day local graph runners chi duoc tao MOT lan (runnersSynced=true).
+  Clone tao giua luc choi (vd vien dan) khong co runner nen local graph
+  cua no khong chay (OnStart/Delay/DeleteSprite khong hoat dong).
+- Gio runner duoc dong bo TANG DAN theo tap key (node|graph): them runner
+  moi, bo runner cua node da xoa, khong reset state cua runner cu (OnStart
+  khong chay lai).
+- Khi editor dang mo local graph, global graph van duoc chay trong mot
+  runner rieng (global|<ten>) de su kien nhu OnJoystickChange khong bi tat.
+- Kiem chung: global OnStart -> CloneSpriteTo(Bullet, Player); Bullet local
+  OnStart -> Delay(0.2) -> DeleteSprite(self). Clone xuat hien va tu xoa sau
+  ~0.2s; khi mo local graph, global van tao clone.

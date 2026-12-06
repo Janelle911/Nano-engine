@@ -3891,10 +3891,12 @@ function tickExec(dtRaw, advance = true) {
   for (const n of editor.nodes) if (n.name === "OnUpdate") runExecFrom(n, "out", 0);
 }
 
-/* ---- Nhieu local graph chay dong thoi: moi graph mot Rete instance an ---- */
+/* ---- Nhieu graph chay dong thoi: moi graph mot Rete instance an ---- */
 const extraRunners = new Map();
 let runnersSynced = false;
 let runnersBuilding = false;
+let runnerSeq = 0;
+let lastRunnerKeys = "";
 
 function freshRunnerState() {
   return {
@@ -3905,7 +3907,7 @@ function freshRunnerState() {
 
 function withRunner(runner, fn) {
   if (!runner) return fn();
-  const saved = { editor, startedIds, pendingExec, loopStack, animLastFrame, nodeErrors, tryScopes, breakSignal, continueSignal, asyncErrorScope, activeLocalNodeId };
+  const saved = { editor, startedIds, pendingExec, loopStack, animLastFrame, nodeErrors, tryScopes, breakSignal, continueSignal, asyncErrorScope, activeLocalNodeId, activeGraphName };
   editor = runner.editor;
   startedIds = runner.state.startedIds;
   pendingExec = runner.state.pendingExec;
@@ -3917,41 +3919,62 @@ function withRunner(runner, fn) {
   continueSignal = false;
   asyncErrorScope = null;
   activeLocalNodeId = runner.ownerId;
+  if (runner.graphName) activeGraphName = runner.graphName;
   try {
     return fn();
   } finally {
-    ({ editor, startedIds, pendingExec, loopStack, animLastFrame, nodeErrors, tryScopes, breakSignal, continueSignal, asyncErrorScope, activeLocalNodeId } = saved);
+    ({ editor, startedIds, pendingExec, loopStack, animLastFrame, nodeErrors, tryScopes, breakSignal, continueSignal, asyncErrorScope, activeLocalNodeId, activeGraphName } = saved);
   }
+}
+
+/** Cac graph can chay song song ngoai editor chinh, theo key on dinh. */
+function runnerWanted() {
+  const wanted = new Map();
+  if (!engineRef) return wanted;
+  // Dang mo local graph trong editor: global graph van phai chay.
+  if (isLocalName(activeGraphName)) {
+    const gname = engineRef.scene.activeGraph && engineRef.scene.activeGraph !== "local" ? engineRef.scene.activeGraph : "main";
+    const gj = engineRef.scene.graphs?.[gname] || (gname === "main" ? engineRef.scene.graph : null);
+    if (gj && gj.nodes && Object.keys(gj.nodes).length) {
+      wanted.set("global|" + gname, { ownerId: null, graphName: gname, data: gj });
+    }
+  }
+  for (const node of engineRef.nodes) {
+    for (const [gname, gj] of Object.entries(node.localGraphs || {})) {
+      if (!gj || !gj.nodes || !Object.keys(gj.nodes).length) continue;
+      if (activeGraphName === "local:" + gname && activeLocalNodeId === node.id) continue; // dang mo trong editor chinh
+      wanted.set("local:" + node.id + "|" + gname, { ownerId: node.id, graphName: "local:" + gname, data: gj });
+    }
+  }
+  return wanted;
 }
 
 async function syncRunners() {
   if (runnersBuilding || !engineRef) return;
   runnersBuilding = true;
   try {
-    for (const r of extraRunners.values()) {
-      r.editor.clear();
+    const wanted = runnerWanted();
+    // Chi bo runner khong con can - runner cu giu nguyen state (OnStart khong chay lai).
+    for (const [key, r] of [...extraRunners]) {
+      if (wanted.has(key)) { wanted.delete(key); continue; }
+      try { r.editor.clear(); } catch {}
       r.host?.remove();
+      extraRunners.delete(key);
     }
-    extraRunners.clear();
     const mainComps = [...editor.components.values()];
-    for (const node of engineRef.nodes) {
-      const graphs = node.localGraphs || {};
-      for (const [gname, gj] of Object.entries(graphs)) {
-        if (!gj || !gj.nodes || !Object.keys(gj.nodes).length) continue;
-        if (activeGraphName === "local:" + gname && activeLocalNodeId === node.id) continue; // dang mo trong editor chinh
-        const host = document.createElement("div");
-        host.style.display = "none";
-        document.body.appendChild(host);
-        const ed = new NodeEditor("runner" + extraRunners.size + "@1.0.0", host);
-        for (const comp of mainComps) ed.register(comp);
-        const data = JSON.parse(JSON.stringify(gj));
-        data.id = ed.id; // Rete yeu cau id khop voi editor dich
-        await ed.fromJSON(data);
-        extraRunners.set(node.id + "|" + gname, { ownerId: node.id, editor: ed, host, state: freshRunnerState() });
-      }
+    for (const [key, item] of wanted) {
+      const host = document.createElement("div");
+      host.style.display = "none";
+      document.body.appendChild(host);
+      const ed = new NodeEditor("runner" + (runnerSeq++) + "@1.0.0", host);
+      for (const comp of mainComps) ed.register(comp);
+      const data = JSON.parse(JSON.stringify(item.data));
+      data.id = ed.id; // Rete yeu cau id khop voi editor dich
+      await ed.fromJSON(data);
+      extraRunners.set(key, { ownerId: item.ownerId, graphName: item.graphName, editor: ed, host, state: freshRunnerState() });
     }
   } catch (e) {
-    console.warn("[graph] không tạo được local runners:", e.message);
+    console.warn("[graph] không tạo được runners:", e.message);
   } finally {
     runnersBuilding = false;
     runnersSynced = true;
@@ -3959,7 +3982,11 @@ async function syncRunners() {
 }
 
 export function graphTick(dt) {
-  if (engineRef?.playing && !runnersSynced && !runnersBuilding) syncRunners();
+  if (engineRef?.playing) {
+    const keys = [...runnerWanted().keys()].sort().join(",");
+    if (keys !== lastRunnerKeys) { lastRunnerKeys = keys; runnersSynced = false; }
+    if (!runnersSynced && !runnersBuilding) syncRunners();
+  }
   try {
     tickExec(dt);
     for (const runner of extraRunners.values()) {
@@ -4205,7 +4232,14 @@ export function bindNodeEditorUI(onSave) {
   document.querySelectorAll("[data-ne-add]").forEach((b) => b.addEventListener("click", () => { addNodeFromUI(b.dataset.neAdd); }));
   window.__graphDump = () => editor.toJSON();
   window.__graphBB = () => ({ global: [...blackboard.global.entries()], local: [...blackboard.local.entries()] });
-  window.__graphDebug = () => ({ runners: [...extraRunners.entries()].map(([k, r]) => ({ k, nodes: r.editor.nodes.length, started: [...r.state.startedIds].length })), synced: runnersSynced, building: runnersBuilding });
+  window.__graphDebug = () => ({
+    time: +timeState.time.toFixed(3),
+    runners: [...extraRunners.entries()].map(([k, r]) => ({
+      k, nodes: r.editor.nodes.length, started: [...r.state.startedIds].length,
+      pending: r.state.pendingExec.map((p) => +((p.at - timeState.time).toFixed(3))),
+    })),
+    synced: runnersSynced, building: runnersBuilding,
+  });
   window.__graphUndo = graphUndo;
   window.__evalNum = evalNumberExpr;
   window.__graphRedo = graphRedo;
