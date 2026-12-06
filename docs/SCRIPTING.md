@@ -1,0 +1,147 @@
+# Scripting (JavaScript)
+
+Script là một đoạn JavaScript gắn vào node, chạy **mỗi frame khi game đang chạy**
+(play mode). Script lưu trong `scene.json`:
+
+```json
+{
+  "scripts": {
+    "wander": "n.x = Math.cos(time * 0.9) * 300;"
+  },
+  "nodes": [{ "id": "drone", "script": "wander" }]
+}
+```
+
+Node tham chiếu script theo tên (`node.script`). Cùng một script có thể gắn cho
+nhiều node.
+
+## Chữ ký hàm
+
+Mỗi script được biên dịch thành:
+
+```js
+function (n, dt, time, api, vars, engine) { "use strict"; /* code của bạn */ }
+```
+
+| Tham số | Ý nghĩa |
+|---|---|
+| `n` | Node đang gắn script (object sống của scene) |
+| `dt` | Delta time của frame, tính bằng giây (đã nhân time scale) |
+| `time` | Thời gian chạy game đã trôi qua, tính bằng giây |
+| `api` | Các hàm tiện ích (xem dưới) |
+| `vars` | Object bền theo từng node trong một lần chơi (state riêng của script) |
+| `engine` | Instance `Engine` (xem dưới) |
+
+## `api`
+
+| Hàm | Kết quả |
+|---|---|
+| `api.clamp(v, a, b)` | Kẹp `v` trong `[a, b]` |
+| `api.lerp(a, b, t)` | Nội suy tuyến tính `a → b` theo `t` |
+| `api.rand(min, max)` | Số ngẫu nhiên trong khoảng (mặc định 0..1) |
+| `api.wrap(v, min, max)` | Bọc vòng giá trị |
+| `api.toward(a, b, step)` | Tiến `a` về `b` tối đa `step` |
+
+## Node `n`
+
+Các trường hay dùng (sửa trực tiếp được):
+
+- `n.x`, `n.y` — toạ độ local
+- `n.rotation` — góc quay, **độ**
+- `n.scale`, `n.scaleX`, `n.scaleY`
+- `n.vx`, `n.vy` — vận tốc (engine tích phân sau khi script chạy)
+- `n.color`, `n.opacity`, `n.width`, `n.height`, `n.radius`
+- `n.id`, `n.name`, `n.kind`, `n.parent`, `n.world` (toạ độ world, tính lại mỗi frame)
+- `n._base` — trạng thái gốc của frame (x, y, scale, rotation…)
+
+Không nên thay cả object `n`; hãy sửa thuộc tính của nó.
+
+## `vars`
+
+State bền của script trong một lần chơi. `vars` được giữ qua các frame và reset
+khi dừng/chạy lại game.
+
+```js
+vars.frames = (vars.frames || 0) + 1;
+if (vars.frames % 60 === 0) console.log("1 giây trôi qua");
+```
+
+## `engine`
+
+Các API hay dùng:
+
+- `engine.getNode(id)` — tìm node theo id
+- `engine.nodes` / `engine.ordered` — danh sách node
+- `engine.scene` — scene hiện tại (ui, camera, scripts…)
+- `engine.view` — `{ x, y, zoom }` của camera
+- `engine.time`, `engine.playing`
+
+## Ví dụ
+
+Dao động theo sóng:
+
+```js
+vars.baseY = vars.baseY ?? n.y;
+n.y = vars.baseY + Math.sin(time * 2) * 20;
+n.rotation = Math.sin(time * 3) * 12;
+```
+
+Di chuyển vòng tròn (script `wander` thật trong `projects/orbit-demo`):
+
+```js
+const t = time;
+n.x = Math.cos(t * 0.9) * 300;
+n.y = Math.sin(t * 1.7) * 140;
+n.rotation = (t * 50) % 360;
+n.scale = 0.85 + 0.15 * Math.sin(t * 3);
+vars.frames = (vars.frames || 0) + 1;
+```
+
+Bám theo một node khác:
+
+```js
+const player = engine.getNode("player");
+if (player) {
+  n.x += (player.x - n.x) * Math.min(1, dt * 4);
+  n.y += (player.y - n.y) * Math.min(1, dt * 4);
+}
+```
+
+## Thứ tự chạy trong một frame
+
+1. Animation time
+2. Built-in behaviors (`bob`, `orbit`, `spin`…)
+3. **Scripts** (mỗi node một lần)
+4. Tích phân vận tốc / physics
+5. Particles
+6. Node graph (visual scripting)
+7. Camera follow
+
+## Lỗi script
+
+- Lỗi cú pháp: script không được biên dịch, hiện badge `⚠ script: SyntaxError`
+  trên topbar.
+- Lỗi runtime: bắt lại theo từng script, badge `⚠ script: <tên lỗi>` + log ở
+  Output/console; các script khác vẫn chạy tiếp.
+- Bấm badge để mở lại script đang lỗi.
+- Nếu node trỏ tới script không tồn tại: `script không tồn tại`.
+
+## Quản lý trong editor
+
+1. Chọn node → Inspector → mục **Script**.
+2. Chọn script có sẵn trong dropdown, hoặc **＋ New** để tạo mới.
+3. **✎ Edit** mở editor (có số dòng, vị trí con trỏ, Save/Delete).
+4. Tên script tự chuẩn hoá về `[A-Za-z0-9_]`; nếu để trống khi lưu lần đầu, tên
+   được lấy theo node đang chọn.
+5. Xoá script sẽ gỡ nó khỏi mọi node đang dùng.
+
+Script thuộc về scene nên được lưu cùng project (Export JSON/ZIP cũng mang theo).
+
+## Lưu ý
+
+- Script chạy ở **tầng engine**, nên đúng cả với renderer Native và Phaser.
+- Chạy đồng bộ mỗi frame: vòng lặp vô hạn sẽ treo game.
+- Không dùng `import`/`export`, không có module; code là thân hàm.
+- Hạn chế DOM trong script (game có thể chạy trong WebView nhưng không nên phụ thuộc).
+- Script khác với node **Source** trong graph: Source là JS có cổng vào/ra, chạy
+  như một node của graph; script là code gắn vào object và chạy mỗi frame.

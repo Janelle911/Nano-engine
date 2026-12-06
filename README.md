@@ -38,3 +38,9 @@ game-engine-prototype/
   projects/           saved projects (scene.json)
   docs/               design notes
 ```
+
+## Docs
+
+- [Scripting (JavaScript)](docs/SCRIPTING.md)
+- [Node system design](docs/NODE_SYSTEM_DESIGN.md)
+- [Input system plan](docs/MAX2D_INPUT_SYSTEM_PLAN.md)
