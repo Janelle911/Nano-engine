@@ -937,12 +937,14 @@ export class Engine {
   _computeWorld() {
     for (const n of this.ordered) {
       const p = n.parent?.world || IDENTITY;
-      const r = (n.rotation || 0) * DEG, c = Math.cos(r), s = Math.sin(r);
+      // Vi tri local nam trong khong gian cua PARENT: chi xoay theo rotation cua parent.
+      // Rotation cua chinh node chi xoay hinh cua no quanh tam, khong doi vi tri.
+      const pr = (p.r || 0) * DEG, pc = Math.cos(pr), ps = Math.sin(pr);
       const nsx = (n.scaleX ?? n.scale ?? 1) * (p.sx ?? p.s);
       const nsy = (n.scaleY ?? n.scale ?? 1) * (p.sy ?? p.s);
       n.world = {
-        x: p.x + ((n.x || 0) * c - (n.y || 0) * s) * p.s,
-        y: p.y + ((n.x || 0) * s + (n.y || 0) * c) * p.s,
+        x: p.x + ((n.x || 0) * pc - (n.y || 0) * ps) * p.s,
+        y: p.y + ((n.x || 0) * ps + (n.y || 0) * pc) * p.s,
         r: (p.r || 0) + (n.rotation || 0),
         s: (nsx + nsy) / 2,
         sx: nsx,

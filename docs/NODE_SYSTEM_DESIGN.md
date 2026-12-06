@@ -846,3 +846,11 @@ from the original press point; starting a pinch cancels the long-press timer.
 
 - Them Arcsin, Arccos, Arctan (radian, cung nhom Math voi Sin/Cos/Tan).
   Arcsin/Arccos clamp input ve [-1, 1].
+
+## 52. Fix pivot khi rotate node (2026-12-06)
+
+- _computeWorld dung nham rotation cua chinh node de xoay vi tri cua no
+  quanh goc parent => sprite quay quanh goc thay vi tam.
+- Sua: vi tri local chi chiu rotation cua PARENT (p.r), con rotation cua
+  node chi ap cho hinh cua no quanh tam. Test: node (200,0) rot 90 van o
+  world (200,0); con cua no local (50,0) thanh world (200,50).
