@@ -1834,7 +1834,18 @@ export class Engine {
     ctx.scale(this.view.zoom, this.view.zoom);
     if (this.showGrid) this._drawGrid();
     const drawList = [...this.ordered].sort((a, b) => (a.z || 0) - (b.z || 0));
-    for (const n of drawList) this._drawNode(n);
+    // Culling: bo qua node ngoai khung nhin (tru node fixed vi ve theo toa do man hinh)
+    const vz = this.view.zoom || 1;
+    const vcx = -this.view.x / vz, vcy = -this.view.y / vz;
+    const vhw = this.w / 2 / vz, vhh = this.h / 2 / vz;
+    for (const n of drawList) {
+      if (n.bodyType !== "fixed") {
+        const wp = n.world || { x: n.x || 0, y: n.y || 0 };
+        const br = this._boundsRadius(n) + 80;
+        if (Math.abs(wp.x - vcx) > vhw + br || Math.abs(wp.y - vcy) > vhh + br) continue;
+      }
+      this._drawNode(n);
+    }
     if (this.selectedId && !this.playing) this._drawSelection(this.getNode(this.selectedId));
     if (!this.playing && this.dropTargetId && this.dropTargetId !== this.selectedId) this._drawSelection(this.getNode(this.dropTargetId), "#ffa94d");
     ctx.restore();

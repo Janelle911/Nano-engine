@@ -900,3 +900,12 @@ from the original press point; starting a pinch cancels the long-press timer.
 - CloneSprite va CloneSpriteTo co them input VX/VY. Velocity duoc engine tich
   hop moi frame (khong can OnUpdate); neu template la static/fixed thi clone
   bo bodyType de van di chuyen.
+
+## 57. Rendering: parity Phaser + culling (2026-12-06)
+
+- Phaser renderer: node screen-space (HUD label, panel, text input) ve tren UI
+  camera; particles; nine-slice cho sprite khong crop (ghep 9 texture/Image vi
+  NineSlice cua Phaser chi chay WebGL, con renderer la Canvas).
+- Culling theo khung nhin o ca Canvas2D (Engine.render) va Phaser renderer:
+  node ngoai view (kem margin bounds) khong duoc ve; node screen/fixed giu lai.
+  Test: orbit-demo 16 node -> 15 ve binh thuong, 0 khi view ra xa 100000.

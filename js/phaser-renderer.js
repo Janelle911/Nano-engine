@@ -21,6 +21,7 @@ let frames = 0;
 
 const nodeEntries = new Map();
 const uiEntries = new Map();
+const screenEntries = new Map();
 
 const DEG = Math.PI / 180;
 
@@ -77,9 +78,37 @@ function nodeEntry(n) {
   const img = phScene.add.image(0, 0, "__ph").setVisible(false);
   container.add([gfx, img, txt]);
   worldLayer.add(container);
-  e = { container, gfx, img, txt };
+  e = { container, gfx, img, txt, nineImgs: null };
   nodeEntries.set(n.id, e);
   return e;
+}
+
+const nineTexCache = new Map();
+
+/** Cat texture thanh 9 manh theo nine {l,t,r,b}; cache theo url + kich thuoc bien. */
+function nineTextures(url, img, nine) {
+  const l = Math.max(0, nine.l || 0), t = Math.max(0, nine.t || 0);
+  const rr = Math.max(0, nine.r || 0), bb = Math.max(0, nine.b || 0);
+  const W = img.naturalWidth, H = img.naturalHeight;
+  if (l + rr >= W || t + bb >= H) return null;
+  const cacheKey = url + "|" + l + "," + t + "," + rr + "," + bb;
+  if (nineTexCache.has(cacheKey)) return nineTexCache.get(cacheKey);
+  const xs = [0, l, W - rr], ys = [0, t, H - bb];
+  const ws = [l, W - l - rr, rr], hs = [t, H - t - bb, bb];
+  const keys = [];
+  for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) {
+    const sw = ws[col], sh = hs[row];
+    if (sw <= 0 || sh <= 0) { keys.push(null); continue; }
+    const key = "nine:" + cacheKey + ":" + row + col;
+    if (!phScene.textures.exists(key)) {
+      const tex = phScene.textures.createCanvas(key, sw, sh);
+      tex.getContext().drawImage(img, xs[col], ys[row], sw, sh, 0, 0, sw, sh);
+      tex.refresh();
+    }
+    keys.push(key);
+  }
+  nineTexCache.set(cacheKey, keys);
+  return keys;
 }
 
 function drawNode(g, n) {
@@ -160,9 +189,18 @@ function drawFrame() {
   cam.scrollY = -(eng.view.y + (eng.camFx?.shakeY || 0)) / eng.view.zoom - h / 2;
   cam.setBackgroundColor(eng.scene.background || "#0d1018");
 
+  // Culling theo khung nhin (giu node screen/fixed luon ve)
+  const z = eng.view.zoom || 1;
+  const cx = -eng.view.x / z, cy = -eng.view.y / z;
+  const halfW = w / 2 / z, halfH = h / 2 / z;
+
   const seen = new Set();
   for (const n of eng.ordered) {
     if (!n.world || n.screen || n.visible === false) continue;
+    if (n.bodyType !== "fixed") {
+      const br = (eng._boundsRadius ? eng._boundsRadius(n) : 100) + 80;
+      if (Math.abs(n.world.x - cx) > halfW + br || Math.abs(n.world.y - cy) > halfH + br) continue;
+    }
     seen.add(n.id);
     const e = nodeEntry(n);
     e.container.setPosition(n.world.x, n.world.y)
@@ -178,7 +216,7 @@ function drawFrame() {
         .setFontSize(n.fontSize || 22).setFontStyle("600");
     } else e.txt.setVisible(false);
 
-    // sprite / animated
+    // sprite / animated (ho tro nine-slice cho sprite khong crop)
     let url = null;
     if (n.kind === "sprite") url = n.asset;
     else if (n.kind === "animated") {
@@ -186,13 +224,48 @@ function drawFrame() {
       const idx = eng._animFrameIndex(n);
       if (idx >= 0) url = clip.frames[idx];
     }
-    const key = url ? textureFor(url) : null;
+    const img = url ? eng._loadImage(url) : null;
+    const key = img && img.complete && img.naturalWidth ? textureFor(url) : null;
     if (key) {
-      e.img.setVisible(true).setTexture(key);
-      const dw = n.width || e.img.width || 64;
-      const dh = n.height || e.img.height || 64;
-      e.img.setDisplaySize(dw, dh);
-      e.img.setFlip(n.flipH ? true : false, n.flipV ? true : false);
+      const dw = n.width || img.naturalWidth || 64;
+      const dh = n.height || img.naturalHeight || 64;
+      let usedNine = false;
+      if (n.nine && n.kind === "sprite") {
+        const r = eng._spriteRect(img, n);
+        const full = r.sx === 0 && r.sy === 0 && r.sw === img.naturalWidth && r.sh === img.naturalHeight;
+        if (full) {
+          const l = n.nine.l || 0, t = n.nine.t || 0, rr = n.nine.r || 0, bb = n.nine.b || 0;
+          const keys = nineTextures(url, img, n.nine);
+          if (keys) {
+            if (!e.nineImgs) {
+              e.nineImgs = [];
+              for (let i = 0; i < 9; i++) {
+                const im = phScene.add.image(0, 0, "__ph").setOrigin(0, 0).setVisible(false);
+                e.container.add(im);
+                e.nineImgs.push(im);
+              }
+            }
+            const xs = [-dw / 2, -dw / 2 + l, dw / 2 - rr];
+            const ys = [-dh / 2, -dh / 2 + t, dh / 2 - bb];
+            const ws = [l, dw - l - rr, rr];
+            const hs = [t, dh - t - bb, bb];
+            for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) {
+              const im = e.nineImgs[row * 3 + col];
+              const key = keys[row * 3 + col];
+              if (!key || ws[col] <= 0 || hs[row] <= 0) { im.setVisible(false); continue; }
+              im.setVisible(true).setTexture(key).setPosition(xs[col], ys[row]).setDisplaySize(ws[col], hs[row]);
+            }
+            usedNine = true;
+          }
+        }
+      }
+      if (e.nineImgs && !usedNine) for (const im of e.nineImgs) im.setVisible(false);
+      if (usedNine) e.img.setVisible(false);
+      else {
+        e.img.setVisible(true).setTexture(key);
+        e.img.setDisplaySize(dw, dh);
+        e.img.setFlip(n.flipH ? true : false, n.flipV ? true : false);
+      }
     } else e.img.setVisible(false);
   }
   for (const [id, e] of nodeEntries) {
@@ -201,7 +274,61 @@ function drawFrame() {
   }
 
   drawUI(eng);
+  drawScreenNodes(eng);
   drawCameraFx(eng);
+}
+
+/* ---- Node screen-space (HUD label, panel, text input) ---- */
+function screenEntry(n) {
+  let e = screenEntries.get(n.id);
+  if (e) return e;
+  const container = phScene.add.container(0, 0);
+  const gfx = phScene.add.graphics();
+  const txt = phScene.add.text(0, 0, "", { fontFamily: "system-ui, sans-serif", fontSize: "14px", color: "#e8edf7" });
+  container.add([gfx, txt]);
+  uiLayer.add(container);
+  e = { container, gfx, txt };
+  screenEntries.set(n.id, e);
+  return e;
+}
+
+function drawScreenNodes(eng) {
+  const seen = new Set();
+  for (const n of eng.nodes) {
+    if (!n.screen || n.visible === false) continue;
+    seen.add(n.id);
+    const e = screenEntry(n);
+    const x = n.x || 0, y = n.y || 0;
+    e.gfx.clear();
+    e.txt.setVisible(false);
+    if (n.kind === "textinput") {
+      const tw = n.width || 200, th = n.height || 36;
+      e.container.setPosition(x, y);
+      e.gfx.fillStyle(colorNum(n.color, 0x121722), n.opacity ?? 0.95);
+      e.gfx.fillRoundedRect(0, 0, tw, th, 8);
+      e.gfx.lineStyle(1.5, eng._focusedInput === n.id ? 0x7cf7c4 : 0x2a3553, 1);
+      e.gfx.strokeRoundedRect(0, 0, tw, th, 8);
+      e.txt.setVisible(true).setText(n.value ? String(n.value) : (n.placeholder || "Nhập..."))
+        .setColor(n.value ? "#e8edf7" : "#5d6b85").setFontSize(n.fontSize || 14)
+        .setOrigin(0, 0.5).setPosition(10, th / 2 + 1);
+    } else if (n.kind === "panel") {
+      e.container.setPosition(x, y);
+      e.gfx.fillStyle(colorNum(n.color, 0x121722), n.opacity ?? 0.85);
+      e.gfx.fillRoundedRect(0, 0, n.width || 160, n.height || 60, n.radius ?? 8);
+    } else {
+      const fs = n.fontSize || 14;
+      const tx = n.align === "right" ? eng.w - x : x;
+      const ty = n.anchor === "bottom" ? eng.h - y - fs : y;
+      e.container.setPosition(tx, ty);
+      e.txt.setVisible(true).setText(n.text || "").setColor(n.color || "#e8edf7")
+        .setFontSize(fs).setFontStyle("600").setOrigin(0, 0);
+    }
+  }
+  for (const [id, e] of screenEntries) {
+    if (seen.has(id)) continue;
+    e.container.destroy();
+    screenEntries.delete(id);
+  }
 }
 
 function drawCameraFx(eng) {
@@ -356,6 +483,8 @@ export async function attachPhaser(engine) {
     frames,
     nodes: nodeEntries.size,
     ui: uiEntries.size,
+    screen: screenEntries.size,
+    nine: [...nodeEntries.values()].filter((e) => e.nineImgs && e.nineImgs.some((im) => im.visible)).length,
     worldChildren: worldLayer?.list?.length ?? -1,
     sceneActive: phScene?.sys?.isActive?.() ?? null,
     loopRunning: game?.loop?.running ?? null,
@@ -380,6 +509,8 @@ export function detachPhaser() {
   resizeBound = false;
   nodeEntries.clear();
   uiEntries.clear();
+  screenEntries.clear();
+  nineTexCache.clear();
   if (game) { try { game.destroy(true); } catch {} }
   game = null; phScene = null; uiCam = null; worldLayer = null; uiLayer = null; fxGfx = null;
   if (phCanvas) { phCanvas.remove(); phCanvas = null; }
