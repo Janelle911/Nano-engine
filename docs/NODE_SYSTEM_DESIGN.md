@@ -637,3 +637,10 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Create project modal with two render modes: Native (Canvas 2D, current)
   and Phaser 3 (stored as `scene._meta.mode`, coming in a later update).
   The editor's project modal has the same mode select.
+
+## 35. APK starts at Home and keeps navigation inside the WebView (2026-12-06)
+
+- MainActivity loads /home.html on launch (LocalServer serves home.html at /).
+- A WebViewClient keeps 127.0.0.1/localhost/file navigation inside the
+  WebView; only external URLs leave to the system browser. Without it every
+  Home <-> Editor link was handed to Chrome.

@@ -13,8 +13,10 @@ import android.util.Log;
 import android.webkit.ConsoleMessage;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 
 public class MainActivity extends Activity {
     private static final int REQ_FILE = 1;
@@ -54,11 +56,24 @@ public class MainActivity extends Activity {
             }
         });
         webView.addJavascriptInterface(new NativeBridge(this), "NanoNative");
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri u = request.getUrl();
+                String host = u.getHost();
+                // Giu moi dieu huong noi bo (home <-> editor) trong WebView; link ngoai mo trinh duyet.
+                if ("127.0.0.1".equals(host) || "localhost".equals(host) || "file".equals(u.getScheme())) return false;
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, u));
+                } catch (Exception ignored) {}
+                return true;
+            }
+        });
         setContentView(webView);
         try {
             server = new LocalServer(getAssets(), NativeBridge.storageRoot(this));
             server.start();
-            webView.loadUrl("http://127.0.0.1:" + server.getPort() + "/index.html");
+            webView.loadUrl("http://127.0.0.1:" + server.getPort() + "/home.html");
         } catch (Exception e) {
             Log.e("NanoEngine", "local server failed, fallback to file://", e);
             webView.loadUrl("file:///android_asset/index.html");

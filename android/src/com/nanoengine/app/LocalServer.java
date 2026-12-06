@@ -75,7 +75,7 @@ public class LocalServer {
                 }
             }
         } else {
-            String rel = path.equals("/") ? "index.html" : path.substring(1);
+            String rel = path.equals("/") ? "home.html" : path.substring(1);
             try {
                 data = readAll(assets.open(rel));
                 type = mime(rel);
