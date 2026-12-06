@@ -926,3 +926,13 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Nho vay trong local graph (vd vien dan) co the tu xoa bang DeleteSprite
   ma khong can nhap ten. Test: Bullet co local graph OnStart -> DeleteSprite
   tu xoa chinh no, node khac (Keeper) con nguyen.
+
+## 60. Fix local graph "mat het" + keypad layout (2026-12-06)
+
+- switchGraphFile khong con ghi scene.activeGraph = "local" khi mo local
+  graph. Truoc day lan mo project sau se nap graph ten "local" (rong) =>
+  tuong nhu mat het du lieu. loadProjectGraph/openNodeEditor cung guard
+  gia tri "local" cu va sua ve "main".
+- Keypad node input: tabs du lieu (Math/Text/Props/...) + panel dua len tren
+  luoi phim, dau keypad sticky, kich thuoc gon hon, max-width 680px,
+  max-height 64vh (80vh khi man hinh rat thap).

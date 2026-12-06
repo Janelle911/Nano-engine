@@ -794,3 +794,17 @@ body.child-mode #game-canvas{cursor:crosshair}
 .ne-tab.active{background:#1d2a44;border-color:#2a3553;color:#cfe3ff}
 .ne-keypad-panel{display:flex;gap:5px;overflow-x:auto;flex-wrap:nowrap;min-height:28px;align-items:center;padding-bottom:2px}
 .ne-keypad-empty{font-size:11px;color:var(--muted)}
+
+/* Keypad gon hon, dau keypad luon hien */
+.ne-keypad{left:50%;right:auto;transform:translateX(-50%);width:100%;max-width:680px;max-height:64vh;border:1px solid var(--line);border-bottom:0;border-radius:10px 10px 0 0;padding:8px 10px 10px;gap:5px}
+.ne-keypad-head{position:sticky;top:0;z-index:2;background:#0f1420;padding-bottom:2px}
+.ne-keypad-grid{gap:4px}
+.ne-key{min-height:32px;padding:6px 0;font:13px ui-monospace,monospace}
+.ne-keypad-expr{padding:6px 8px;font-size:12px}
+.ne-keypad-done{padding:6px 12px}
+.ne-tab{padding:2px 8px}
+.ne-keypad-panel{min-height:26px}
+@media (max-height:420px){
+  .ne-keypad{max-height:80vh}
+  .ne-key{min-height:26px;padding:3px 0;font-size:12px}
+}

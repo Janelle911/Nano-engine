@@ -253,7 +253,9 @@ export async function loadProjectGraph() {
   graphUndoStack.length = 0;
   graphRedoStack.length = 0;
   activeLocalNodeId = null;
-  activeGraphName = engineRef.scene.activeGraph || "main";
+  if (engineRef.scene.activeGraph === "local") engineRef.scene.activeGraph = "main";
+  const savedGraph = engineRef.scene.activeGraph;
+  activeGraphName = savedGraph || "main";
   startedIds.clear();
   animLastFrame.clear();
   pendingExec.length = 0;
@@ -281,7 +283,9 @@ export async function switchGraphFile(name) {
   }
   if (!isLocalName(name)) activeLocalNodeId = null;
   activeGraphName = name;
-  engineRef.scene.activeGraph = isLocalName(name) ? "local" : name;
+  // Local graph chi la ngu canh xem: khong ghi de activeGraph cua project
+  // (truoc day ghi "local" lam lan mo sau nap nham graph rong).
+  if (!isLocalName(name)) engineRef.scene.activeGraph = name;
   startedIds.clear();
   animLastFrame.clear();
   pendingExec.length = 0;
@@ -2119,13 +2123,13 @@ function buildKeypad() {
       <button id="ne-keypad-done" class="ne-keypad-done">DONE</button>
     </div>
     <div class="ne-keypad-eq">= <span id="ne-keypad-result">…</span></div>
-    <div class="ne-keypad-grid">
-      ${KEYPAD_KEYS.map((k) => `<button class="ne-key" data-k="${k}">${k}</button>`).join("")}
-    </div>
     <div class="ne-keypad-tabs">
       ${KEYPAD_TABS.map(([id, label]) => `<button class="ne-tab ${id === keypadTab ? "active" : ""}" data-tab="${id}">${label}</button>`).join("")}
     </div>
-    <div class="ne-keypad-panel" id="ne-keypad-panel"></div>`;
+    <div class="ne-keypad-panel" id="ne-keypad-panel"></div>
+    <div class="ne-keypad-grid">
+      ${KEYPAD_KEYS.map((k) => `<button class="ne-key" data-k="${k}">${k}</button>`).join("")}
+    </div>`;
   document.body.appendChild(keypad);
   keypad.addEventListener("pointerdown", (e) => e.stopPropagation());
   keypad.addEventListener("click", (e) => {
@@ -3993,7 +3997,7 @@ export function openNodeEditor(localNodeId = null, localGraph = "main") {
   buildLibrary();
   readyPromise = (async () => {
     try {
-      if (!localTarget() && engineRef?.scene?.activeGraph) activeGraphName = engineRef.scene.activeGraph;
+      if (!localTarget() && engineRef?.scene?.activeGraph && engineRef.scene.activeGraph !== "local") activeGraphName = engineRef.scene.activeGraph;
       const savedGraph = graphJsonFor(activeGraphName);
       const savedJson = JSON.stringify(savedGraph || {});
       const keepCurrent = editor.nodes.length > 0 && graphDirty && savedJson === lastGraphJson;
