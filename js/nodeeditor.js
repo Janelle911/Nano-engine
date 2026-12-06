@@ -2163,11 +2163,14 @@ function renderKeypadTab() {
     const layouts = listUILayouts();
     for (const l of layouts) parts.push(chip('getUI("' + l.id + '")', "UI · " + l.name));
     const act = engineRef?.scene?._activeUI || layouts[0]?.id || "main";
-    for (const u of (engineRef?.scene?.ui || []).slice(0, 40)) {
-      parts.push(chip('uiValue("' + u.id + '")', "Value · " + (u.name || u.type)));
-      if (u.text !== undefined) parts.push(chip('uiText("' + u.id + '")', "Text · " + (u.name || u.type)));
-      parts.push(chip('getUI("' + act + '").getX("' + u.id + '")', "X · " + (u.name || u.type)));
-      parts.push(chip('getUI("' + act + '").getY("' + u.id + '")', "Y · " + (u.name || u.type)));
+    for (const u of (engineRef?.scene?.ui || []).slice(0, 20)) {
+      const label = u.name || u.type;
+      parts.push(chip('uiValue("' + u.id + '")', "Value · " + label));
+      if (u.text !== undefined) parts.push(chip('uiText("' + u.id + '")', "Text · " + label));
+      parts.push(chip('getUI("' + act + '").getX("' + u.id + '")', "X · " + label));
+      parts.push(chip('getUI("' + act + '").getY("' + u.id + '")', "Y · " + label));
+      parts.push(chip('getUI("' + act + '").getDistance("' + u.id + '")', "Dist · " + label));
+      parts.push(chip('getUI("' + act + '").getAngle("' + u.id + '")', "Angle · " + label));
     }
   }
   box.innerHTML = parts.join("") || `<span class="ne-keypad-empty">Chưa có dữ liệu</span>`;
