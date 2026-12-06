@@ -3290,6 +3290,7 @@ function cloneEngineNode(src, x, y, deg, extra = {}) {
   copy.id = "n" + Math.random().toString(36).slice(2, 9);
   copy.name = (src.name || "Sprite") + " copy";
   copy._runtime = true;
+  delete copy.template; // clone la vat the that trong world
   copy.x = x;
   copy.y = y;
   copy.rotation = deg || 0;
@@ -3942,6 +3943,7 @@ function runnerWanted() {
     }
   }
   for (const node of engineRef.nodes) {
+    if (node.template) continue; // template chi de clone, khong chay graph
     for (const [gname, gj] of Object.entries(node.localGraphs || {})) {
       if (!gj || !gj.nodes || !Object.keys(gj.nodes).length) continue;
       if (activeGraphName === "local:" + gname && activeLocalNodeId === node.id) continue; // dang mo trong editor chinh

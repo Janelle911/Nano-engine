@@ -128,6 +128,7 @@ function renderTree() {
         : `<span class="tree-caret-spacer"></span>`}
       ${icon(ICONS[n.kind] || "i-group")}
       <span class="name">${esc(n.name || n.kind)}</span>
+      ${n.template ? `<span class="tag">template</span>` : ""}
       ${n._runtime ? `<span class="tag runtime">clone</span>` : ""}
       ${(n.behaviors || []).length ? `<span class="tag">${n.behaviors.length}</span>` : ""}
     </div>`).join("");
@@ -211,6 +212,7 @@ function renderInspector() {
       <option value="">— none —</option>
       ${engine.nodes.filter((o) => o.id !== n.id && !["screen", "panel"].includes(o.kind) && !isDescendantOf(o, n)).map((o) => `<option value="${esc(o.id)}" ${n.parentId === o.id ? "selected" : ""}>${esc(o.name || o.id)}</option>`).join("")}
     </select></label>
+    <label class="field"><span>Template (chỉ để clone)</span><input type="checkbox" id="node-template" ${n.template ? "checked" : ""}></label>
     ${!["screen", "panel"].includes(n.kind) ? `<label class="field"><span>Body</span><select id="node-bodytype">
       <option value="">— none —</option>
       ${["fixed", "static", "dynamic"].map((t) => `<option value="${t}" ${(n.bodyType || "") === t ? "selected" : ""}>${t}</option>`).join("")}
@@ -393,6 +395,12 @@ function renderInspector() {
   if (graphSel) graphSel.addEventListener("change", (e) => {
     n.graph = e.target.value || undefined;
     renderInspector();
+  });
+  const templateCb = $("#node-template");
+  if (templateCb) templateCb.addEventListener("change", (e) => {
+    n.template = e.target.checked || undefined;
+    renderTree();
+    engine.render();
   });
   document.querySelectorAll("[data-open-local]").forEach((b) => b.addEventListener("click", () => openNodeEditor(n.id, b.dataset.openLocal)));
   document.querySelectorAll("[data-del-local]").forEach((b) => b.addEventListener("click", () => { deleteLocalGraph(n.id, b.dataset.delLocal); renderInspector(); }));

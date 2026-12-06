@@ -915,7 +915,7 @@ export class Engine {
 
   pick(sx, sy, exclude = null) {
     const p = this.screenToWorld(sx, sy);
-    const list = [...this.nodes].filter((n) => n.world && n.kind !== "screen" && n.visible !== false && (!exclude || !exclude.has(n.id))).sort((a, b) => (b.z || 0) - (a.z || 0));
+    const list = [...this.nodes].filter((n) => n.world && n.kind !== "screen" && n.visible !== false && !n.template && (!exclude || !exclude.has(n.id))).sort((a, b) => (b.z || 0) - (a.z || 0));
     for (const n of list) {
       const w = n.world;
       const dx = p.x - w.x, dy = p.y - w.y;
@@ -937,16 +937,17 @@ export class Engine {
     const ctxObj = { dt, time: this.time, engine: this };
 
     for (const n of this.nodes) {
+      if (n.template) continue;
       if (n.kind === "animated" && !n._animPaused) n._animTime = (n._animTime || 0) + dt;
     }
     for (const n of this.nodes) {
-      if (n._dragging) continue;
+      if (n._dragging || n.template) continue;
       if (!n._base) this.snapshotBase(n);
       for (const b of n.behaviors || []) BEHAVIORS[b]?.(n, ctxObj);
     }
 
     for (const n of this.nodes) {
-      if (n._dragging || !n.script) continue;
+      if (n._dragging || n.template || !n.script) continue;
       const fn = this.scripts.get(n.script);
       if (!fn) { this._reportScriptError(n.script, new Error("script không tồn tại")); continue; }
       if (!n._vars) n._vars = {};
@@ -955,7 +956,7 @@ export class Engine {
     }
 
     for (const n of this.nodes) {
-      if (n._dragging) continue;
+      if (n._dragging || n.template) continue;
       if (n.bodyType === "fixed" || n.bodyType === "static") continue;
       if (n.bodyType === "dynamic" || n.dynamic) n.vy = (n.vy || 0) + (this.scene.gravityY ?? 800) * (n.gravityScale ?? 1) * dt;
       const vx = n.vx || 0, vy = n.vy || 0;
@@ -988,16 +989,16 @@ export class Engine {
       }
     }
     for (const n of this.nodes) {
-      if (n.kind === "particles" && !n._dragging) this._updateParticles(n, dt);
+      if (n.kind === "particles" && !n._dragging && !n.template) this._updateParticles(n, dt);
     }
     this.hooks.onGraphTick?.(dt);
     this._updateCameraFx(dt);
     this._computeWorld();
     if (this.playing) this._detectCollisions();
 
-    const camNode = this.nodes.find((n) => n.kind === "camera2d");
+    const camNode = this.nodes.find((n) => n.kind === "camera2d" && !n.template);
     const followNode = this.camFollowId ? this.getNode(this.camFollowId) : null;
-    const target = followNode || camNode || this.nodes.find((n) => (n.behaviors || []).includes("followCamera"));
+    const target = followNode || camNode || this.nodes.find((n) => !n.template && (n.behaviors || []).includes("followCamera"));
     if (target?.world && !this._panOverride) {
       const k = Math.min(1, dt * 5);
       this.view.x += (-target.world.x * this.view.zoom - this.view.x) * k;
@@ -1072,7 +1073,7 @@ export class Engine {
 
   _drawNode(n) {
     const w = n.world;
-    if (!w || n.screen || n.visible === false) return;
+    if (!w || n.screen || n.visible === false || n.template) return;
     const { ctx } = this;
     if (n.bodyType === "fixed") {
       ctx.save();
@@ -1198,7 +1199,7 @@ export class Engine {
   }
 
   _drawScreenNode(n) {
-    if (n.visible === false) return;
+    if (n.visible === false || n.template) return;
     const { ctx } = this;
     ctx.save();
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -1433,7 +1434,7 @@ export class Engine {
   }
 
   _detectCollisions() {
-    const cols = this.nodes.filter((n) => n.world && !n.screen && (n.kind === "area" || n.kind === "shapeCollision" || n.kind === "circleCollision" || n.collider === true));
+    const cols = this.nodes.filter((n) => n.world && !n.screen && !n.template && (n.kind === "area" || n.kind === "shapeCollision" || n.kind === "circleCollision" || n.collider === true));
     const cur = new Map();
     for (let i = 0; i < cols.length; i++) {
       for (let j = i + 1; j < cols.length; j++) {

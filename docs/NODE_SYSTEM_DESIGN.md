@@ -958,3 +958,14 @@ from the original press point; starting a pinch cancels the long-press timer.
   neu selection bi xoa => khong con thay node da bi xoa tren cay.
 - Node clone duoc danh dau _runtime (khong serialize) va hien tag "clone"
   trong scene tree, phan biet voi sprite chinh (template).
+
+## 63. Template node (chi de clone) (2026-12-06)
+
+- Inspector co checkbox "Template (chi de clone)". Node template:
+  khong ve, khong chay behavior/script/velocity/particles, khong collision,
+  khong lam camera target, khong hit-test, khong chay local graph.
+- CloneSprite/CloneSpriteTo van tim thay template theo ten; clone KHONG ke
+  thua template (delete copy.template) nen chay binh thuong.
+- Nho vay bullet template khong bi local graph cua no tu xoa, van clone
+  duoc sau nay. Test: template OnStart->Delay(0.2)->DeleteSprite(self);
+  template con nguyen sau 1s trong khi clone tu xoa.

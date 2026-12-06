@@ -196,7 +196,7 @@ function drawFrame() {
 
   const seen = new Set();
   for (const n of eng.ordered) {
-    if (!n.world || n.screen || n.visible === false) continue;
+    if (!n.world || n.screen || n.visible === false || n.template) continue;
     if (n.bodyType !== "fixed") {
       const br = (eng._boundsRadius ? eng._boundsRadius(n) : 100) + 80;
       if (Math.abs(n.world.x - cx) > halfW + br || Math.abs(n.world.y - cy) > halfH + br) continue;
@@ -295,7 +295,7 @@ function screenEntry(n) {
 function drawScreenNodes(eng) {
   const seen = new Set();
   for (const n of eng.nodes) {
-    if (!n.screen || n.visible === false) continue;
+    if (!n.screen || n.visible === false || n.template) continue;
     seen.add(n.id);
     const e = screenEntry(n);
     const x = n.x || 0, y = n.y || 0;
