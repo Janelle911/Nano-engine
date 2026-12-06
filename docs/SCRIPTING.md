@@ -75,6 +75,7 @@ function (n, dt, time, api, vars, engine) { "use strict"; /* code của bạn */
 | `api.joystick(idOrName)` | `{ x, y, pressed }` của joystick (hoặc `null`) |
 | `api.hide(idOrName)` | Ẩn UI element hoặc sprite theo id/tên |
 | `api.show(idOrName)` | Hiện lại UI element hoặc sprite |
+| `api.getUI(layout)` | Helper cho layout: `getX/getY/getWidth/getHeight/getDistance/getAngle(el)` và `getJoyX/getJoyY/getJoyDistance/getJoyAngle(el)` cho joystick |
 
 ### Object trong scene
 

@@ -721,12 +721,27 @@ export class Engine {
     const findEl = (k) => elems().find((u) => u.id === k || u.name === k)
       || (sc.ui || []).find((u) => u.id === k || u.name === k) || null;
     const rectOf = (u) => this._uiRect(u);
+    const joyOf = (k) => {
+      const u = findEl(k);
+      return u && u.type === "joystick" ? (u.stick || { x: 0, y: 0 }) : null;
+    };
     return {
       layout: lay,
       elements: elems(),
       get: findEl,
       getX: (k) => { const u = findEl(k); return u ? rectOf(u).cx : 0; },
       getY: (k) => { const u = findEl(k); return u ? rectOf(u).cy : 0; },
+      getWidth: (k) => { const u = findEl(k); return u ? (u.w || 120) * (u.scale ?? 1) : 0; },
+      getHeight: (k) => { const u = findEl(k); return u ? (u.h || 48) * (u.scale ?? 1) : 0; },
+      // Joystick: gia tri stick -1..1, do lon 0..1, goc do 0..360
+      getJoyX: (k) => joyOf(k)?.x ?? 0,
+      getJoyY: (k) => joyOf(k)?.y ?? 0,
+      getJoyDistance: (k) => { const st = joyOf(k); return st ? Math.min(1, Math.hypot(st.x || 0, st.y || 0)) : 0; },
+      getJoyAngle: (k) => {
+        const st = joyOf(k);
+        if (!st) return 0;
+        return ((Math.atan2(st.y || 0, st.x || 0) * 180 / Math.PI) + 360) % 360;
+      },
       // 2 element: khoang cach giua chung; 1 element: do dai stick (joystick) hoac khoang cach tu goc man hinh
       getDistance: (a, b) => {
         const ua = findEl(a);

@@ -895,7 +895,8 @@ from the original press point; starting a pinch cancels the long-press timer.
   getAngle(a,b?). 2 tham so = giua 2 element; 1 tham so: joystick -> do dai
   / goc cua stick, element khac -> khoang cach / goc tu goc man hinh.
   Co trong script api.getUI(...) va bieu thuc node input; tab UI chen san chip
-  getUI("layout").getX/Y/Distance/Angle("id").
+  getUI("layout").getX/Y/Width/Height/Distance/Angle("id") va
+  getJoyX/Y/Distance/Angle("id") cho joystick.
 - CloneSprite va CloneSpriteTo co them input VX/VY. Velocity duoc engine tich
   hop moi frame (khong can OnUpdate); neu template la static/fixed thi clone
   bo bodyType de van di chuyen.

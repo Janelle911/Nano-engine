@@ -2169,8 +2169,16 @@ function renderKeypadTab() {
       if (u.text !== undefined) parts.push(chip('uiText("' + u.id + '")', "Text · " + label));
       parts.push(chip('getUI("' + act + '").getX("' + u.id + '")', "X · " + label));
       parts.push(chip('getUI("' + act + '").getY("' + u.id + '")', "Y · " + label));
+      parts.push(chip('getUI("' + act + '").getWidth("' + u.id + '")', "W · " + label));
+      parts.push(chip('getUI("' + act + '").getHeight("' + u.id + '")', "H · " + label));
       parts.push(chip('getUI("' + act + '").getDistance("' + u.id + '")', "Dist · " + label));
       parts.push(chip('getUI("' + act + '").getAngle("' + u.id + '")', "Angle · " + label));
+      if (u.type === "joystick") {
+        parts.push(chip('getUI("' + act + '").getJoyX("' + u.id + '")', "JoyX · " + label));
+        parts.push(chip('getUI("' + act + '").getJoyY("' + u.id + '")', "JoyY · " + label));
+        parts.push(chip('getUI("' + act + '").getJoyDistance("' + u.id + '")', "JoyDist · " + label));
+        parts.push(chip('getUI("' + act + '").getJoyAngle("' + u.id + '")', "JoyAngle · " + label));
+      }
     }
   }
   box.innerHTML = parts.join("") || `<span class="ne-keypad-empty">Chưa có dữ liệu</span>`;
