@@ -61,6 +61,7 @@ public class MainActivity extends Activity {
             }
         });
         webView.addJavascriptInterface(new NativeBridge(this), "NanoNative");
+        applyOrientation();
         seedBundledProject();
         seedSampleProjects();
         webView.setWebViewClient(new WebViewClient() {
@@ -101,6 +102,17 @@ public class MainActivity extends Activity {
         } else if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_STORAGE);
         }
+    }
+
+    /** Huong man hinh do luc build APK quyet dinh (assets/bundled-project/orientation.txt). */
+    private void applyOrientation() {
+        try {
+            java.io.InputStream in = getAssets().open("bundled-project/orientation.txt");
+            String s = new String(LocalServer.readAll(in), "UTF-8").trim();
+            in.close();
+            if ("landscape".equals(s)) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            else if ("portrait".equals(s)) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+        } catch (Exception ignored) {}
     }
 
     /** Neu APK duoc dong goi kem project (assets/bundled-project) thi chep vao bo nho mot lan. */

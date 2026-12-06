@@ -46,7 +46,7 @@ public final class ApkBuilder {
 
     private ApkBuilder() {}
 
-    public static Result build(File templateApk, byte[] sceneJson, File projectAssetsDir,
+    public static Result build(File templateApk, byte[] sceneJson, File projectAssetsDir, String orientation,
                                File keystoreFile, String storePass, String keyAlias, String keyPass,
                                File outApk, Progress cb) throws Exception {
         if (cb == null) cb = new Progress() { public void onProgress(int p, String s) {} };
@@ -100,6 +100,9 @@ public final class ApkBuilder {
             long pos = dataEnd;
 
             pos += writeEntry(os, "assets/bundled-project/scene.json", sceneJson, pos, newCd);
+            if (orientation != null && !orientation.isEmpty()) {
+                pos += writeEntry(os, "assets/bundled-project/orientation.txt", orientation.getBytes("UTF-8"), pos, newCd);
+            }
 
             if (projectAssetsDir != null && projectAssetsDir.isDirectory()) {
                 List<File> files = new ArrayList<>();

@@ -22,7 +22,7 @@ const run = async (cmd, args, opts) => {
   }
 };
 
-export async function buildProjectApk({ root, projectId, onProgress = () => {} }) {
+export async function buildProjectApk({ root, projectId, orientation = "landscape", onProgress = () => {} }) {
   const log = (msg, percent) => onProgress({ message: msg, percent });
   const projectDir = path.join(root, "projects", projectId);
   if (!fs.existsSync(path.join(projectDir, "scene.json"))) throw new Error("Project không tồn tại");
@@ -58,6 +58,7 @@ export async function buildProjectApk({ root, projectId, onProgress = () => {} }
   const sceneText = fs.readFileSync(path.join(projectDir, "scene.json"), "utf8")
     .split(`/api/assets/${projectId}/`).join("/api/assets/bundled/");
   fs.writeFileSync(path.join(bundled, "scene.json"), sceneText);
+  fs.writeFileSync(path.join(bundled, "orientation.txt"), orientation === "portrait" ? "portrait" : "landscape");
   const projectAssets = path.join(projectDir, "assets");
   if (fs.existsSync(projectAssets)) fs.cpSync(projectAssets, path.join(bundled, "assets"), { recursive: true });
   log("Đã đóng gói project", 45);

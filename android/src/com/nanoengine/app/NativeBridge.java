@@ -290,7 +290,7 @@ public class NativeBridge {
     /* ---------------- Build APK trong app (apksig, khong can build-tools) ---------------- */
 
     @JavascriptInterface
-    public String startApkBuild(final String projectId) {
+    public String startApkBuild(final String projectId, final String orientation) {
         final String jobId = "apk" + System.currentTimeMillis();
         final JSONObject job = new JSONObject();
         try {
@@ -305,7 +305,7 @@ public class NativeBridge {
             @Override
             public void run() {
                 try {
-                    buildApkJob(projectId, job);
+                    buildApkJob(projectId, orientation, job);
                     synchronized (job) {
                         job.put("done", true);
                         job.put("percent", 100);
@@ -332,7 +332,7 @@ public class NativeBridge {
         synchronized (job) { return job.toString(); }
     }
 
-    private void buildApkJob(String projectId, JSONObject job) throws Exception {
+    private void buildApkJob(String projectId, String orientation, JSONObject job) throws Exception {
         File proj = projectDir(projectId);
         File sceneFile = new File(proj, "scene.json");
         if (!sceneFile.isFile()) throw new IOException("Project không tồn tại");
@@ -355,6 +355,7 @@ public class NativeBridge {
                 ensureTemplate(),
                 text.getBytes("UTF-8"),
                 new File(proj, "assets"),
+                "portrait".equals(orientation) ? "portrait" : "landscape",
                 keystore, "android", "androiddebugkey", "android",
                 out,
                 new ApkBuilder.Progress() {

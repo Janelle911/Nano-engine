@@ -12,6 +12,7 @@ let menuTarget = null;
 let renameTarget = null;
 let buildTarget = null;
 let buildPoll = null;
+let buildOrientation = "landscape";
 
 function toast(msg, isError = false) {
   const el = $("#toast");
@@ -153,6 +154,15 @@ $("#project-menu").querySelectorAll("[data-act]").forEach((b) => b.addEventListe
   }
 }));
 
+function setBuildOrientation(o) {
+  buildOrientation = o === "portrait" ? "portrait" : "landscape";
+  $("#build-orient-landscape").classList.toggle("active", buildOrientation === "landscape");
+  $("#build-orient-portrait").classList.toggle("active", buildOrientation === "portrait");
+}
+
+$("#build-orient-landscape").addEventListener("click", () => setBuildOrientation("landscape"));
+$("#build-orient-portrait").addEventListener("click", () => setBuildOrientation("portrait"));
+
 function openBuildModal(target) {
   buildTarget = target;
   $("#build-project-name").textContent = target.id;
@@ -170,7 +180,7 @@ $("#build-confirm").addEventListener("click", async () => {
   if (!buildTarget) return;
   const nn = window.NanoNative;
   if (nn && typeof nn.startApkBuild === "function") {
-    startNativeApkBuild(buildTarget.id);
+    startNativeApkBuild(buildTarget.id, buildOrientation);
     return;
   }
   $("#build-error").textContent = "";
@@ -178,7 +188,10 @@ $("#build-confirm").addEventListener("click", async () => {
   $("#build-progress-wrap").classList.remove("hidden");
   $("#build-result").classList.add("hidden");
   try {
-    const r = await fetch(`${BRIDGE}/api/apk/${encodeURIComponent(buildTarget.id)}`, { method: "POST" });
+    const r = await fetch(`${BRIDGE}/api/apk/${encodeURIComponent(buildTarget.id)}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orientation: buildOrientation }),
+    });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || "Không bắt đầu được build");
     if (buildPoll) clearInterval(buildPoll);
@@ -207,7 +220,7 @@ function startNativeWebBuild(target) {
   }
 }
 
-function startNativeApkBuild(projectId) {
+function startNativeApkBuild(projectId, orientation) {
   $("#build-error").textContent = "";
   $("#build-confirm").disabled = true;
   $("#build-progress-wrap").classList.remove("hidden");
@@ -216,7 +229,7 @@ function startNativeApkBuild(projectId) {
   $("#build-status").textContent = "0% · Bắt đầu…";
   $("#build-log").textContent = "";
   try {
-    const job = window.NanoNative.startApkBuild(projectId);
+    const job = window.NanoNative.startApkBuild(projectId, orientation || "landscape");
     if (buildPoll) clearInterval(buildPoll);
     buildPoll = setInterval(() => pollNativeBuild(job), 300);
     pollNativeBuild(job);

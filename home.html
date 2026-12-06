@@ -36,6 +36,13 @@
       <div class="modal-head"><b>Build APK</b><button class="icon-close" data-close="build-modal">×</button></div>
       <div class="form">
         <div class="build-target">Project: <b id="build-project-name">—</b></div>
+        <div class="orient-row">
+          <span class="orient-label">Hướng màn hình</span>
+          <div class="orient-btns">
+            <button type="button" id="build-orient-landscape" class="orient-btn active">Ngang</button>
+            <button type="button" id="build-orient-portrait" class="orient-btn">Dọc</button>
+          </div>
+        </div>
         <div class="build-note">APK được đóng gói từ template NanoEngine (web shell + engine có sẵn). Muốn đổi tên app, package hay icon thì chỉnh APK sau khi build bằng APKEditor (hoặc công cụ tương tự).</div>
         <div id="build-progress-wrap" class="hidden">
           <div class="progress"><div id="build-progress" class="progress-fill"></div></div>

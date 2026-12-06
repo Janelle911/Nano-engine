@@ -789,3 +789,13 @@ from the original press point; starting a pinch cancels the long-press timer.
   /api/assets/<id>/..., tu gan Phaser renderer neu scene._meta.mode = phaser,
   con lai dung Canvas2D.
 - Web build standalone van bundle js/player.js nhu cu.
+
+## 46. Chon huong man hinh khi build APK (2026-12-06)
+
+- Modal Build APK co 2 nut: Ngang (landscape) / Doc (portrait). Lua chon
+  duoc ghi vao `assets/bundled-project/orientation.txt` trong APK.
+- MainActivity doc file nay luc khoi dong va goi setRequestedOrientation voi
+  SENSOR_LANDSCAPE / SENSOR_PORTRAIT (xoay duoc ca hai chieu). Khong can sua
+  AndroidManifest hay aapt2.
+- Ap dung cho ca build qua bridge (build-apk.mjs) va build trong app
+  (NativeBridge.startApkBuild(id, orientation)).
