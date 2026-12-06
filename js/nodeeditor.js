@@ -3289,6 +3289,7 @@ function cloneEngineNode(src, x, y, deg, extra = {}) {
   const copy = JSON.parse(JSON.stringify(rest));
   copy.id = "n" + Math.random().toString(36).slice(2, 9);
   copy.name = (src.name || "Sprite") + " copy";
+  copy._runtime = true;
   copy.x = x;
   copy.y = y;
   copy.rotation = deg || 0;
@@ -3304,6 +3305,7 @@ function cloneEngineNode(src, x, y, deg, extra = {}) {
   engineRef.nodes.push(copy);
   engineRef._index();
   engineRef._clearBaseAll();
+  engineRef.hooks?.onNodesChanged?.(engineRef);
   return copy;
 }
 

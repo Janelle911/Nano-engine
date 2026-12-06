@@ -554,6 +554,7 @@ export class Engine {
     this._index();
     this._clearBaseAll();
     this.select(n.id);
+    this.hooks.onNodesChanged?.(this);
     return n;
   }
 
@@ -600,6 +601,7 @@ export class Engine {
     }
     if (doomed.has(this.selectedId)) this.selectedId = null;
     this._index();
+    this.hooks.onNodesChanged?.(this);
   }
 
   getGameCameraZoom() {
@@ -900,7 +902,7 @@ export class Engine {
   step(dt = 1 / 60) { this.update(dt); this.render(); }
 
   serialize() {
-    const clean = ({ _base, _init, parent, world, _vars, _animTime, _animPaused, _parts, _emit, ...rest }) => rest;
+    const clean = ({ _base, _init, parent, world, _vars, _animTime, _animPaused, _parts, _emit, _runtime, ...rest }) => rest;
     return JSON.stringify({ ...this.scene, nodes: this.nodes.map(clean) }, null, 2);
   }
 

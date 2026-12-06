@@ -950,3 +950,11 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Kiem chung: global OnStart -> CloneSpriteTo(Bullet, Player); Bullet local
   OnStart -> Delay(0.2) -> DeleteSprite(self). Clone xuat hien va tu xoa sau
   ~0.2s; khi mo local graph, global van tao clone.
+
+## 62. Scene tree cap nhat khi chay + tag clone (2026-12-06)
+
+- Engine.addNode/removeNode goi hooks.onNodesChanged; cloneEngineNode cung
+  vay. Editor (khi playing) refresh scene tree (throttle 120ms) va inspector
+  neu selection bi xoa => khong con thay node da bi xoa tren cay.
+- Node clone duoc danh dau _runtime (khong serialize) va hien tag "clone"
+  trong scene tree, phan biet voi sprite chinh (template).

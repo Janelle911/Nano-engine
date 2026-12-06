@@ -42,6 +42,16 @@ const engine = new Engine(canvas, {
     try { return !!(await (await fetch(`${BRIDGE}/api/fs/${encodeURIComponent(currentProject)}?op=exists&path=${encodeURIComponent(rel)}`)).json()).exists; } catch { return false; }
   },
   onUIHover: (id, phase) => uiEvent(phase, id),
+  onNodesChanged: () => {
+    if (!engine.playing) return;
+    if (window.__treeRefreshTimer) return;
+    window.__treeRefreshTimer = setTimeout(() => {
+      window.__treeRefreshTimer = null;
+      if (!engine.playing) return;
+      renderTree();
+      if (!engine.selectedId) renderInspector();
+    }, 120);
+  },
   onLoadScene: (target) => loadSceneByName(target),
   getCurrentScene: () => {
     const s = sceneLibrary.find((x) => x.id === activeSceneId);
@@ -118,6 +128,7 @@ function renderTree() {
         : `<span class="tree-caret-spacer"></span>`}
       ${icon(ICONS[n.kind] || "i-group")}
       <span class="name">${esc(n.name || n.kind)}</span>
+      ${n._runtime ? `<span class="tag runtime">clone</span>` : ""}
       ${(n.behaviors || []).length ? `<span class="tag">${n.behaviors.length}</span>` : ""}
     </div>`).join("");
 

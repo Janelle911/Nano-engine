@@ -808,3 +808,4 @@ body.child-mode #game-canvas{cursor:crosshair}
   .ne-keypad{max-height:80vh}
   .ne-key{min-height:26px;padding:3px 0;font-size:12px}
 }
+.tree-row .tag.runtime{color:#ffd166;background:#2a2414}
