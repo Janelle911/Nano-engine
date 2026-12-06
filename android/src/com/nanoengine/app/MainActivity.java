@@ -11,6 +11,11 @@ import android.os.Environment;
 import android.provider.Settings;
 import android.util.Log;
 import android.webkit.ConsoleMessage;
+import java.io.File;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -56,6 +61,7 @@ public class MainActivity extends Activity {
             }
         });
         webView.addJavascriptInterface(new NativeBridge(this), "NanoNative");
+        seedBundledProject();
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -73,7 +79,8 @@ public class MainActivity extends Activity {
         try {
             server = new LocalServer(getAssets(), NativeBridge.storageRoot(this));
             server.start();
-            webView.loadUrl("http://127.0.0.1:" + server.getPort() + "/home.html");
+            boolean hasBundled = new File(new File(NativeBridge.storageRoot(this), "projects"), "bundled/scene.json").exists();
+            webView.loadUrl("http://127.0.0.1:" + server.getPort() + (hasBundled ? "/index.html?project=bundled" : "/home.html"));
         } catch (Exception e) {
             Log.e("NanoEngine", "local server failed, fallback to file://", e);
             webView.loadUrl("file:///android_asset/index.html");
@@ -93,6 +100,36 @@ public class MainActivity extends Activity {
         } else if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_STORAGE);
         }
+    }
+
+    /** Neu APK duoc dong goi kem project (assets/bundled-project) thi chep vao bo nho mot lan. */
+    private void seedBundledProject() {
+        try {
+            File dest = new File(new File(NativeBridge.storageRoot(this), "projects"), "bundled");
+            if (new File(dest, "scene.json").exists()) return;
+            String[] top = getAssets().list("bundled-project");
+            if (top == null || top.length == 0) return;
+            dest.mkdirs();
+            copyAssetTree("bundled-project", dest);
+        } catch (Exception e) {
+            android.util.Log.w("NanoEngine", "seed bundled project failed", e);
+        }
+    }
+
+    private void copyAssetTree(String src, File dst) throws Exception {
+        String[] kids = getAssets().list(src);
+        if (kids == null || kids.length == 0) {
+            InputStream in = getAssets().open(src);
+            OutputStream out = new FileOutputStream(dst);
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            in.close();
+            out.close();
+            return;
+        }
+        dst.mkdirs();
+        for (String kid : kids) copyAssetTree(src + "/" + kid, new File(dst, kid));
     }
 
     @Override

@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { buildProjectApk } from "./build-apk.mjs";
 
 const exec = promisify(execFile);
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -78,6 +79,8 @@ const MIME = {
   ".json": "application/json; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg",
   ".svg": "image/svg+xml", ".zip": "application/zip", ".wasm": "application/wasm",
 };
+
+const apkJobs = new Map();
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
@@ -181,6 +184,43 @@ const server = http.createServer(async (req, res) => {
       const file = path.resolve(root, decodeURIComponent(m[2]));
       if (!id || !(file === root || file.startsWith(root + path.sep)) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, { error: "not found" });
       return send(res, 200, fs.readFileSync(file), MIME[path.extname(file)] || "application/octet-stream");
+    }
+
+    // Build APK cho project (chay o bridge, co tien trinh)
+    m = p.match(/^\/api\/apk\/([^/]+)$/);
+    if (m && req.method === "POST") {
+      const id = safeId(m[1]);
+      if (!id || !fs.existsSync(scenePath(id))) return send(res, 404, { error: "project not found" });
+      const body = JSON.parse((await readBody(req)).toString("utf8") || "{}");
+      const jobId = "job" + Math.random().toString(36).slice(2, 10);
+      const job = { id: jobId, project: id, percent: 0, stage: "Bắt đầu…", log: [], done: false, error: null, apkName: null, size: 0, packageName: body.packageName || "" };
+      apkJobs.set(jobId, job);
+      buildProjectApk({
+        root: ROOT, projectId: id,
+        appName: body.appName || id,
+        packageName: body.packageName || ("com.nanoengine." + id.replace(/[^a-z0-9]/gi, "").toLowerCase()),
+        iconDataUrl: body.iconDataUrl || "",
+        onProgress: ({ message, percent }) => { job.stage = message; job.percent = percent; job.log.push(`${percent}% ${message}`); },
+      }).then((r) => { Object.assign(job, r, { done: true, percent: 100, stage: "Hoàn tất" }); })
+        .catch((e) => { job.done = true; job.error = String(e.message || e); job.stage = "Lỗi"; console.error("[apk build]", e); });
+      return send(res, 202, { job: jobId });
+    }
+
+    m = p.match(/^\/api\/apk\/job\/([^/]+)$/);
+    if (m && req.method === "GET") {
+      const job = apkJobs.get(m[1]);
+      if (!job) return send(res, 404, { error: "job not found" });
+      return send(res, 200, job);
+    }
+
+    m = p.match(/^\/api\/apk\/([^/]+)\/file$/);
+    if (m && req.method === "GET") {
+      const id = safeId(m[1]);
+      const name = safeName(url.searchParams.get("name"));
+      const file = path.join(projectDir(id || ""), "build", name || "");
+      if (!id || !name || !fs.existsSync(file)) return send(res, 404, { error: "not found" });
+      res.writeHead(200, { "Content-Type": "application/vnd.android.package-archive", "Content-Disposition": `attachment; filename="${name}"`, "Content-Length": fs.statSync(file).size });
+      return fs.createReadStream(file).pipe(res);
     }
 
     // File trong project (khong chi assets): doc/ghi/xoa/liet ke

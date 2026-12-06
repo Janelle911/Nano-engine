@@ -27,6 +27,30 @@
     <button data-act="rename">Đổi tên</button>
     <button data-act="export-json">Export JSON</button>
     <button data-act="export-zip">Export ZIP</button>
+    <button data-act="build">Build APK…</button>
+  </div>
+
+  <div id="build-modal" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-head"><b>Build APK</b><button class="icon-close" data-close="build-modal">×</button></div>
+      <div class="form">
+        <div class="build-target">Project: <b id="build-project-name">—</b></div>
+        <input id="build-app-name" placeholder="Tên app" spellcheck="false" />
+        <input id="build-package" placeholder="com.example.game" spellcheck="false" />
+        <label class="mode build-icon-row">
+          <img id="build-icon-preview" class="build-icon-preview hidden" alt="icon" />
+          <span><b>Icon app</b><small>PNG/JPG tuỳ chọn · nếu không có dùng icon mặc định</small></span>
+          <input type="file" id="build-icon" accept="image/*" />
+        </label>
+        <div id="build-progress-wrap" class="hidden">
+          <div class="progress"><div id="build-progress" class="progress-fill"></div></div>
+          <div id="build-status" class="build-status"></div>
+          <pre id="build-log" class="build-log"></pre>
+        </div>
+        <div id="build-result" class="build-result hidden"></div>
+      </div>
+      <div class="modal-foot"><span id="build-error" class="err"></span><button id="build-confirm" class="btn primary">Build APK</button></div>
+    </div>
   </div>
 
   <div id="create-modal" class="modal hidden">

@@ -644,3 +644,23 @@ from the original press point; starting a pinch cancels the long-press timer.
 - A WebViewClient keeps 127.0.0.1/localhost/file navigation inside the
   WebView; only external URLs leave to the system browser. Without it every
   Home <-> Editor link was handed to Chrome.
+
+## 36. Build APK per project from Home (2026-12-06)
+
+- Home project menu has "Build APK…": app name, package name and an optional
+  icon are configurable; a progress bar, live stage log and a download link
+  are shown while the bridge builds.
+- The bridge (server.mjs) runs build-apk.mjs: copies the web shell and the
+  project (scene.json + assets) into a fresh APK, writes the manifest with the
+  chosen package/app name/icon, then runs aapt2, javac, d8, zipalign and
+  apksigner (debug keystore). Jobs report percent/stage/log via
+  POST /api/apk/:id and GET /api/apk/job/:job; the result is served by
+  GET /api/apk/:id/file?name=.
+- The bundled project is seeded on first launch to
+  Documents/NanoEngine/projects/bundled and the app opens it directly
+  (index.html?project=bundled); asset URLs in the scene are rewritten from
+  the source project id to "bundled" at build time.
+- Icon handling: an icon that crashes aapt2 (some exotic PNGs) is dropped
+  automatically and the build continues without it, with a log message.
+- Building inside the installed APK is not possible (no Android toolchain
+  there); the UI explains this when NanoNative is present.
