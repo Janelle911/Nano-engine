@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NanoEngine — Projects</title>
+  <link rel="stylesheet" href="./css/home.css" />
+</head>
+<body>
+  <div class="home">
+    <header class="home-top">
+      <div class="home-brand"><span class="mark">◈</span> NanoEngine <small>projects</small></div>
+      <div class="home-actions">
+        <span id="bridge-badge" class="badge">bridge…</span>
+        <button id="btn-new-project" class="btn primary">＋ New project</button>
+      </div>
+    </header>
+    <main class="home-main">
+      <div id="storage-path" class="storage-path"></div>
+      <div id="project-grid" class="project-grid"></div>
+      <div id="home-empty" class="home-empty hidden">Chưa có project nào · bấm “New project” để bắt đầu</div>
+    </main>
+    <div id="toast" class="toast hidden"></div>
+  </div>
+
+  <div id="project-menu" class="ctx hidden">
+    <button data-act="rename">Đổi tên</button>
+    <button data-act="export-json">Export JSON</button>
+    <button data-act="export-zip">Export ZIP</button>
+  </div>
+
+  <div id="create-modal" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-head"><b>Tạo project</b><button class="icon-close" data-close="create-modal">×</button></div>
+      <div class="form">
+        <input id="new-project-name" placeholder="tên_project" spellcheck="false" />
+        <div class="mode-title">Chế độ render</div>
+        <label class="mode"><input type="radio" name="mode" value="native" checked /><span><b>Native · Canvas 2D</b><small>Engine hiện tại — chạy được ngay</small></span></label>
+        <label class="mode"><input type="radio" name="mode" value="phaser" /><span><b>Phaser 3 · Web</b><small>Sẽ có ở bản cập nhật sau</small></span></label>
+      </div>
+      <div class="modal-foot"><span id="create-error" class="err"></span><button id="create-confirm" class="btn primary">Tạo project</button></div>
+    </div>
+  </div>
+
+  <div id="rename-modal" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-head"><b>Đổi tên project</b><button class="icon-close" data-close="rename-modal">×</button></div>
+      <div class="form"><input id="rename-input" spellcheck="false" /></div>
+      <div class="modal-foot"><span id="rename-error" class="err"></span><button id="rename-confirm" class="btn primary">Lưu</button></div>
+    </div>
+  </div>
+
+  <script src="./js/native-bridge.js"></script>
+  <script type="module" src="./js/home.js"></script>
+</body>
+</html>

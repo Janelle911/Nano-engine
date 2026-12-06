@@ -65,7 +65,7 @@
 
 <div id="app">
   <header class="topbar">
-    <div class="brand"><span class="mark">◈</span> NanoEngine <small>editor</small></div>
+    <div class="brand"><a href="./home.html" class="home-link" title="Về Home">⌂</a><span class="mark">◈</span> NanoEngine <small>editor</small></div>
 
     <nav class="menubar">
       <div class="menu-wrap">
@@ -352,6 +352,10 @@
     <div class="menu-label">Tạo project mới</div>
     <div class="script-bar">
       <input id="project-name-input" placeholder="ten_project" spellcheck="false" />
+      <select id="project-mode">
+        <option value="native">Native · Canvas 2D</option>
+        <option value="phaser">Phaser 3 · sắp có</option>
+      </select>
       <button id="project-create" class="btn primary">Create</button>
     </div>
     <div id="project-error" class="script-error"></div>

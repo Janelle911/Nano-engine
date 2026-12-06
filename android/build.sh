@@ -12,7 +12,7 @@ rm -rf "$OUT/assets" "$OUT/gen" "$OUT/classes" "$OUT/dex" "$OUT"/*.apk "$OUT/res
 mkdir -p "$OUT/assets" "$OUT/gen" "$OUT/classes" "$OUT/dex"
 
 # 1) Web app -> assets (APK chay index.html tu assets qua local server)
-cp -r ../index.html ../css ../js "$OUT/assets/"
+cp -r ../index.html ../home.html ../css ../js "$OUT/assets/"
 
 # 2) Resources
 aapt2 compile --dir res -o "$OUT/res.zip"

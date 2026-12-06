@@ -1,0 +1,179 @@
+/**
+ * Home screen: danh sach project + tao moi (2 che do render) + doi ten/export.
+ * Dung cung API voi editor (server.mjs hoac cau noi native trong APK).
+ */
+const BRIDGE = window.__bridgeUrl || "http://127.0.0.1:8125";
+const $ = (sel) => document.querySelector(sel);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+let projects = [];
+let bridgeOnline = false;
+let menuTarget = null;
+let renameTarget = null;
+
+function toast(msg, isError = false) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.className = "toast" + (isError ? " error" : "");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.add("hidden"), 3200);
+}
+
+function fmtDate(ms) {
+  if (!ms) return "";
+  const d = new Date(Number(ms) || ms);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
+}
+
+async function loadProjects() {
+  const badge = $("#bridge-badge");
+  try {
+    const r = await fetch(`${BRIDGE}/api/projects`);
+    const j = await r.json();
+    projects = j.projects || [];
+    bridgeOnline = true;
+    badge.textContent = "bridge: online";
+    badge.className = "badge online";
+    // doc mode cua tung project (scene._meta.mode)
+    await Promise.all(projects.map(async (p) => {
+      try {
+        const scene = await (await fetch(`${BRIDGE}/api/projects/${encodeURIComponent(p.id)}`)).json();
+        p.mode = scene?._meta?.mode || "native";
+      } catch { p.mode = "native"; }
+    }));
+  } catch (err) {
+    projects = [];
+    bridgeOnline = false;
+    badge.textContent = "bridge: offline";
+    badge.className = "badge offline";
+  }
+  renderProjects();
+}
+
+function renderProjects() {
+  const grid = $("#project-grid");
+  const empty = $("#home-empty");
+  const storage = $("#storage-path");
+  if (storage) storage.textContent = bridgeOnline ? `Lưu tại: ${BRIDGE}` : "Bridge chưa chạy · mở app/editor kèm bridge để quản lý project";
+  if (!projects.length) {
+    grid.innerHTML = "";
+    empty.classList.toggle("hidden", false);
+    empty.textContent = bridgeOnline ? "Chưa có project nào · bấm “New project” để bắt đầu" : "Không kết nối được bridge · kiểm tra server đang chạy";
+    return;
+  }
+  empty.classList.add("hidden");
+  grid.innerHTML = projects.map((p) => `
+    <div class="project-card" data-project="${esc(p.id)}">
+      <button class="dots" data-dots="${esc(p.id)}" title="Tùy chọn">⋯</button>
+      <div class="pc-head"><span class="pc-icon">◈</span><span class="pc-name">${esc(p.id)}</span></div>
+      <div class="pc-meta">
+        <span class="mode-chip ${p.mode === "phaser" ? "phaser" : ""}">${p.mode === "phaser" ? "Phaser 3" : "Native"}</span>
+        <span>${esc(fmtDate(p.updated))}</span>
+      </div>
+    </div>`).join("");
+
+  grid.querySelectorAll(".project-card").forEach((card) => card.addEventListener("click", (e) => {
+    if (e.target.closest("[data-dots]")) return;
+    location.href = `./index.html?project=${encodeURIComponent(card.dataset.project)}`;
+  }));
+  grid.querySelectorAll("[data-dots]").forEach((btn) => btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    menuTarget = projects.find((p) => p.id === btn.dataset.dots) || null;
+    const menu = $("#project-menu");
+    menu.classList.remove("hidden");
+    const r = btn.getBoundingClientRect();
+    menu.style.left = Math.max(4, Math.min(r.left, window.innerWidth - menu.offsetWidth - 4)) + "px";
+    menu.style.top = Math.min(r.bottom + 4, window.innerHeight - menu.offsetHeight - 4) + "px";
+  }));
+}
+
+document.addEventListener("pointerdown", (e) => {
+  if (!e.target.closest("#project-menu") && !e.target.closest("[data-dots]")) $("#project-menu").classList.add("hidden");
+}, true);
+
+$("#project-menu").querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", async () => {
+  const act = b.dataset.act;
+  const target = menuTarget;
+  $("#project-menu").classList.add("hidden");
+  if (!target) return;
+  if (act === "rename") {
+    renameTarget = target;
+    $("#rename-input").value = target.id;
+    $("#rename-error").textContent = "";
+    $("#rename-modal").classList.remove("hidden");
+    $("#rename-input").focus();
+  } else if (act === "export-json") {
+    try {
+      const text = await (await fetch(`${BRIDGE}/api/projects/${encodeURIComponent(target.id)}`)).text();
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      const rel = `exports/${target.id}-${stamp}.json`;
+      const r = await fetch(`${BRIDGE}/api/fs/${encodeURIComponent(target.id)}?path=${encodeURIComponent(rel)}`, {
+        method: "POST", headers: { "Content-Type": "text/plain" }, body: text,
+      });
+      if (!r.ok) throw new Error("write failed");
+      toast(`Đã export JSON → ${target.id}/${rel}`);
+    } catch (err) { toast("Export JSON lỗi: " + err.message, true); }
+  } else if (act === "export-zip") {
+    try {
+      const j = await (await fetch(`${BRIDGE}/api/build/${encodeURIComponent(target.id)}`, { method: "POST" })).json();
+      if (!j.ok) throw new Error(j.error || "build failed");
+      toast(`Đã export ZIP → ${target.id}/build/${j.file}`);
+    } catch (err) { toast("Export ZIP lỗi: " + err.message, true); }
+  }
+}));
+
+$("#rename-confirm").addEventListener("click", async () => {
+  if (!renameTarget) return;
+  const name = $("#rename-input").value.trim().replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64);
+  if (!name) { $("#rename-error").textContent = "Tên không hợp lệ"; return; }
+  try {
+    const r = await fetch(`${BRIDGE}/api/projects/${encodeURIComponent(renameTarget.id)}?op=rename`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }),
+    });
+    const j = await r.json();
+    if (!r.ok) { $("#rename-error").textContent = j.error || "Đổi tên thất bại"; return; }
+    $("#rename-modal").classList.add("hidden");
+    toast(`Đã đổi tên → ${j.id}`);
+    await loadProjects();
+  } catch (err) { $("#rename-error").textContent = err.message; }
+});
+
+$("#btn-new-project").addEventListener("click", () => {
+  $("#new-project-name").value = "";
+  $("#create-error").textContent = "";
+  document.querySelector('input[name="mode"][value="native"]').checked = true;
+  $("#create-modal").classList.remove("hidden");
+  $("#new-project-name").focus();
+});
+
+$("#create-confirm").addEventListener("click", async () => {
+  const id = $("#new-project-name").value.trim().replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64);
+  if (!id) { $("#create-error").textContent = "Nhập tên project"; return; }
+  const mode = document.querySelector('input[name="mode"]:checked')?.value || "native";
+  const scene = {
+    name: id, background: "#0d1018", camera: { x: 0, y: 0, zoom: 1 },
+    scripts: {}, nodes: [], ui: [], uiVisible: false, assets: [],
+    _meta: { mode },
+  };
+  try {
+    const r = await fetch(`${BRIDGE}/api/projects`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, scene }),
+    });
+    const j = await r.json();
+    if (!r.ok) { $("#create-error").textContent = j.error === "exists" ? "Project đã tồn tại" : (j.error || "Tạo thất bại"); return; }
+    $("#create-modal").classList.add("hidden");
+    if (mode === "phaser") {
+      toast("Đã tạo project Phaser 3 · chế độ này sẽ dùng ở bản cập nhật sau");
+      await loadProjects();
+    } else {
+      location.href = `./index.html?project=${encodeURIComponent(id)}`;
+    }
+  } catch (err) { $("#create-error").textContent = err.message; }
+});
+
+document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => $("#" + b.dataset.close).classList.add("hidden")));
+document.querySelectorAll(".modal").forEach((m) => m.addEventListener("pointerdown", (e) => { if (e.target === m) m.classList.add("hidden"); }));
+
+loadProjects();

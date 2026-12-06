@@ -623,3 +623,17 @@ from the original press point; starting a pinch cancels the long-press timer.
   POST /api/fs/:id?path=, DELETE /api/fs/:id?path= (server) and
   NanoNative.fsList/fsRead/fsWrite/fsExists/fsDelete (APK). File nodes cache
   results and refresh once per frame.
+
+## 34. Home screen + render modes (2026-12-06)
+
+- New `home.html` (+ css/home.css, js/home.js) is the project browser served
+  at `/` when present (the editor stays at /index.html). Cards show name,
+  render-mode chip and update time; tapping opens
+  `index.html?project=<id>` (the editor reads the query and opens it).
+- Per-project ⋯ menu: Rename (bridge POST /api/projects/:id?op=rename,
+  moves the folder and updates scene name), Export JSON (writes
+  `exports/<id>-<timestamp>.json` via the project file API) and Export ZIP
+  (POST /api/build/:id).
+- Create project modal with two render modes: Native (Canvas 2D, current)
+  and Phaser 3 (stored as `scene._meta.mode`, coming in a later update).
+  The editor's project modal has the same mode select.

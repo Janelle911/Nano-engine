@@ -117,6 +117,22 @@ const server = http.createServer(async (req, res) => {
         fs.rmSync(projectDir(id), { recursive: true, force: true });
         return send(res, 200, { ok: true });
       }
+      if (req.method === "POST") {
+        const body = JSON.parse((await readBody(req)).toString("utf8") || "{}");
+        if (url.searchParams.get("op") !== "rename") return send(res, 400, { error: "unsupported op" });
+        const next = safeId(body.name);
+        if (!next) return send(res, 400, { error: "invalid name" });
+        if (!fs.existsSync(projectDir(id))) return send(res, 404, { error: "not found" });
+        if (fs.existsSync(projectDir(next))) return send(res, 409, { error: "exists" });
+        fs.renameSync(projectDir(id), projectDir(next));
+        const sceneFile = path.join(projectDir(next), "scene.json");
+        try {
+          const sc = JSON.parse(fs.readFileSync(sceneFile, "utf8"));
+          sc.name = next;
+          fs.writeFileSync(sceneFile, JSON.stringify(sc, null, 2));
+        } catch {}
+        return send(res, 200, { ok: true, id: next });
+      }
     }
 
     // Assets: liet ke / tao folder / ghi file / xoa / doc file (ho tro thu muc con)
@@ -223,7 +239,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     // Static editor files
-    const rel = p === "/" ? "index.html" : decodeURIComponent(p).replace(/^\/+/, "");
+    const homeExists = fs.existsSync(path.join(ROOT, "home.html"));
+    const rel = p === "/" ? (homeExists ? "home.html" : "index.html") : decodeURIComponent(p).replace(/^\/+/, "");
     const file = path.resolve(ROOT, rel);
     if (!file.startsWith(ROOT + path.sep) && file !== path.join(ROOT, "index.html")) return send(res, 403, { error: "forbidden" });
     if (fs.existsSync(file) && fs.statSync(file).isFile()) {

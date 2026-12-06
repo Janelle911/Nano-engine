@@ -763,3 +763,7 @@ body.child-mode #game-canvas{cursor:crosshair}
 .asset-new-row{flex:none;display:flex;gap:4px;padding:6px 8px;border-top:1px solid var(--line)}
 .asset-new-row input{flex:1;min-width:0;background:#0d1320;border:1px solid var(--line);border-radius:4px;padding:4px 6px;font-size:11px}
 .asset-new-row .btn{padding:4px 8px;font-size:11px}
+
+.home-link{color:var(--muted);text-decoration:none;margin-right:6px;font-size:15px}
+.home-link:hover{color:var(--accent)}
+#project-mode{background:#0d1320;border:1px solid var(--line);border-radius:4px;padding:5px 6px;font-size:12px}

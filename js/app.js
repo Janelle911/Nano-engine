@@ -1105,7 +1105,9 @@ async function initBridge() {
 
   if (bridgeOnline) {
     const list = await refreshProjects();
-    if (list.length) await openProject(list[0].id);
+    const wanted = new URLSearchParams(location.search).get("project");
+    const picked = wanted && list.some((p) => p.id === wanted) ? wanted : list[0]?.id;
+    if (picked) await openProject(picked);
     else {
       currentProject = "untitled";
       $("#project-select").innerHTML = `<option value="untitled">untitled</option>`;
@@ -1138,6 +1140,7 @@ $("#project-create").addEventListener("click", async () => {
   if (!id) return;
   try {
     const scene = JSON.parse(engine.serialize());
+    scene._meta = { mode: document.querySelector("#project-mode")?.value || "native" };
     if (bridgeOnline) {
       const r = await fetch(`${BRIDGE}/api/projects`, {
         method: "POST", headers: { "Content-Type": "application/json" },
