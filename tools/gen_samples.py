@@ -35,8 +35,8 @@ graph1 = {
             "inputs": {
                 "execIn": {"connections": [{"node": 1, "output": "out", "data": {}}]},
                 "target": {"connections": []},
-                "vx": {"connections": [{"node": 3, "input": "out", "data": {}}]},
-                "vy": {"connections": [{"node": 4, "input": "out", "data": {}}]},
+                "vx": {"connections": [{"node": 3, "output": "out", "data": {}}]},
+                "vy": {"connections": [{"node": 4, "output": "out", "data": {}}]},
             },
             "outputs": {"execOut": {"connections": []}},
             "position": [420, 60], "name": "SetVelocity",

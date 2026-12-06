@@ -1,6 +1,7 @@
 import { Engine, BEHAVIORS } from "./engine.js";
 import defaultScene from "./scene.js";
 import { initNodeEditor, openNodeEditor, bindNodeEditorUI, graphTick, uiEvent, invalidateGraph, nodeTouchEvent, collisionEvent, joystickEvent, textChangedEvent, listGraphFiles, switchGraphFile, createGraphFile, deleteGraphFile, flushGraph, resetGraphRuntime, createLocalGraph, deleteLocalGraph, sliderEvent, toggleEvent, inputEvent } from "./nodeeditor.js";
+import { attachPhaser, detachPhaser } from "./phaser-renderer.js";
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1056,6 +1057,22 @@ async function refreshProjects() {
   return projectListCache;
 }
 
+async function applyRenderMode(scene) {
+  const mode = scene?._meta?.mode === "phaser" ? "phaser" : "native";
+  document.body.dataset.renderMode = mode;
+  const badge = $("#project-mode-badge");
+  if (badge) {
+    badge.textContent = mode === "phaser" ? "Web · Phaser" : "Native";
+    badge.className = "mode-chip" + (mode === "phaser" ? " phaser" : "");
+  }
+  if (mode === "phaser") {
+    try { await attachPhaser(engine); }
+    catch (e) { console.warn("[phaser] không khởi động được renderer:", e.message); detachPhaser(); }
+  } else {
+    detachPhaser();
+  }
+}
+
 async function openProject(id) {
   const r = await fetch(`${BRIDGE}/api/projects/${encodeURIComponent(id)}`);
   if (!r.ok) throw new Error("không đọc được project");
@@ -1063,6 +1080,7 @@ async function openProject(id) {
   if (!scene || !Array.isArray(scene.nodes)) throw new Error("scene không hợp lệ");
   engine.loadScene(scene);
   loadSceneLibrary();
+  await applyRenderMode(scene);
   currentProject = id;
   assetPath = "";
   resetUndoHistory();

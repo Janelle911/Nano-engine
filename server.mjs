@@ -191,6 +191,7 @@ const server = http.createServer(async (req, res) => {
     if (m && req.method === "POST") {
       const id = safeId(m[1]);
       if (!id || !fs.existsSync(scenePath(id))) return send(res, 404, { error: "project not found" });
+      if (readScene(id)?._meta?.mode === "phaser") return send(res, 400, { error: "Project Phaser (web) không build APK được" });
       await readBody(req); // body co the rong; khong con tham so ten/package/icon
       const jobId = "job" + Math.random().toString(36).slice(2, 10);
       const job = { id: jobId, project: id, percent: 0, stage: "Bắt đầu…", log: [], done: false, error: null, apkName: null, size: 0 };

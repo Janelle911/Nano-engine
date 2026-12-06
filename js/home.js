@@ -70,7 +70,7 @@ function renderProjects() {
       <button class="dots" data-dots="${esc(p.id)}" title="Tùy chọn">⋯</button>
       <div class="pc-head"><span class="pc-icon">◈</span><span class="pc-name">${esc(p.id)}</span></div>
       <div class="pc-meta">
-        <span class="mode-chip ${p.mode === "phaser" ? "phaser" : ""}">${p.mode === "phaser" ? "Phaser 3" : "Native"}</span>
+        <span class="mode-chip ${p.mode === "phaser" ? "phaser" : ""}">${p.mode === "phaser" ? "Web · Phaser" : "Native"}</span>
         <span>${esc(fmtDate(p.updated))}</span>
       </div>
     </div>`).join("");
@@ -83,6 +83,12 @@ function renderProjects() {
     e.stopPropagation();
     menuTarget = projects.find((p) => p.id === btn.dataset.dots) || null;
     const menu = $("#project-menu");
+    const buildBtn = menu.querySelector('[data-act="build"]');
+    if (buildBtn) {
+      const canBuild = menuTarget?.mode !== "phaser";
+      buildBtn.style.display = canBuild ? "" : "none";
+      buildBtn.title = canBuild ? "" : "Project Phaser không build APK được";
+    }
     menu.classList.remove("hidden");
     const r = btn.getBoundingClientRect();
     menu.style.left = Math.max(4, Math.min(r.left, window.innerWidth - menu.offsetWidth - 4)) + "px";
@@ -117,6 +123,7 @@ $("#project-menu").querySelectorAll("[data-act]").forEach((b) => b.addEventListe
       toast(`Đã export JSON → ${target.id}/${rel}`);
     } catch (err) { toast("Export JSON lỗi: " + err.message, true); }
   } else if (act === "build") {
+    if (target.mode === "phaser") { toast("Project Phaser (web) không build APK được", true); return; }
     openBuildModal(target);
   } else if (act === "export-zip") {
     try {
@@ -231,12 +238,8 @@ $("#create-confirm").addEventListener("click", async () => {
     const j = await r.json();
     if (!r.ok) { $("#create-error").textContent = j.error === "exists" ? "Project đã tồn tại" : (j.error || "Tạo thất bại"); return; }
     $("#create-modal").classList.add("hidden");
-    if (mode === "phaser") {
-      toast("Đã tạo project Phaser 3 · chế độ này sẽ dùng ở bản cập nhật sau");
-      await loadProjects();
-    } else {
-      location.href = `./index.html?project=${encodeURIComponent(id)}`;
-    }
+    await loadProjects();
+    location.href = `./index.html?project=${encodeURIComponent(id)}`;
   } catch (err) { $("#create-error").textContent = err.message; }
 });
 

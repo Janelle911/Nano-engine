@@ -118,6 +118,7 @@ export class Engine {
     this.fps = 0;
     this.view = { x: 0, y: 0, zoom: 1 };
     this.showGrid = true;
+    this.phaserActive = false;
     this.tool = "select";
     this.handles = [];
     this.last = performance.now();
@@ -1451,6 +1452,7 @@ export class Engine {
     const { ctx } = this;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.w, this.h);
+    if (this.phaserActive) return this._renderOverlay();
     ctx.fillStyle = this.scene?.background || "#0d1018";
     ctx.fillRect(0, 0, this.w, this.h);
     if (!this.scene) return;
@@ -1476,6 +1478,30 @@ export class Engine {
 
     for (const n of this.nodes) if (n.screen) this._drawScreenNode(n);
     this._drawUILayer();
+    if (!this.playing && ["move", "scale", "rotate"].includes(this.tool)) this._drawGizmo(this.selected);
+    else this.handles = [];
+  }
+
+  /** Che do Phaser: canvas 2D chi ve overlay editor (grid, selection, gizmo). */
+  _renderOverlay() {
+    const { ctx } = this;
+    if (!this.scene) return;
+    this._computeWorld();
+    if (!this.playing && this._camPreview) {
+      const cn = this.getNode(this.selectedId);
+      if (cn?.kind === "camera2d" && cn.world) {
+        this.view.zoom = cn.zoom || this.view.zoom;
+        this.view.x = -cn.world.x * this.view.zoom;
+        this.view.y = -cn.world.y * this.view.zoom;
+      }
+    }
+    ctx.save();
+    ctx.translate(this.w / 2 + this.view.x, this.h / 2 + this.view.y);
+    ctx.scale(this.view.zoom, this.view.zoom);
+    if (this.showGrid) this._drawGrid();
+    if (!this.playing && this.selectedId) this._drawSelection(this.getNode(this.selectedId));
+    if (!this.playing && this.dropTargetId && this.dropTargetId !== this.selectedId) this._drawSelection(this.getNode(this.dropTargetId), "#ffa94d");
+    ctx.restore();
     if (!this.playing && ["move", "scale", "rotate"].includes(this.tool)) this._drawGizmo(this.selected);
     else this.handles = [];
   }

@@ -695,3 +695,21 @@ from the original press point; starting a pinch cancels the long-press timer.
   `bash android/build.sh && bash android/make-template.sh`.
 - Giới hạn: build vẫn cần bridge Node + zip/zipalign/apksigner, nên không chạy
   được bên trong APK đã cài.
+
+## 39. Phaser 3 renderer cho project mode "phaser" (2026-12-06)
+
+- Project co `_meta.mode = "phaser"` ("Web · Phaser" tren Home/editor) duoc
+  ve bang Phaser 3 (js/vendor/phaser.min.js, tai lazy chi khi mo project
+  phaser) thay cho Canvas2D. Editor, node editor, UI editor, input va scene
+  model dung chung.
+- Kien truc: Phaser canvas nam DUOI #game-canvas; canvas 2D chi ve overlay
+  editor (grid, selection, gizmo) qua Engine._renderOverlay(). Engine van
+  giu hit-testing/input nen select/move/scale/rotate hoat dong nhu native.
+- Renderer ve node (rect, circle, ring, polygon, line, particles, area,
+  collision, ship, text, sprite, animated) va widget UI (joystick, button,
+  slider, toggle, input, progressbar, image...) bang Phaser Graphics/Text/
+  Image; camera Phaser dong bo theo engine.view (pan/zoom).
+- Project phaser KHONG build APK duoc: Home an muc Build va server tra 400
+  ("Project Phaser (web) không build APK được").
+- Template APK phai tao lai moi khi web shell doi:
+  bash android/build.sh && bash android/make-template.sh
