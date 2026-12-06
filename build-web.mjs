@@ -24,7 +24,7 @@ const MODULES = [
   ["engine", "js/engine.js"],
   ["phaser-renderer", "js/phaser-renderer.js"],
   ["nodeeditor", "js/nodeeditor.js"],
-  ["player", "web-player/player.js"],
+  ["player", "js/player.js"],
 ];
 const IMPORT_MAP = {
   "./vendor/rete.esm.js": "rete",

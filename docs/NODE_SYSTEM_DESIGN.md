@@ -778,3 +778,14 @@ from the original press point; starting a pinch cancels the long-press timer.
   .startWebBuild(id) chep index.html/runtime/phaser + scene (URL asset doi
   sang ./assets/) + assets vao `projects/<id>/Game`; khong can bridge Node.
 - Home hien "Build Web (Phaser)…" cho ca khi chay trong APK (project phaser).
+
+## 45. APK build ra mo thang game (play.html) (2026-12-06)
+
+- Truoc day APK cua project mo index.html (ca editor). Gio khi co project
+  bundled, MainActivity mo `play.html?project=bundled`: chi co canvas +
+  player (engine + graph runtime), khong co thanh cong cu/panel editor.
+- play.html dung js/player.js (chuyen tu web-player/): doc scene qua
+  /api/projects/<id> (native-bridge shim trong APK), assets qua
+  /api/assets/<id>/..., tu gan Phaser renderer neu scene._meta.mode = phaser,
+  con lai dung Canvas2D.
+- Web build standalone van bundle js/player.js nhu cu.

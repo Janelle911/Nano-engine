@@ -36,12 +36,13 @@ const engine = new Engine(canvas, {
 });
 
 async function boot() {
-  const scene = window.__SCENE_DATA || await (await fetch("./scene.json")).json();
+  const scene = window.__SCENE_DATA
+    || await (await fetch(window.__SCENE_URL || "./scene.json")).json();
   engine.loadScene(scene);
   engine.showGrid = false;
   initNodeEditor(engine);
   await switchGraphFile(scene.activeGraph || "main");
-  await attachPhaser(engine);
+  if (scene?._meta?.mode === "phaser") await attachPhaser(engine);
   engine.playing = true;
   // debug hook (devtools / automated test)
   window.__player = { engine };

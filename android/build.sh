@@ -18,7 +18,7 @@ rm -rf "$OUT/assets" "$OUT/gen" "$OUT/classes" "$OUT/dex" "$OUT"/*.apk "$OUT/res
 mkdir -p "$OUT/assets" "$OUT/gen" "$OUT/classes" "$OUT/dex"
 
 # 1) Web app -> assets (APK chay index.html tu assets qua local server)
-cp -r ../index.html ../home.html ../css ../js "$OUT/assets/"
+cp -r ../index.html ../home.html ../play.html ../css ../js "$OUT/assets/"
 cp debug.keystore "$OUT/assets/debug.keystore"
 if [ -f template.apk ]; then cp template.apk "$OUT/assets/template.apk"; fi
 

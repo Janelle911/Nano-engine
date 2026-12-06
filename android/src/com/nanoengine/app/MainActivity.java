@@ -81,7 +81,7 @@ public class MainActivity extends Activity {
             server = new LocalServer(getAssets(), NativeBridge.storageRoot(this));
             server.start();
             boolean hasBundled = new File(new File(NativeBridge.storageRoot(this), "projects"), "bundled/scene.json").exists();
-            webView.loadUrl("http://127.0.0.1:" + server.getPort() + (hasBundled ? "/index.html?project=bundled" : "/home.html"));
+            webView.loadUrl("http://127.0.0.1:" + server.getPort() + (hasBundled ? "/play.html?project=bundled" : "/home.html"));
         } catch (Exception e) {
             Log.e("NanoEngine", "local server failed, fallback to file://", e);
             webView.loadUrl("file:///android_asset/index.html");
