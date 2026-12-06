@@ -81,7 +81,10 @@ public class MainActivity extends Activity {
         try {
             server = new LocalServer(getAssets(), NativeBridge.storageRoot(this));
             server.start();
-            boolean hasBundled = new File(new File(NativeBridge.storageRoot(this), "projects"), "bundled/scene.json").exists();
+            // Chi mo thang game neu CHINH APK nay co project bundled
+            // (khong dua vao bo nho dung chung, vi project "bundled" co the
+            // con sot lai tu APK game khac da cai truoc do).
+            boolean hasBundled = assetExists("bundled-project/scene.json");
             webView.loadUrl("http://127.0.0.1:" + server.getPort() + (hasBundled ? "/play.html?project=bundled" : "/home.html"));
         } catch (Exception e) {
             Log.e("NanoEngine", "local server failed, fallback to file://", e);
@@ -101,6 +104,16 @@ public class MainActivity extends Activity {
             }
         } else if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_STORAGE);
+        }
+    }
+
+    private boolean assetExists(String name) {
+        try {
+            java.io.InputStream in = getAssets().open(name);
+            in.close();
+            return true;
+        } catch (Exception e) {
+            return false;
         }
     }
 
