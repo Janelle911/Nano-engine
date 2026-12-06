@@ -119,6 +119,8 @@ export class Engine {
     this.view = { x: 0, y: 0, zoom: 1 };
     this.showGrid = true;
     this.phaserActive = false;
+    this.camFollowId = null;
+    this._resetCameraFx();
     this.tool = "select";
     this.handles = [];
     this.last = performance.now();
@@ -372,6 +374,8 @@ export class Engine {
     this._focusedInput = null;
     this._zoomOverride = false;
     this._panOverride = false;
+    this._resetCameraFx();
+    this.camFollowId = null;
     this.hooks.onResetGraph?.();
     this._computeWorld();
   }
@@ -483,11 +487,102 @@ export class Engine {
   }
 
   getGameCameraZoom() {
+    if (this.camFx?.zoomHold != null) return this.camFx.zoomHold;
     const cam = this.nodes.find((n) => n.kind === "camera2d");
     if (cam && cam.zoom) return cam.zoom;
     const fol = this.nodes.find((n) => (n.behaviors || []).includes("followCamera"));
     if (fol && fol.cameraZoom) return fol.cameraZoom;
     return this.scene?.camera?.zoom ?? 1;
+  }
+
+  /* ---- Hieu ung camera (dung chung Native + Phaser) ---- */
+  _resetCameraFx() {
+    this.camFx = {
+      shakeX: 0, shakeY: 0, shakeLeft: 0, shakeDur: 0, shakeIntensity: 0,
+      zoom: null, zoomHold: null,
+      flash: null,
+      fade: null,
+    };
+  }
+
+  cameraShake(intensity = 8, duration = 0.3) {
+    const fx = this.camFx;
+    fx.shakeIntensity = Math.max(0, Number(intensity) || 0);
+    fx.shakeDur = Math.max(0, Number(duration) || 0);
+    fx.shakeLeft = fx.shakeDur;
+    if (!fx.shakeDur) { fx.shakeX = 0; fx.shakeY = 0; }
+  }
+
+  cameraZoomTo(zoom, duration = 0) {
+    const to = Number(zoom);
+    if (!Number.isFinite(to)) return;
+    const dur = Math.max(0, Number(duration) || 0);
+    this.camFx.zoomHold = to;
+    if (dur <= 0) {
+      this.view.zoom = to;
+      this.camFx.zoom = null;
+      this._zoomOverride = false;
+      return;
+    }
+    this.camFx.zoom = { from: this.view.zoom, to, t: 0, dur };
+    this._zoomOverride = true;
+  }
+
+  cameraFlash(color = "#ffffff", duration = 0.25) {
+    this.camFx.flash = { color: String(color || "#ffffff"), dur: Math.max(0.05, Number(duration) || 0.25), t: 0 };
+  }
+
+  /** Fade man hinh toi alpha (0..1) trong duration giay. */
+  cameraFade(alpha = 1, color = "#000000", duration = 0.3) {
+    const to = Math.max(0, Math.min(1, Number(alpha)));
+    const from = this.camFx.fade?.alpha ?? 0;
+    this.camFx.fade = { color: String(color || "#000000"), from, to, alpha: from, t: 0, dur: Math.max(0, Number(duration) || 0) };
+  }
+
+  _updateCameraFx(dt) {
+    const fx = this.camFx;
+    if (!fx) return;
+    if (fx.shakeLeft > 0) {
+      const k = fx.shakeDur > 0 ? Math.max(0, fx.shakeLeft / fx.shakeDur) : 0;
+      fx.shakeX = (Math.random() * 2 - 1) * fx.shakeIntensity * k;
+      fx.shakeY = (Math.random() * 2 - 1) * fx.shakeIntensity * k;
+      fx.shakeLeft = Math.max(0, fx.shakeLeft - dt);
+    } else { fx.shakeX = 0; fx.shakeY = 0; }
+    if (fx.zoom) {
+      const z = fx.zoom;
+      z.t = Math.min(1, z.t + (z.dur > 0 ? dt / z.dur : 1));
+      const e = z.t * z.t * (3 - 2 * z.t);
+      this.view.zoom = z.from + (z.to - z.from) * e;
+      if (z.t >= 1) { fx.zoom = null; this._zoomOverride = false; }
+    }
+    if (fx.flash) {
+      fx.flash.t += dt;
+      if (fx.flash.t >= fx.flash.dur) fx.flash = null;
+    }
+    if (fx.fade) {
+      const f = fx.fade;
+      if (f.t < f.dur) {
+        f.t = Math.min(f.dur, f.t + dt);
+        f.alpha = f.from + (f.to - f.from) * (f.t / (f.dur || 1));
+      } else f.alpha = f.to;
+    }
+  }
+
+  _drawCameraFxOverlay(ctx) {
+    const fx = this.camFx;
+    if (!fx) return;
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    if (fx.fade && fx.fade.alpha > 0.001) {
+      ctx.globalAlpha = Math.min(1, fx.fade.alpha);
+      ctx.fillStyle = fx.fade.color;
+      ctx.fillRect(0, 0, this.w, this.h);
+    }
+    if (fx.flash) {
+      const a = Math.max(0, 1 - fx.flash.t / fx.flash.dur);
+      if (a > 0.001) { ctx.globalAlpha = a; ctx.fillStyle = fx.flash.color; ctx.fillRect(0, 0, this.w, this.h); }
+    }
+    ctx.restore();
   }
 
   play() {
@@ -504,6 +599,8 @@ export class Engine {
     }
     this._zoomOverride = false;
     this._panOverride = false;
+    this._resetCameraFx();
+    this.camFollowId = null;
     this.playing = true;
     this.view.zoom = this.getGameCameraZoom();
   }
@@ -528,6 +625,8 @@ export class Engine {
     if (this._editorZoom != null) { this.view.zoom = this._editorZoom; this._editorZoom = null; }
     this._zoomOverride = false;
     this._panOverride = false;
+    this._resetCameraFx();
+    this.camFollowId = null;
   }
   toggle() { if (this.playing) this.pause(); else this.play(); }
   reset() {
@@ -631,11 +730,13 @@ export class Engine {
       if (n.kind === "particles" && !n._dragging) this._updateParticles(n, dt);
     }
     this.hooks.onGraphTick?.(dt);
+    this._updateCameraFx(dt);
     this._computeWorld();
     if (this.playing) this._detectCollisions();
 
     const camNode = this.nodes.find((n) => n.kind === "camera2d");
-    const target = camNode || this.nodes.find((n) => (n.behaviors || []).includes("followCamera"));
+    const followNode = this.camFollowId ? this.getNode(this.camFollowId) : null;
+    const target = followNode || camNode || this.nodes.find((n) => (n.behaviors || []).includes("followCamera"));
     if (target?.world && !this._panOverride) {
       const k = Math.min(1, dt * 5);
       this.view.x += (-target.world.x * this.view.zoom - this.view.x) * k;
@@ -1467,7 +1568,7 @@ export class Engine {
     }
 
     ctx.save();
-    ctx.translate(this.w / 2 + this.view.x, this.h / 2 + this.view.y);
+    ctx.translate(this.w / 2 + this.view.x + (this.camFx?.shakeX || 0), this.h / 2 + this.view.y + (this.camFx?.shakeY || 0));
     ctx.scale(this.view.zoom, this.view.zoom);
     if (this.showGrid) this._drawGrid();
     const drawList = [...this.ordered].sort((a, b) => (a.z || 0) - (b.z || 0));
@@ -1480,6 +1581,7 @@ export class Engine {
     this._drawUILayer();
     if (!this.playing && ["move", "scale", "rotate"].includes(this.tool)) this._drawGizmo(this.selected);
     else this.handles = [];
+    this._drawCameraFxOverlay(ctx);
   }
 
   /** Che do Phaser: canvas 2D chi ve overlay editor (grid, selection, gizmo). */
@@ -1496,7 +1598,7 @@ export class Engine {
       }
     }
     ctx.save();
-    ctx.translate(this.w / 2 + this.view.x, this.h / 2 + this.view.y);
+    ctx.translate(this.w / 2 + this.view.x + (this.camFx?.shakeX || 0), this.h / 2 + this.view.y + (this.camFx?.shakeY || 0));
     ctx.scale(this.view.zoom, this.view.zoom);
     if (this.showGrid) this._drawGrid();
     if (!this.playing && this.selectedId) this._drawSelection(this.getNode(this.selectedId));

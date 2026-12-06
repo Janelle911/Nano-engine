@@ -736,3 +736,16 @@ from the original press point; starting a pinch cancels the long-press timer.
   truoc day giu joystick thi camera dung yen, tha ra moi chay theo.
   Gio camera bam theo target lien tuc (van ton trong `_panOverride` khi
   nguoi dung tu keo khung nhin).
+
+## 42. Node hiệu ứng camera (2026-12-06)
+
+- Group Camera co them: CameraZoomTo (zoom, duration), CameraShake
+  (intensity, duration), CameraFlash (color, duration), CameraFade
+  (alpha, color, duration), SetCameraFollow (target), StopCameraFollow.
+- Tat ca deu nam o engine (Engine.cameraShake/cameraZoomTo/cameraFlash/
+  cameraFade, camFx state, camFollowId) nen chay giong nhau o Native va
+  Phaser; Phaser renderer chi cong shake vao camera scroll va ve overlay
+  flash/fade tren UI camera.
+- Camera follow uu tien camFollowId (SetCameraFollow) > camera2d node >
+  node co behavior followCamera.
+- Hieu ung duoc reset khi play/pause/loadScene.

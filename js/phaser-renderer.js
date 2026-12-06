@@ -12,6 +12,7 @@ let phScene = null;
 let uiCam = null;
 let worldLayer = null;
 let uiLayer = null;
+let fxGfx = null;
 let engineRef = null;
 let phCanvas = null;
 let readyResolve = null;
@@ -155,8 +156,8 @@ function drawFrame() {
   const w = eng.w, h = eng.h;
   const cam = phScene.cameras.main;
   cam.setZoom(eng.view.zoom);
-  cam.scrollX = -eng.view.x / eng.view.zoom - w / 2;
-  cam.scrollY = -eng.view.y / eng.view.zoom - h / 2;
+  cam.scrollX = -(eng.view.x + (eng.camFx?.shakeX || 0)) / eng.view.zoom - w / 2;
+  cam.scrollY = -(eng.view.y + (eng.camFx?.shakeY || 0)) / eng.view.zoom - h / 2;
   cam.setBackgroundColor(eng.scene.background || "#0d1018");
 
   const seen = new Set();
@@ -200,6 +201,22 @@ function drawFrame() {
   }
 
   drawUI(eng);
+  drawCameraFx(eng);
+}
+
+function drawCameraFx(eng) {
+  if (!fxGfx) return;
+  fxGfx.clear();
+  const fx = eng.camFx;
+  if (!fx) return;
+  if (fx.fade && fx.fade.alpha > 0.001) {
+    fxGfx.fillStyle(colorNum(fx.fade.color, 0x000000), Math.min(1, fx.fade.alpha));
+    fxGfx.fillRect(0, 0, eng.w, eng.h);
+  }
+  if (fx.flash) {
+    const a = Math.max(0, 1 - fx.flash.t / fx.flash.dur);
+    if (a > 0.001) { fxGfx.fillStyle(colorNum(fx.flash.color, 0xffffff), a); fxGfx.fillRect(0, 0, eng.w, eng.h); }
+  }
 }
 
 function uiEntry(u) {
@@ -291,8 +308,10 @@ function onCreate() {
   ensurePlaceholder();
   worldLayer = phScene.add.container(0, 0);
   uiLayer = phScene.add.container(0, 0);
+  fxGfx = phScene.add.graphics().setDepth(10000);
 
   phScene.cameras.main.ignore(uiLayer);
+  phScene.cameras.main.ignore(fxGfx);
   uiCam = phScene.cameras.add(0, 0, engineRef?.w || 800, engineRef?.h || 600);
   uiCam.ignore(worldLayer);
   uiCam.setScroll(0, 0);
@@ -362,7 +381,7 @@ export function detachPhaser() {
   nodeEntries.clear();
   uiEntries.clear();
   if (game) { try { game.destroy(true); } catch {} }
-  game = null; phScene = null; uiCam = null; worldLayer = null; uiLayer = null;
+  game = null; phScene = null; uiCam = null; worldLayer = null; uiLayer = null; fxGfx = null;
   if (phCanvas) { phCanvas.remove(); phCanvas = null; }
   if (engineRef) {
     engineRef.phaserActive = false;

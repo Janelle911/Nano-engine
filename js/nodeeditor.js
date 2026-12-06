@@ -528,7 +528,7 @@ const NODE_LIBRARY = [
   { id: "animation", name: "Animation", color: "#c792ea", nodes: ["PlayAnimation", "PauseAnimation", "StopAnimation", "SetAnimationSpeed", "SetAnimationFrame", "IsAnimationPlaying", "GetCurrentAnimation", "OnAnimationFinished", "OnAnimationFrame"] },
   { id: "ui", name: "UI", color: "#7cf7c4", nodes: ["OnButtonClick", "OnUIEnter", "OnUIExit", "SetText", "GetText", "SetImage", "ShowUI", "HideUI", "SetUIPosition", "SetUIScale", "SetUIColor", "SetUIAnchor", "GetJoystick", "OnJoystickChange", "OnTextChanged", "GetTextInput", "SetTextInput", "FindUIByName", "GetUIName", "OnUITouch", "GetTouchedUI", "ShowUILayout", "OnSliderChanged", "OnToggleChanged", "OnInputChanged", "GetSliderValue", "GetToggleValue", "GetUIInputValue", "SetSliderValue", "SetToggleValue"] },
   { id: "scene", name: "Scene", color: "#e8edf7", nodes: ["LoadScene", "ReloadScene", "GetCurrentScene"] },
-  { id: "camera", name: "Camera", color: "#6ea8ff", nodes: ["GetCamera", "SetCameraZoom"] },
+  { id: "camera", name: "Camera", color: "#6ea8ff", nodes: ["GetCamera", "SetCameraZoom", "CameraZoomTo", "CameraShake", "CameraFlash", "CameraFade", "SetCameraFollow", "StopCameraFollow"] },
   { id: "touch", name: "Touch", color: "#ffa94d", nodes: ["OnTouchStart", "OnTouchMove", "OnTouchEnd", "GetTouchPosition"] },
   { id: "physics", name: "Physics", color: "#ff8fa3", nodes: ["OnCollisionEnter", "OnCollisionStay", "OnCollisionExit", "SetVelocity", "GetVelocity", "AddForce", "SetGravityScale", "Raycast", "OverlapCircle"] },
   { id: "audio", name: "Audio", color: "#ffd166", nodes: ["PlaySound", "StopSound", "SetVolume", "SetPitch"] },
@@ -977,6 +977,18 @@ function physicsExecComponent(name, setup) {
       node.addInput(new Input("execIn", "", execSocket));
       node.addInput(new Input("target", "Target", goSocket));
       ensureInputState(node, "target", "gameobject");
+      if (setup) setup(node);
+      node.addOutput(new Output("execOut", "", execSocket));
+      return node;
+    }
+  };
+}
+
+function cameraExecComponent(name, setup) {
+  return class extends Component {
+    constructor() { super(name); }
+    builder(node) {
+      node.addInput(new Input("execIn", "", execSocket));
       if (setup) setup(node);
       node.addOutput(new Output("execOut", "", execSocket));
       return node;
@@ -1775,6 +1787,12 @@ export function initNodeEditor(engine) {
   regComp(new (uiExecComponent("ReloadScene"))());
   regComp(new GetTextComponent());
   regComp(new GetCameraComponent());
+  regComp(new (cameraExecComponent("CameraZoomTo", (n) => { n.addInput(new Input("zoom", "Zoom", socket)); n.addInput(new Input("duration", "Duration", socket)); ensureInputState(n, "zoom", "number"); ensureInputState(n, "duration", "number"); }))());
+  regComp(new (cameraExecComponent("CameraShake", (n) => { n.addInput(new Input("intensity", "Intensity", socket)); n.addInput(new Input("duration", "Duration", socket)); ensureInputState(n, "intensity", "number"); ensureInputState(n, "duration", "number"); }))());
+  regComp(new (cameraExecComponent("CameraFlash", (n) => { n.addInput(new Input("color", "Color", getSocket("string"))); n.addInput(new Input("duration", "Duration", socket)); ensureInputState(n, "color", "string"); ensureInputState(n, "duration", "number"); }))());
+  regComp(new (cameraExecComponent("CameraFade", (n) => { n.addInput(new Input("alpha", "Alpha", socket)); n.addInput(new Input("color", "Color", getSocket("string"))); n.addInput(new Input("duration", "Duration", socket)); ensureInputState(n, "alpha", "number"); ensureInputState(n, "color", "string"); ensureInputState(n, "duration", "number"); }))());
+  regComp(new (cameraExecComponent("SetCameraFollow", (n) => { n.addInput(new Input("target", "Target", goSocket)); ensureInputState(n, "target", "gameobject"); }))());
+  regComp(new (cameraExecComponent("StopCameraFollow"))());
   regComp(new GetCurrentSceneComponent());
   regComp(new (ifComponent("If"))());
   regComp(new (ifComponent("ElseIf"))());
@@ -3049,6 +3067,37 @@ function executeExecNode(node, depth) {
           else if (engineRef?.scene?.camera) engineRef.scene.camera.zoom = z;
         }
       }
+      runExecFrom(node, "execOut", depth);
+      break;
+    }
+    case "CameraShake": {
+      engineRef?.cameraShake(resolveInputOpt(node, "intensity", new Set()) ?? 8, resolveInputOpt(node, "duration", new Set()) ?? 0.3);
+      runExecFrom(node, "execOut", depth);
+      break;
+    }
+    case "CameraZoomTo": {
+      engineRef?.cameraZoomTo(resolveInputOpt(node, "zoom", new Set()) ?? 1, resolveInputOpt(node, "duration", new Set()) ?? 0);
+      runExecFrom(node, "execOut", depth);
+      break;
+    }
+    case "CameraFlash": {
+      engineRef?.cameraFlash(String(resolveInputOpt(node, "color", new Set()) ?? "#ffffff"), resolveInputOpt(node, "duration", new Set()) ?? 0.25);
+      runExecFrom(node, "execOut", depth);
+      break;
+    }
+    case "CameraFade": {
+      engineRef?.cameraFade(resolveInputOpt(node, "alpha", new Set()) ?? 1, String(resolveInputOpt(node, "color", new Set()) ?? "#000000"), resolveInputOpt(node, "duration", new Set()) ?? 0.3);
+      runExecFrom(node, "execOut", depth);
+      break;
+    }
+    case "SetCameraFollow": {
+      const t = resolveInputOpt(node, "target", new Set());
+      if (engineRef && t && typeof t === "object") engineRef.camFollowId = t.id;
+      runExecFrom(node, "execOut", depth);
+      break;
+    }
+    case "StopCameraFollow": {
+      if (engineRef) engineRef.camFollowId = null;
       runExecFrom(node, "execOut", depth);
       break;
     }
