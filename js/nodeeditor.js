@@ -417,8 +417,8 @@ export function nodeTouchEvent(phase, nodeId, wx, wy) {
   forEachGraph(() => {
     for (const n of editor.nodes) {
       if (n.name !== name) continue;
-      const t = resolveInputOpt(n, "target", new Set());
-      const tid = t && typeof t === "object" ? t.id : null;
+      // Target chi tinh khi duoc noi/chi dinh ro; mac dinh (Self) = bat ky node nao bi cham.
+      const tid = explicitTargetId(n, "target");
       if (!tid || tid === nodeId) runExecFrom(n, "out", 0);
     }
   });
@@ -520,13 +520,13 @@ const NODE_LIBRARY = [
   { id: "data", name: "Data", color: "#ffc766", nodes: ["Number", "Boolean"] },
   { id: "variables", name: "Variables", color: "#ffd166", nodes: ["GetVariable", "SetVariable"] },
   { id: "storage", name: "Storage · localStorage", color: "#a9e6d0", nodes: ["LocalGet", "LocalSet", "LocalDelete", "LocalHas"] },
-  { id: "objects", name: "Objects", color: "#ffa94d", nodes: ["Self", "FindObject", "GetPosition"] },
+  { id: "objects", name: "Objects", color: "#ffa94d", nodes: ["Self", "FindObject", "GetPosition", "HideSprite", "ShowSprite"] },
   { id: "transform", name: "Transform", color: "#7cf7c4", nodes: ["SetPosition", "Translate", "SetX", "SetY", "GetX", "GetY", "SetRotation", "GetDeg", "SetVelocityX", "SetVelocityY", "SetScaleX", "SetScaleY", "GetScaleX", "GetScaleY"] },
   { id: "time", name: "Time", color: "#8b9ab5", nodes: ["DeltaTime", "FrameCount", "SetTimeScale"] },
   { id: "math", name: "Math", color: "#6ee7ff", nodes: ["Operator", "Add", "Subtract", "Multiply", "Divide", "Modulo", "Power", "Sqrt", "Absolute", "Min", "Max", "Clamp", "Lerp", "Remap", "Sin", "Cos", "Tan", "Atan2", "Floor", "Ceil", "Round", "Random", "Sign", "Exp", "Log", "DegToRad", "RadToDeg"] },
   { id: "input", name: "Input", color: "#8b9ab5", nodes: ["IsKeyDown", "IsKeyPressed", "IsKeyReleased", "GetAxis", "GetInputVector", "GetMousePosition", "GetMouseButton", "GetTouchPosition", "GetTouchCount", "GetGamepadAxis"] },
   { id: "animation", name: "Animation", color: "#c792ea", nodes: ["PlayAnimation", "PauseAnimation", "StopAnimation", "SetAnimationSpeed", "SetAnimationFrame", "IsAnimationPlaying", "GetCurrentAnimation", "OnAnimationFinished", "OnAnimationFrame"] },
-  { id: "ui", name: "UI", color: "#7cf7c4", nodes: ["OnButtonClick", "OnUIEnter", "OnUIExit", "SetText", "GetText", "SetImage", "ShowUI", "HideUI", "SetUIPosition", "SetUIScale", "SetUIColor", "SetUIAnchor", "GetJoystick", "OnJoystickChange", "OnTextChanged", "GetTextInput", "SetTextInput", "FindUIByName", "GetUIName", "OnUITouch", "GetTouchedUI", "ShowUILayout", "OnSliderChanged", "OnToggleChanged", "OnInputChanged", "GetSliderValue", "GetToggleValue", "GetUIInputValue", "SetSliderValue", "SetToggleValue"] },
+  { id: "ui", name: "UI", color: "#7cf7c4", nodes: ["OnButtonClick", "OnUIEnter", "OnUIExit", "SetText", "GetText", "SetImage", "ShowUI", "HideUI", "SetUIPosition", "SetUIScale", "SetUIColor", "SetUIAnchor", "GetJoystick", "OnJoystickChange", "OnTextChanged", "GetTextInput", "SetTextInput", "FindUIByName", "GetUIName", "OnUITouch", "GetTouchedUI", "ShowUILayout", "OnSliderChanged", "OnToggleChanged", "OnInputChanged", "GetSliderValue", "GetToggleValue", "GetUIInputValue", "SetSliderValue", "SetToggleValue", "CreateUIElement", "DeleteUIElement", "HideUIElement", "ShowUIElement"] },
   { id: "scene", name: "Scene", color: "#e8edf7", nodes: ["LoadScene", "ReloadScene", "GetCurrentScene"] },
   { id: "camera", name: "Camera", color: "#6ea8ff", nodes: ["GetCamera", "SetCameraZoom", "CameraZoomTo", "CameraShake", "CameraFlash", "CameraFade", "SetCameraFollow", "StopCameraFollow"] },
   { id: "touch", name: "Touch", color: "#ffa94d", nodes: ["OnTouchStart", "OnTouchMove", "OnTouchEnd", "GetTouchPosition"] },
@@ -1793,6 +1793,32 @@ export function initNodeEditor(engine) {
   regComp(new (cameraExecComponent("CameraFade", (n) => { n.addInput(new Input("alpha", "Alpha", socket)); n.addInput(new Input("color", "Color", getSocket("string"))); n.addInput(new Input("duration", "Duration", socket)); ensureInputState(n, "alpha", "number"); ensureInputState(n, "color", "string"); ensureInputState(n, "duration", "number"); }))());
   regComp(new (cameraExecComponent("SetCameraFollow", (n) => { n.addInput(new Input("target", "Target", goSocket)); ensureInputState(n, "target", "gameobject"); }))());
   regComp(new (cameraExecComponent("StopCameraFollow"))());
+  regComp(new (cameraExecComponent("CreateUIElement", (n) => {
+    n.addInput(new Input("id", "ID", getSocket("string")));
+    n.addInput(new Input("type", "Type", getSocket("string")));
+    n.addInput(new Input("x", "X", socket));
+    n.addInput(new Input("y", "Y", socket));
+    n.addInput(new Input("w", "W", socket));
+    n.addInput(new Input("h", "H", socket));
+    n.addInput(new Input("text", "Text", getSocket("string")));
+    ensureInputState(n, "id", "string");
+    ensureInputState(n, "type", "string");
+    ensureInputState(n, "x", "number");
+    ensureInputState(n, "y", "number");
+    ensureInputState(n, "w", "number");
+    ensureInputState(n, "h", "number");
+    ensureInputState(n, "text", "string");
+    n.addOutput(new Output("ui", "UI", getSocket("any")));
+  }))());
+  for (const nm of ["DeleteUIElement", "HideUIElement", "ShowUIElement"]) {
+    regComp(new (cameraExecComponent(nm, (n) => {
+      n.data.uiId = n.data.uiId ?? "";
+      n.addInput(new Input("ui", "UI", getSocket("string")));
+      ensureInputState(n, "ui", "string");
+    }))());
+  }
+  regComp(new (physicsExecComponent("HideSprite"))());
+  regComp(new (physicsExecComponent("ShowSprite"))());
   regComp(new GetCurrentSceneComponent());
   regComp(new (ifComponent("If"))());
   regComp(new (ifComponent("ElseIf"))());
@@ -2347,7 +2373,7 @@ function render() {
         body.appendChild(inp);
       }
     }
-    if (["OnButtonClick", "OnUIEnter", "OnUIExit", "SetText", "GetText", "SetImage", "SetUIPosition", "SetUIScale", "SetUIColor", "SetUIAnchor", "GetJoystick", "OnJoystickChange", "GetText", "ShowUILayout", "OnSliderChanged", "OnToggleChanged", "OnInputChanged", "GetSliderValue", "GetToggleValue", "GetUIInputValue", "SetSliderValue", "SetToggleValue"].includes(node.name)) {
+    if (["OnButtonClick", "OnUIEnter", "OnUIExit", "SetText", "GetText", "SetImage", "SetUIPosition", "SetUIScale", "SetUIColor", "SetUIAnchor", "GetJoystick", "OnJoystickChange", "GetText", "ShowUILayout", "OnSliderChanged", "OnToggleChanged", "OnInputChanged", "GetSliderValue", "GetToggleValue", "GetUIInputValue", "SetSliderValue", "SetToggleValue", "DeleteUIElement", "HideUIElement", "ShowUIElement"].includes(node.name)) {
       const layouts = listUILayouts();
       const layoutOf = layouts.find((l) => l.elements.some((u) => u.id === node.data.uiId || u.name === node.data.uiId));
       const curLayoutId = node.data.uiLayout || layoutOf?.id || engineRef?.scene?._activeUI || layouts[0]?.id || "";
@@ -2805,6 +2831,7 @@ function valueOf(node, outKey = "out", seen = new Set()) {
   if (node.name === "Uppercase") return String(resolveInputOpt(node, "text", seen) ?? "").toUpperCase();
   if (node.name === "Lowercase") return String(resolveInputOpt(node, "text", seen) ?? "").toLowerCase();
   if (node.name === "Source") return node._outVals ? node._outVals[outKey] : undefined;
+  if (node.name === "CreateUIElement") return node._lastUI ?? null;
   if (node.name === "LocalGet") {
     const key = String(resolveInputOpt(node, "key", seen) ?? "");
     if (!key) return resolveInputOpt(node, "default", seen);
@@ -3036,6 +3063,39 @@ function executeExecNode(node, depth) {
     case "SetImage": { const u = uiById(node.data.uiId); if (!u) warnMissingUI(node); else { ensureUIShown(); u.asset = String(resolveInputOpt(node, "asset", new Set()) ?? ""); } runExecFrom(node, "execOut", depth); break; }
     case "ShowUI": if (engineRef) { engineRef.showUI = true; engineRef.scene.uiVisible = true; } runExecFrom(node, "execOut", depth); break;
     case "HideUI": if (engineRef) { engineRef.showUI = false; engineRef.scene.uiVisible = false; } runExecFrom(node, "execOut", depth); break;
+    case "CreateUIElement": {
+      node._lastUI = engineRef?.createUIElement({
+        id: resolveInputOpt(node, "id", new Set()) || undefined,
+        type: String(resolveInputOpt(node, "type", new Set()) ?? "button"),
+        x: resolveInputOpt(node, "x", new Set()),
+        y: resolveInputOpt(node, "y", new Set()),
+        w: resolveInputOpt(node, "w", new Set()),
+        h: resolveInputOpt(node, "h", new Set()),
+        text: resolveInputOpt(node, "text", new Set()),
+      }) || null;
+      runExecFrom(node, "execOut", depth);
+      break;
+    }
+    case "DeleteUIElement": {
+      const id = resolveInputOpt(node, "ui", new Set()) ?? node.data.uiId;
+      if (!engineRef?.deleteUIElement(id)) warnMissingUI(node);
+      runExecFrom(node, "execOut", depth);
+      break;
+    }
+    case "HideUIElement": {
+      const id = resolveInputOpt(node, "ui", new Set()) ?? node.data.uiId;
+      if (!engineRef?.setUIElementVisible(id, false)) warnMissingUI(node);
+      runExecFrom(node, "execOut", depth);
+      break;
+    }
+    case "ShowUIElement": {
+      const id = resolveInputOpt(node, "ui", new Set()) ?? node.data.uiId;
+      if (!engineRef?.setUIElementVisible(id, true)) warnMissingUI(node);
+      runExecFrom(node, "execOut", depth);
+      break;
+    }
+    case "HideSprite": { const t = targetOf(node); if (t) t.visible = false; runExecFrom(node, "execOut", depth); break; }
+    case "ShowSprite": { const t = targetOf(node); if (t) t.visible = true; runExecFrom(node, "execOut", depth); break; }
     case "SetUIPosition": { const u = uiById(node.data.uiId); if (!u) warnMissingUI(node); else { ensureUIShown(); const x = resolveInputOpt(node, "x", new Set()); const y = resolveInputOpt(node, "y", new Set()); if (x !== undefined) u.x = x; if (y !== undefined) u.y = y; } runExecFrom(node, "execOut", depth); break; }
     case "SetUIScale": { const u = uiById(node.data.uiId); const v = resolveInputOpt(node, "scale", new Set()); if (!u) warnMissingUI(node); else if (v !== undefined) { ensureUIShown(); u.scale = v; } runExecFrom(node, "execOut", depth); break; }
     case "SetUIColor": { const u = uiById(node.data.uiId); const v = resolveInputOpt(node, "color", new Set()); if (!u) warnMissingUI(node); else if (v !== undefined) { ensureUIShown(); u.color = String(v); } runExecFrom(node, "execOut", depth); break; }

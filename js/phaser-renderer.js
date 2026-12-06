@@ -162,7 +162,7 @@ function drawFrame() {
 
   const seen = new Set();
   for (const n of eng.ordered) {
-    if (!n.world || n.screen) continue;
+    if (!n.world || n.screen || n.visible === false) continue;
     seen.add(n.id);
     const e = nodeEntry(n);
     e.container.setPosition(n.world.x, n.world.y)

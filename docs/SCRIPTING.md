@@ -69,6 +69,12 @@ function (n, dt, time, api, vars, engine) { "use strict"; /* code của bạn */
 | `api.ui(idOrName)` | Phần tử UI theo id hoặc tên |
 | `api.uiValue(idOrName)` | `value` của UI (slider, toggle, input…) |
 | `api.uiText(idOrName)` | `text` của UI |
+| `api.findUI(idOrName)` | Như `api.ui` |
+| `api.createUI(cfg)` | Tạo UI runtime: `{ type, id?, x, y, w, h, text, color… }` → element |
+| `api.deleteUI(idOrName)` | Xoá UI element |
+| `api.joystick(idOrName)` | `{ x, y, pressed }` của joystick (hoặc `null`) |
+| `api.hide(idOrName)` | Ẩn UI element hoặc sprite theo id/tên |
+| `api.show(idOrName)` | Hiện lại UI element hoặc sprite |
 
 ### Object trong scene
 
@@ -76,6 +82,18 @@ function (n, dt, time, api, vars, engine) { "use strict"; /* code của bạn */
 |---|---|
 | `api.find(idOrName)` | Node theo id hoặc tên |
 | `api.nearest(x, y, filter?)` | Node gần nhất (lọc bằng hàm `filter(node)`) |
+| `api.getSprite(idOrName)` | Node sprite |
+| `api.setSprite(idOrName, props)` | Sửa thuộc tính: `x, y, rotation, scale, scaleX, scaleY, color, opacity, width, height, radius, visible, vx, vy, text, fontSize` |
+
+### Physics
+
+| Hàm | Kết quả |
+|---|---|
+| `api.setVelocity(idOrName, vx, vy)` | Gán vận tốc |
+| `api.addForce(idOrName, fx, fy)` | Cộng lực (chia theo `mass`) |
+| `api.setGravity(idOrName, scale)` | Đổi `gravityScale` |
+| `api.raycast(x1, y1, x2, y2, opts?)` | Kết quả raycast hoặc `null` |
+| `api.overlap(x, y, r)` | Mảng node collision trong bán kính |
 
 ### Camera
 
@@ -180,6 +198,12 @@ if (player) {
 5. Xoá script sẽ gỡ nó khỏi mọi node đang dùng.
 
 Script thuộc về scene nên được lưu cùng project (Export JSON/ZIP cũng mang theo).
+
+## Touch cho sprite
+
+`OnTouchStart/OnTouchMove/OnTouchEnd` áp dụng cho **mọi node** bấm được (sprite,
+shape, ship…), không chỉ text input. Để mặc định `target = Self`, node sẽ nhận
+touch của bất kỳ node nào; nối target cụ thể nếu muốn lọc đúng node đó.
 
 ## Lưu ý
 

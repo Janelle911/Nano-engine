@@ -811,3 +811,19 @@ from the original press point; starting a pinch cancels the long-press timer.
   - Camera: shake, zoomTo, flash, fade.
 - Engine.scriptApi duoc tao mot lan trong constructor; script va Source node
   deu nhan API nay (Source node dung engineRef.scriptApi).
+
+## 48. Script API UI/physics/sprite + node UI runtime (2026-12-06)
+
+- Script API them: createUI(cfg), deleteUI, findUI, joystick(idOrName),
+  hide/show (UI truoc, sprite sau), getSprite/setSprite (sua thuoc tinh),
+  setVelocity/addForce/setGravity/raycast/overlap.
+- Engine methods dung chung cho script va node: createUIElement,
+  deleteUIElement, setUIElementVisible, setNodeVisible, setNodeProps,
+  findUIElement.
+- Node editor: CreateUIElement (id/type/x/y/w/h/text, output UI),
+  DeleteUIElement, HideUIElement, ShowUIElement (picker hoac input ui),
+  HideSprite, ShowSprite (target gameobject).
+- Touch: OnTouchStart/Move/End gio nhan touch cua moi node bam duoc (sprite
+  thuong); target mac dinh Self = bat ky node nao bi cham, chi loc khi noi
+  target cu the.
+- Node co visible=false khong duoc ve (Canvas2D + Phaser) va khong hit-test.

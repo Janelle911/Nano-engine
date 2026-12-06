@@ -68,6 +68,17 @@ export function makeScriptApi(engine) {
       const u = api.ui(idOrName);
       return u ? String(u.text ?? "") : "";
     },
+    createUI: (cfg) => engine?.createUIElement(cfg),
+    deleteUI: (idOrName) => engine?.deleteUIElement(idOrName),
+    findUI: (idOrName) => engine?.findUIElement(idOrName),
+    joystick: (idOrName) => {
+      const u = engine?.findUIElement(idOrName);
+      if (!u || u.type !== "joystick") return null;
+      return { x: u.stick?.x || 0, y: u.stick?.y || 0, pressed: !!u.pressed };
+    },
+    // Hide/show: UI element truoc, sau do sprite/node
+    hide: (idOrName) => (engine?.setUIElementVisible(idOrName, false) || engine?.setNodeVisible(idOrName, false)),
+    show: (idOrName) => (engine?.setUIElementVisible(idOrName, true) || engine?.setNodeVisible(idOrName, true)),
 
     // Object trong scene
     find: (idOrName) => engine?.getNode(idOrName)
@@ -81,6 +92,36 @@ export function makeScriptApi(engine) {
       }
       return best;
     },
+
+    // Sprite properties
+    setSprite: (idOrName, props) => engine?.setNodeProps(idOrName, props) || null,
+    getSprite: (idOrName) => engine?.getNode(idOrName)
+      || (engine?.nodes || []).find((n) => n.name === idOrName) || null,
+
+    // Physics
+    setVelocity: (idOrName, vx, vy) => {
+      const n = api.getSprite(idOrName);
+      if (!n) return false;
+      if (vx !== undefined) n.vx = vx;
+      if (vy !== undefined) n.vy = vy;
+      return true;
+    },
+    addForce: (idOrName, fx, fy) => {
+      const n = api.getSprite(idOrName);
+      if (!n) return false;
+      const m = n.mass || 1;
+      n.vx = (n.vx || 0) + (fx || 0) / m;
+      n.vy = (n.vy || 0) + (fy || 0) / m;
+      return true;
+    },
+    setGravity: (idOrName, scale) => {
+      const n = api.getSprite(idOrName);
+      if (!n) return false;
+      n.gravityScale = scale;
+      return true;
+    },
+    raycast: (x1, y1, x2, y2, opts) => engine?.raycast(x1, y1, x2, y2, opts) || null,
+    overlap: (x, y, r) => engine?.overlapCircle(x, y, r) || [],
 
     // Camera
     shake: (intensity, duration) => engine?.cameraShake(intensity, duration),
@@ -659,6 +700,77 @@ export class Engine {
     ctx.restore();
   }
 
+  /* ---- UI runtime + visibility + physics helpers (script & node editor dung chung) ---- */
+  findUIElement(idOrName) {
+    if (!idOrName) return null;
+    const list = this.scene?.ui || [];
+    return list.find((u) => u.id === idOrName) || list.find((u) => u.name === idOrName) || null;
+  }
+
+  createUIElement(cfg = {}) {
+    const type = cfg.type || "button";
+    const base = {
+      id: cfg.id || ("u" + Math.random().toString(36).slice(2, 8)),
+      type, x: 40, y: 40, w: 120, h: 48, radius: 6,
+      color: "#121722", opacity: 1, rotation: 0, scale: 1,
+    };
+    const defs = {
+      label: { text: "Label", color: "transparent", fontSize: 14, w: 140, h: 30 },
+      button: { text: "Button", color: "#17312c" },
+      image: { w: 80, h: 80, asset: "" },
+      joystick: { w: 120, h: 120, stick: { x: 0, y: 0 }, pressed: false },
+      slider: { w: 180, h: 36, value: 0.4, min: 0, max: 1, knobColor: "#7cf7c4" },
+      toggle: { w: 64, h: 32, value: true },
+      input: { w: 180, h: 36, value: "", placeholder: "Nhập..." },
+      rect: { w: 160, h: 80, color: "#1b2436", radius: 10 },
+      circle: { w: 80, h: 80, color: "#1b2436" },
+      progressbar: { w: 180, h: 20, value: 0.5, color: "#121722", knobColor: "#7cf7c4" },
+    };
+    const u = { ...base, ...(defs[type] || {}), ...cfg, type };
+    u.id = String(u.id);
+    if (!this.scene.ui) this.scene.ui = [];
+    this.scene.ui.push(u);
+    this.showUI = true;
+    this.scene.uiVisible = true;
+    return u;
+  }
+
+  deleteUIElement(idOrName) {
+    const u = this.findUIElement(idOrName);
+    if (!u || !this.scene?.ui) return false;
+    const i = this.scene.ui.indexOf(u);
+    if (i < 0) return false;
+    this.scene.ui.splice(i, 1);
+    return true;
+  }
+
+  setUIElementVisible(idOrName, visible) {
+    const u = this.findUIElement(idOrName);
+    if (!u) return false;
+    u.visible = !!visible;
+    if (visible) { this.showUI = true; if (this.scene) this.scene.uiVisible = true; }
+    return true;
+  }
+
+  setNodeVisible(idOrName, visible) {
+    const n = this.getNode(idOrName) || (this.nodes || []).find((x) => x.name === idOrName);
+    if (!n) return false;
+    n.visible = !!visible;
+    return true;
+  }
+
+  setNodeProps(idOrName, props) {
+    const n = this.getNode(idOrName) || (this.nodes || []).find((x) => x.name === idOrName);
+    if (!n || !props || typeof props !== "object") return null;
+    const allowed = ["x", "y", "rotation", "scale", "scaleX", "scaleY", "color", "opacity", "width", "height", "radius", "visible", "vx", "vy", "text", "fontSize"];
+    for (const k of allowed) if (props[k] !== undefined) n[k] = props[k];
+    if (props.x !== undefined || props.y !== undefined) {
+      if (!n._base) this.snapshotBase(n);
+      else { n._base.x = n.x; n._base.y = n.y; }
+    }
+    return n;
+  }
+
   play() {
     if (this._camPreview) {
       this.view.x = this._camPreview.x;
@@ -728,7 +840,7 @@ export class Engine {
 
   pick(sx, sy, exclude = null) {
     const p = this.screenToWorld(sx, sy);
-    const list = [...this.nodes].filter((n) => n.world && n.kind !== "screen" && (!exclude || !exclude.has(n.id))).sort((a, b) => (b.z || 0) - (a.z || 0));
+    const list = [...this.nodes].filter((n) => n.world && n.kind !== "screen" && n.visible !== false && (!exclude || !exclude.has(n.id))).sort((a, b) => (b.z || 0) - (a.z || 0));
     for (const n of list) {
       const w = n.world;
       const dx = p.x - w.x, dy = p.y - w.y;
@@ -883,7 +995,7 @@ export class Engine {
 
   _drawNode(n) {
     const w = n.world;
-    if (!w || n.screen) return;
+    if (!w || n.screen || n.visible === false) return;
     const { ctx } = this;
     if (n.bodyType === "fixed") {
       ctx.save();
@@ -1009,6 +1121,7 @@ export class Engine {
   }
 
   _drawScreenNode(n) {
+    if (n.visible === false) return;
     const { ctx } = this;
     ctx.save();
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);

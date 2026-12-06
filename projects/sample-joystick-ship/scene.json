@@ -6,7 +6,10 @@
     "y": 0,
     "zoom": 1
   },
-  "scripts": {},
+  "scripts": {
+    "t": "vars.created = api.createUI({ type: 'button', name: 'TestBtn', x: 10, y: 10, text: 'Hi' }).id;\nvars.found = (api.findUI('TestBtn') || {}).id === vars.created;\nvars.joy = api.joystick('joyMain');\napi.hide('TestBtn'); vars.hidden = (api.findUI('TestBtn') || {}).visible;\napi.show('TestBtn'); vars.shown = (api.findUI('TestBtn') || {}).visible;\napi.hide('Player Ship'); vars.shipHidden = (api.find('Player Ship') || {}).visible;\napi.show('Player Ship');\napi.setSprite('Player Ship', { color: '#ff0000', scale: 2 });\nvars.color = (api.find('Player Ship') || {}).color;\napi.setVelocity('Player Ship', 50, 25);\nvars.vel = [(api.find('Player Ship') || {}).vx, (api.find('Player Ship') || {}).vy];\nvars.rayType = typeof api.raycast(0, 0, 100, 0).distance;\nvars.overCount = api.overlap(0, 0, 200).length;\nvars.grav = api.setGravity('Player Ship', 2);\napi.deleteUI('TestBtn'); vars.deleted = !api.findUI('TestBtn');",
+    "t2": "const hit = api.raycast(0, 0, 100, 0);\nvars.rayNull = hit === null;\nvars.overCount = api.overlap(0, 0, 200).length;\nvars.grav = api.setGravity('Player Ship', 2);\nvars.gravVal = (api.find('Player Ship') || {}).gravityScale;\nvars.force = api.addForce('Player Ship', 10, 0);\nvars.vxAfterForce = (api.find('Player Ship') || {}).vx;"
+  },
   "nodes": [
     {
       "id": "player",
@@ -22,9 +25,12 @@
       "behaviors": [
         "followCamera"
       ],
-      "vx": 100,
+      "vx": 0,
       "vy": 0,
-      "graph": "main"
+      "graph": "main",
+      "script": "t2",
+      "scaleX": 1,
+      "scaleY": 1
     }
   ],
   "_uis": [
@@ -573,7 +579,10 @@
           "y": 0,
           "zoom": 1
         },
-        "scripts": {},
+        "scripts": {
+          "t": "vars.created = api.createUI({ type: 'button', name: 'TestBtn', x: 10, y: 10, text: 'Hi' }).id;\nvars.found = (api.findUI('TestBtn') || {}).id === vars.created;\nvars.joy = api.joystick('joyMain');\napi.hide('TestBtn'); vars.hidden = (api.findUI('TestBtn') || {}).visible;\napi.show('TestBtn'); vars.shown = (api.findUI('TestBtn') || {}).visible;\napi.hide('Player Ship'); vars.shipHidden = (api.find('Player Ship') || {}).visible;\napi.show('Player Ship');\napi.setSprite('Player Ship', { color: '#ff0000', scale: 2 });\nvars.color = (api.find('Player Ship') || {}).color;\napi.setVelocity('Player Ship', 50, 25);\nvars.vel = [(api.find('Player Ship') || {}).vx, (api.find('Player Ship') || {}).vy];\nvars.rayType = typeof api.raycast(0, 0, 100, 0).distance;\nvars.overCount = api.overlap(0, 0, 200).length;\nvars.grav = api.setGravity('Player Ship', 2);\napi.deleteUI('TestBtn'); vars.deleted = !api.findUI('TestBtn');",
+          "t2": "const hit = api.raycast(0, 0, 100, 0);\nvars.rayNull = hit === null;\nvars.overCount = api.overlap(0, 0, 200).length;\nvars.grav = api.setGravity('Player Ship', 2);\nvars.gravVal = (api.find('Player Ship') || {}).gravityScale;\nvars.force = api.addForce('Player Ship', 10, 0);\nvars.vxAfterForce = (api.find('Player Ship') || {}).vx;"
+        },
         "nodes": [
           {
             "id": "player",
@@ -589,9 +598,12 @@
             "behaviors": [
               "followCamera"
             ],
-            "vx": 100,
+            "vx": 0,
             "vy": 0,
-            "graph": "main"
+            "graph": "main",
+            "script": "t2",
+            "scaleX": 1,
+            "scaleY": 1
           }
         ],
         "_uis": [
