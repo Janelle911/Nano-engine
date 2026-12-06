@@ -97,24 +97,36 @@ function paramFields(n) {
 }
 
 /* ---------------- Scene tree ---------------- */
+const collapsedTree = new Set();
+
 function renderTree() {
   const rows = [];
-  const walk = (parentId, depth) => {
+  const walk = (parentId, depth, hidden) => {
     for (const n of engine.nodes.filter((x) => (x.parentId || null) === parentId)) {
-      rows.push({ n, depth });
-      walk(n.id, depth + 1);
+      const hasChildren = engine.nodes.some((x) => x.parentId === n.id);
+      rows.push({ n, depth, hasChildren, hidden });
+      walk(n.id, depth + 1, hidden || collapsedTree.has(n.id));
     }
   };
-  walk(null, 0);
-  for (const n of engine.nodes) if (!rows.some((r) => r.n === n)) rows.push({ n, depth: 0 });
+  walk(null, 0, false);
+  for (const n of engine.nodes) if (!rows.some((r) => r.n === n)) rows.push({ n, depth: 0, hasChildren: false, hidden: false });
 
-  $("#scene-tree").innerHTML = rows.map(({ n, depth }) => `
-    <div class="tree-row ${n.id === engine.selectedId ? "selected" : ""}" data-id="${esc(n.id)}" style="padding-left:${8 + depth * 14}px">
+  $("#scene-tree").innerHTML = rows.filter((r) => !r.hidden).map(({ n, depth, hasChildren }) => `
+    <div class="tree-row ${n.id === engine.selectedId ? "selected" : ""}" data-id="${esc(n.id)}" style="padding-left:${4 + depth * 14}px">
+      ${hasChildren
+        ? `<button class="tree-caret" data-caret="${esc(n.id)}" title="${collapsedTree.has(n.id) ? "Mở rộng" : "Thu gọn"}">${collapsedTree.has(n.id) ? "▶" : "▼"}</button>`
+        : `<span class="tree-caret-spacer"></span>`}
       ${icon(ICONS[n.kind] || "i-group")}
       <span class="name">${esc(n.name || n.kind)}</span>
       ${(n.behaviors || []).length ? `<span class="tag">${n.behaviors.length}</span>` : ""}
     </div>`).join("");
 
+  $("#scene-tree").querySelectorAll("[data-caret]").forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const id = b.dataset.caret;
+    if (collapsedTree.has(id)) collapsedTree.delete(id); else collapsedTree.add(id);
+    renderTree();
+  }));
   $("#scene-tree").querySelectorAll(".tree-row").forEach((row) => {
     row.addEventListener("click", () => {
       engine.select(row.dataset.id);
@@ -490,7 +502,7 @@ $("#btn-delete").addEventListener("click", () => {
 
 /** Danh muc node kieu Godot: moi type co icon, mo ta va gia tri mac dinh */
 const NODE_TYPES = [
-  { id: "group", name: "Node2D", cat: "custom", icon: "i-group", desc: "Nhom transform cha/con", defaults: { name: "Node2D", color: "#7f8caa" } },
+  { id: "group", name: "Group", cat: "custom", icon: "i-group", desc: "Nhom transform cha/con", defaults: { name: "Group", color: "#7f8caa" } },
   { id: "rect", name: "RectShape", cat: "visual", icon: "i-rect", desc: "Hinh chu nhat bo goc", defaults: { name: "RectShape", width: 80, height: 40, radius: 8, color: "#5b8cff" } },
   { id: "circle", name: "CircleShape", cat: "visual", icon: "i-circle", desc: "Hinh tron don", defaults: { name: "CircleShape", radius: 34, color: "#ff9f68" } },
   { id: "ring", name: "Ring", cat: "visual", icon: "i-ring", desc: "Vong tron chi net", defaults: { name: "Ring", radius: 70, thickness: 2, color: "#6ee7ff" } },

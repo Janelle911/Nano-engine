@@ -827,3 +827,10 @@ from the original press point; starting a pinch cancels the long-press timer.
   thuong); target mac dinh Self = bat ky node nao bi cham, chi loc khi noi
   target cu the.
 - Node co visible=false khong duoc ve (Canvas2D + Phaser) va khong hit-test.
+
+## 49. Scene tree thu gon + node Group (2026-12-06)
+
+- Scene bar: node co con hien nut ▼/▶ de thu gon / mo rong cay parent-child
+  (collapsedTree, giu theo session). Node khong con bi hien nham o depth 0.
+- Create Node: "Node2D" doi ten thanh "Group" (kind group, icon i-group) -
+  node transform cha/con de gom nhom sprite cho gon cay scene.

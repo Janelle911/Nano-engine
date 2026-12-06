@@ -291,6 +291,17 @@
       "behaviors": []
     }
   ],
+  "_uis": [
+    {
+      "id": "main",
+      "name": "Main UI",
+      "data": []
+    }
+  ],
+  "_activeUI": "main",
+  "ui": [],
+  "uiVisible": false,
+  "activeGraph": "main",
   "_scenes": [
     {
       "id": "main",
@@ -602,16 +613,5 @@
       }
     }
   ],
-  "_activeScene": "main",
-  "_uis": [
-    {
-      "id": "main",
-      "name": "Main UI",
-      "data": []
-    }
-  ],
-  "_activeUI": "main",
-  "ui": [],
-  "uiVisible": false,
-  "activeGraph": "main"
+  "_activeScene": "main"
 }
