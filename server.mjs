@@ -191,15 +191,12 @@ const server = http.createServer(async (req, res) => {
     if (m && req.method === "POST") {
       const id = safeId(m[1]);
       if (!id || !fs.existsSync(scenePath(id))) return send(res, 404, { error: "project not found" });
-      const body = JSON.parse((await readBody(req)).toString("utf8") || "{}");
+      await readBody(req); // body co the rong; khong con tham so ten/package/icon
       const jobId = "job" + Math.random().toString(36).slice(2, 10);
-      const job = { id: jobId, project: id, percent: 0, stage: "Bắt đầu…", log: [], done: false, error: null, apkName: null, size: 0, packageName: body.packageName || "" };
+      const job = { id: jobId, project: id, percent: 0, stage: "Bắt đầu…", log: [], done: false, error: null, apkName: null, size: 0 };
       apkJobs.set(jobId, job);
       buildProjectApk({
         root: ROOT, projectId: id,
-        appName: body.appName || id,
-        packageName: body.packageName || ("com.nanoengine." + id.replace(/[^a-z0-9]/gi, "").toLowerCase()),
-        iconDataUrl: body.iconDataUrl || "",
         onProgress: ({ message, percent }) => { job.stage = message; job.percent = percent; job.log.push(`${percent}% ${message}`); },
       }).then((r) => { Object.assign(job, r, { done: true, percent: 100, stage: "Hoàn tất" }); })
         .catch((e) => { job.done = true; job.error = String(e.message || e); job.stage = "Lỗi"; console.error("[apk build]", e); });

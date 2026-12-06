@@ -11,7 +11,6 @@ let bridgeOnline = false;
 let menuTarget = null;
 let renameTarget = null;
 let buildTarget = null;
-let buildIconDataUrl = "";
 let buildPoll = null;
 
 function toast(msg, isError = false) {
@@ -130,12 +129,7 @@ $("#project-menu").querySelectorAll("[data-act]").forEach((b) => b.addEventListe
 
 function openBuildModal(target) {
   buildTarget = target;
-  buildIconDataUrl = "";
   $("#build-project-name").textContent = target.id;
-  $("#build-app-name").value = target.id;
-  $("#build-package").value = "com.nanoengine." + target.id.replace(/[^a-z0-9]/gi, "").toLowerCase();
-  $("#build-icon").value = "";
-  $("#build-icon-preview").classList.add("hidden");
   $("#build-progress-wrap").classList.add("hidden");
   $("#build-progress").style.width = "0%";
   $("#build-status").textContent = "";
@@ -146,36 +140,18 @@ function openBuildModal(target) {
   $("#build-modal").classList.remove("hidden");
 }
 
-$("#build-icon").addEventListener("change", (e) => {
-  const file = e.target.files?.[0];
-  if (!file) { buildIconDataUrl = ""; $("#build-icon-preview").classList.add("hidden"); return; }
-  const reader = new FileReader();
-  reader.onload = () => {
-    buildIconDataUrl = String(reader.result || "");
-    const img = $("#build-icon-preview");
-    img.src = buildIconDataUrl;
-    img.classList.remove("hidden");
-  };
-  reader.readAsDataURL(file);
-});
-
 $("#build-confirm").addEventListener("click", async () => {
   if (!buildTarget) return;
   if (window.NanoNative) {
     $("#build-error").textContent = "Build APK cần bridge Node trên máy có Android build-tools (không chạy được trong APK đang cài).";
     return;
   }
-  const appName = $("#build-app-name").value.trim() || buildTarget.id;
-  const packageName = $("#build-package").value.trim();
   $("#build-error").textContent = "";
   $("#build-confirm").disabled = true;
   $("#build-progress-wrap").classList.remove("hidden");
   $("#build-result").classList.add("hidden");
   try {
-    const r = await fetch(`${BRIDGE}/api/apk/${encodeURIComponent(buildTarget.id)}`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ appName, packageName, iconDataUrl: buildIconDataUrl }),
-    });
+    const r = await fetch(`${BRIDGE}/api/apk/${encodeURIComponent(buildTarget.id)}`, { method: "POST" });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || "Không bắt đầu được build");
     if (buildPoll) clearInterval(buildPoll);

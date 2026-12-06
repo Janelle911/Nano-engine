@@ -679,3 +679,19 @@ from the original press point; starting a pinch cancels the long-press timer.
   and in local graph runners exactly like user-made graphs:
   - Joystick Ship: OnUpdate → SetVelocity; GetJoystick.x/y × 200 → vx/vy.
   - UI Buttons: OnButtonClick(right/left) → SetVelocity ±150.
+
+## 38. Build APK bằng template thay vì build đầy đủ (2026-12-06)
+
+- Home → Build APK giờ chỉ đóng gói project vào một template APK có sẵn
+  (`android/template.apk`, sinh từ APK gốc bằng `android/make-template.sh`):
+  giải nén template → thay `assets/bundled-project` bằng scene.json + assets
+  của project (URL asset đổi sang id "bundled") → zip lại → zipalign →
+  apksigner (debug keystore).
+- Không còn aapt2/javac/d8 trong mỗi lần build → nhanh hơn nhiều; đổi lại
+  mọi APK đều cùng package `com.nanoengine.app`, cùng tên/icon của template.
+- Tên app, package, icon: người dùng tự chỉnh APK sau khi build bằng APKEditor
+  (hoặc công cụ tương tự). Modal Build chỉ còn tiến trình + link tải.
+- Khi engine thay đổi phải tạo lại template:
+  `bash android/build.sh && bash android/make-template.sh`.
+- Giới hạn: build vẫn cần bridge Node + zip/zipalign/apksigner, nên không chạy
+  được bên trong APK đã cài.

@@ -35,13 +35,7 @@
       <div class="modal-head"><b>Build APK</b><button class="icon-close" data-close="build-modal">×</button></div>
       <div class="form">
         <div class="build-target">Project: <b id="build-project-name">—</b></div>
-        <input id="build-app-name" placeholder="Tên app" spellcheck="false" />
-        <input id="build-package" placeholder="com.example.game" spellcheck="false" />
-        <label class="mode build-icon-row">
-          <img id="build-icon-preview" class="build-icon-preview hidden" alt="icon" />
-          <span><b>Icon app</b><small>PNG/JPG tuỳ chọn · nếu không có dùng icon mặc định</small></span>
-          <input type="file" id="build-icon" accept="image/*" />
-        </label>
+        <div class="build-note">APK được đóng gói từ template NanoEngine (web shell + engine có sẵn). Muốn đổi tên app, package hay icon thì chỉnh APK sau khi build bằng APKEditor (hoặc công cụ tương tự).</div>
         <div id="build-progress-wrap" class="hidden">
           <div class="progress"><div id="build-progress" class="progress-fill"></div></div>
           <div id="build-status" class="build-status"></div>
