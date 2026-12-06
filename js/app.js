@@ -974,7 +974,7 @@ canvas.addEventListener("wheel", (e) => {
 }, { passive: false });
 
 /* ---------------- Bridge: project save/load ---------------- */
-const BRIDGE = "http://127.0.0.1:8125";
+const BRIDGE = window.__bridgeUrl || "http://127.0.0.1:8125";
 let bridgeOnline = false;
 let currentProject = "";
 let projectListCache = [];

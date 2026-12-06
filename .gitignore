@@ -3,3 +3,8 @@ projects/*/build/
 *.zip
 .DS_Store
 $TMPDIR/
+android/build/
+android/sdk/
+android/debug.keystore
+*.apk
+*.idsig
