@@ -918,3 +918,11 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Delay: khi input Seconds trong (undefined) mac dinh 1 giay thay vi 0
   (truoc day OnStart -> Delay -> DeleteSprite xoa sprite ngay lap tuc).
 - Timer/Delay deu reset khi graph reset (play/pause/load scene).
+
+## 59. DeleteSprite co target/self (2026-12-06)
+
+- DeleteSprite them input Target (gameobject, mac dinh Self).
+- Thu tu uu tien: Name (neu nhap) > Target (neu noi) > graphOwner() (self).
+- Nho vay trong local graph (vd vien dan) co the tu xoa bang DeleteSprite
+  ma khong can nhap ten. Test: Bullet co local graph OnStart -> DeleteSprite
+  tu xoa chinh no, node khac (Keeper) con nguyen.

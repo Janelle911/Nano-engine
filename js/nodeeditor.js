@@ -1923,7 +1923,12 @@ export function initNodeEditor(engine) {
   regComp(new GetFetchResultComponent());
   regComp(new CloneSpriteComponent());
   regComp(new CloneSpriteToComponent());
-  regComp(new (spawnExecComponent("DeleteSprite", (n) => { n.addInput(new Input("name", "Sprite", getSocket("string"))); ensureInputState(n, "name", "string"); }))());
+  regComp(new (spawnExecComponent("DeleteSprite", (n) => {
+    n.addInput(new Input("name", "Sprite", getSocket("string")));
+    ensureInputState(n, "name", "string");
+    n.addInput(new Input("target", "Target", goSocket));
+    ensureInputState(n, "target", "gameobject");
+  }))());
   regComp(new FollowComponent());
   regComp(new RaycastComponent());
   regComp(new (uiRootComponent("OnSliderChanged"))());
@@ -3801,8 +3806,12 @@ function executeExecNode(node, depth) {
       break;
     }
     case "DeleteSprite": {
-      const src = findNodeByName(resolveInputOpt(node, "name", new Set()));
-      if (src) engineRef.removeNode(src.id);
+      const nm = resolveInputOpt(node, "name", new Set());
+      const t = resolveInputOpt(node, "target", new Set());
+      let src = nm ? findNodeByName(nm) : null;
+      if (!src && t && typeof t === "object") src = t;
+      if (!src) src = graphOwner(); // mac dinh: tu xoa (self), dung cho local graph
+      if (src && src.id) engineRef.removeNode(src.id);
       else console.warn("[graph] DeleteSprite: không thấy sprite");
       runExecFrom(node, "execOut", depth);
       break;
