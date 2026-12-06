@@ -85,9 +85,12 @@ function renderProjects() {
     const menu = $("#project-menu");
     const buildBtn = menu.querySelector('[data-act="build"]');
     if (buildBtn) {
-      const canBuild = menuTarget?.mode !== "phaser";
+      const inApk = !!window.NanoNative;
+      const canBuild = !inApk && menuTarget?.mode !== "phaser";
       buildBtn.style.display = canBuild ? "" : "none";
-      buildBtn.title = canBuild ? "" : "Project Phaser không build APK được";
+      buildBtn.title = menuTarget?.mode === "phaser"
+        ? "Project Phaser không build APK được"
+        : inApk ? "Không build được trong APK đã cài (thiếu Android build-tools)" : "";
     }
     menu.classList.remove("hidden");
     const r = btn.getBoundingClientRect();
