@@ -2036,6 +2036,21 @@ function dotEl(node, io, dir) {
   d.title = io.name;
   d.addEventListener("click", (e) => {
     e.stopPropagation();
+
+    // Bam lai vao cung cong: ngat ket noi (hoac huy chon)
+    if (pendingPort && pendingPort.io === io) {
+      pendingPort = null;
+      document.querySelectorAll(".ne-dot.pending").forEach((x) => x.classList.remove("pending"));
+      if (io.connections.length) {
+        pushGraphUndo();
+        for (const c of [...io.connections]) editor.removeConnection(c);
+        markDirty();
+        render();
+        status("Đã ngắt kết nối.");
+      } else status("Đã huỷ chọn cổng.");
+      return;
+    }
+
     if (dir === "out") {
       pendingPort = { node, io, dir };
       document.querySelectorAll(".ne-dot.pending").forEach((x) => x.classList.remove("pending"));
@@ -2044,11 +2059,22 @@ function dotEl(node, io, dir) {
       return;
     }
     if (!pendingPort || pendingPort.dir !== "out") {
+      // Khong co output dang cho: bam vao input da noi = ngat
+      if (io.connections.length) {
+        pushGraphUndo();
+        for (const c of [...io.connections]) editor.removeConnection(c);
+        markDirty();
+        render();
+        status("Đã ngắt kết nối.");
+        return;
+      }
       status("Hãy click một output trước.");
       return;
     }
     try {
       pushGraphUndo();
+      // Input da co ket noi: thay the bang ket noi moi
+      for (const c of [...io.connections]) editor.removeConnection(c);
       editor.connect(pendingPort.io, io);
       markDirty();
       pendingPort = null;

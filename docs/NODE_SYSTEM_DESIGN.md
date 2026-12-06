@@ -990,3 +990,11 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Ghost clear khi play/pause/loadScene. Test: Bullet local
   OnStart->Delay(0.2)->DeleteSprite(self) + global clone ngay va clone sau
   0.5s: clone thu 2 van duoc tao tu ghost sau khi Bullet goc da mat.
+
+## 66. Bam lai cong de ngat ket noi (2026-12-06)
+
+- Node editor: bam lai vao cung cong da chon (pending) -> huy chon; neu cong
+  co ket noi thi ngat het ket noi cua cong do.
+- Input da noi ma khong co pending: bam vao = ngat ket noi.
+- Input da noi + dang cho output khac: ket noi cu duoc thay the.
+- Co undo (pushGraphUndo) truoc khi ngat.
