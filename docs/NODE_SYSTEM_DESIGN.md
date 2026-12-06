@@ -909,3 +909,12 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Culling theo khung nhin o ca Canvas2D (Engine.render) va Phaser renderer:
   node ngoai view (kem margin bounds) khong duoc ve; node screen/fixed giu lai.
   Test: orbit-demo 16 node -> 15 ve binh thuong, 0 khi view ra xa 100000.
+
+## 58. Timer node + Delay an toan hon (2026-12-06)
+
+- Node moi Timer (Flow): Duration (ms), Loop (bool); output execOut,
+  Elapsed (ms), Progress (0..1). Timer chay theo pendingExec cua graph,
+  lap lai neu Loop; gia tri Elapsed/Progress doc duoc trong graph.
+- Delay: khi input Seconds trong (undefined) mac dinh 1 giay thay vi 0
+  (truoc day OnStart -> Delay -> DeleteSprite xoa sprite ngay lap tuc).
+- Timer/Delay deu reset khi graph reset (play/pause/load scene).

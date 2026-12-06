@@ -542,7 +542,7 @@ function resolveObjectRef(ref) {
 /** Thu muc node theo group — chi liet ke node da co component that */
 const NODE_LIBRARY = [
   { id: "events", name: "Events", color: "#e8edf7", nodes: ["OnStart", "OnUpdate"] },
-  { id: "flow", name: "Flow", color: "#ffffff", nodes: ["Branch", "If", "ElseIf", "Sequence", "Delay", "ForLoop", "WhileLoop", "ForEach", "ForIn", "Break", "Continue", "GetLoopIndex"] },
+  { id: "flow", name: "Flow", color: "#ffffff", nodes: ["Branch", "If", "ElseIf", "Sequence", "Delay", "Timer", "ForLoop", "WhileLoop", "ForEach", "ForIn", "Break", "Continue", "GetLoopIndex"] },
   { id: "logic", name: "Logic", color: "#ffc766", nodes: ["And", "Or", "Not", "Equals", "NotEqual", "GreaterThan", "LessThan"] },
   { id: "data", name: "Data", color: "#ffc766", nodes: ["Number", "Boolean"] },
   { id: "variables", name: "Variables", color: "#ffd166", nodes: ["GetVariable", "SetVariable"] },
@@ -755,6 +755,21 @@ class DelayComponent extends Component {
     node.addInput(new Input("seconds", "Seconds", socket));
     node.addOutput(new Output("execOut", "", execSocket));
     ensureInputState(node, "seconds", "number");
+    return node;
+  }
+}
+
+class TimerComponent extends Component {
+  constructor() { super("Timer"); }
+  builder(node) {
+    node.addInput(new Input("execIn", "", execSocket));
+    node.addInput(new Input("duration", "Duration (ms)", socket));
+    node.addInput(new Input("loop", "Loop", boolSocket));
+    ensureInputState(node, "duration", "number");
+    ensureInputState(node, "loop", "boolean");
+    node.addOutput(new Output("execOut", "", execSocket));
+    node.addOutput(new Output("elapsed", "Elapsed (ms)", socket));
+    node.addOutput(new Output("progress", "Progress", socket));
     return node;
   }
 }
@@ -1785,6 +1800,7 @@ export function initNodeEditor(engine) {
   regComp(new BranchComponent());
   regComp(new SequenceComponent());
   regComp(new DelayComponent());
+  regComp(new TimerComponent());
   regComp(new SetPositionComponent());
   regComp(new TranslateComponent());
   regComp(new DeltaTimeComponent());
@@ -3114,6 +3130,12 @@ function valueOf(node, outKey = "out", seen = new Set()) {
   if (node.name === "Lowercase") return String(resolveInputOpt(node, "text", seen) ?? "").toLowerCase();
   if (node.name === "Source") return node._outVals ? node._outVals[outKey] : undefined;
   if (node.name === "CreateUIElement") return node._lastUI ?? null;
+  if (node.name === "Timer") {
+    const st = node._timer;
+    if (!st) return 0;
+    const elapsed = Math.max(0, timeState.time - st.start);
+    return outKey === "progress" ? Math.min(1, elapsed / (st.duration || 1)) : elapsed * 1000;
+  }
   if (node.name === "LocalGet") {
     const key = String(resolveInputOpt(node, "key", seen) ?? "");
     if (!key) return resolveInputOpt(node, "default", seen);
@@ -3326,8 +3348,18 @@ function executeExecNode(node, depth) {
       break;
     }
     case "Delay": {
-      const sec = resolveInputOpt(node, "seconds", new Set()) || 0;
-      pendingExec.push({ nodeId: node.id, at: timeState.time + Math.max(0, sec) });
+      const raw = resolveInputOpt(node, "seconds", new Set());
+      const sec = raw === undefined ? 1 : Math.max(0, Number(raw) || 0);
+      pendingExec.push({ nodeId: node.id, at: timeState.time + sec });
+      break;
+    }
+    case "Timer": {
+      const rawMs = resolveInputOpt(node, "duration", new Set());
+      const ms = rawMs === undefined ? 1000 : Math.max(0, Number(rawMs) || 0);
+      const loop = !!resolveInputOpt(node, "loop", new Set());
+      for (let i = pendingExec.length - 1; i >= 0; i--) if (pendingExec[i].nodeId === node.id) pendingExec.splice(i, 1);
+      node._timer = { start: timeState.time, duration: ms / 1000, loop };
+      pendingExec.push({ nodeId: node.id, at: timeState.time + ms / 1000 });
       break;
     }
     case "SetTimeScale": {
@@ -3809,7 +3841,13 @@ function tickExec(dtRaw, advance = true) {
     if (pendingExec[i].at <= timeState.time) {
       const p = pendingExec.splice(i, 1)[0];
       const n = editor.nodes.find((x) => x.id === p.nodeId);
-      if (n) runExecFrom(n, "execOut", 0);
+      if (n) {
+        runExecFrom(n, "execOut", 0);
+        if (n.name === "Timer" && n._timer && n._timer.loop) {
+          n._timer.start = timeState.time;
+          pendingExec.push({ nodeId: n.id, at: timeState.time + n._timer.duration });
+        }
+      }
     }
   }
   for (const n of editor.nodes) {
