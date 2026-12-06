@@ -2062,12 +2062,94 @@ function openModePopupFor(node, key, type, anchor) {
 
 function numInput(value, onChange) {
   const inp = document.createElement("input");
-  inp.type = "number";
+  inp.type = "text";
+  inp.inputMode = "none"; // ban phim so cua minh (ne-keypad)
+  inp.autocomplete = "off";
+  inp.spellcheck = false;
   inp.className = "ne-inline-num";
   inp.value = value ?? "";
   inp.placeholder = "·";
   inp.addEventListener("input", () => { onChange(inp.value); markDirty(); });
+  inp.addEventListener("focus", () => openKeypad(inp));
   return inp;
+}
+
+/* ---- Ban phim toan hoc cho o input so (bam vao la hien) ---- */
+let keypad = null, keypadInput = null, keypadSync = null;
+
+const KEYPAD_KEYS = ["1","2","3","+","<","(",")","4","5","6","-",">","[","]","7","8","9","*","=",",",".","0","/","%",":","?","&&","||","⌫"];
+const KEYPAD_CHIPS = ["sin(","cos(","tan(","asin(","acos(","atan(","sqrt(","abs(","min(","max(","pow(","round(","floor(","ceil(","random()","PI"];
+
+function buildKeypad() {
+  if (keypad) return;
+  keypad = document.createElement("div");
+  keypad.id = "ne-keypad";
+  keypad.className = "ne-keypad hidden";
+  keypad.innerHTML = `
+    <div class="ne-keypad-head">
+      <span class="ne-keypad-title">Biểu thức</span>
+      <input id="ne-keypad-expr" class="ne-keypad-expr" readonly placeholder="1 + 2 * sin(0)" />
+      <button id="ne-keypad-done" class="ne-keypad-done">DONE</button>
+    </div>
+    <div class="ne-keypad-eq">= <span id="ne-keypad-result">…</span></div>
+    <div class="ne-keypad-grid">
+      ${KEYPAD_KEYS.map((k) => `<button class="ne-key" data-k="${k}">${k}</button>`).join("")}
+    </div>
+    <div class="ne-keypad-chips">
+      ${KEYPAD_CHIPS.map((t) => `<button class="ne-chip" data-t="${t}">${t}</button>`).join("")}
+    </div>`;
+  document.body.appendChild(keypad);
+  keypad.addEventListener("pointerdown", (e) => e.stopPropagation());
+  keypad.addEventListener("click", (e) => {
+    const k = e.target.closest("[data-k]");
+    if (k) { if (k.dataset.k === "⌫") keypadBackspace(); else keypadInsert(k.dataset.k); return; }
+    const c = e.target.closest("[data-t]");
+    if (c) keypadInsert(c.dataset.t);
+  });
+  document.getElementById("ne-keypad-done").addEventListener("click", closeKeypad);
+  document.addEventListener("pointerdown", (e) => {
+    if (!keypad || keypad.classList.contains("hidden")) return;
+    if (e.target.closest("#ne-keypad") || e.target === keypadInput) return;
+    closeKeypad();
+  }, true);
+}
+
+function openKeypad(inp) {
+  buildKeypad();
+  if (keypadInput && keypadSync) keypadInput.removeEventListener("input", keypadSync);
+  keypadInput = inp;
+  keypadSync = () => syncKeypad();
+  keypadInput.addEventListener("input", keypadSync);
+  keypad.classList.remove("hidden");
+  syncKeypad();
+}
+
+function syncKeypad() {
+  if (!keypadInput || !document.getElementById("ne-keypad-expr")) return;
+  document.getElementById("ne-keypad-expr").value = keypadInput.value || "";
+  const v = evalNumberExpr(keypadInput.value);
+  document.getElementById("ne-keypad-result").textContent = v === undefined ? "…" : String(+v.toFixed(6));
+}
+
+function keypadInsert(tok) {
+  if (!keypadInput) return;
+  keypadInput.value += tok;
+  keypadInput.dispatchEvent(new Event("input", { bubbles: true }));
+  syncKeypad();
+}
+
+function keypadBackspace() {
+  if (!keypadInput) return;
+  keypadInput.value = String(keypadInput.value || "").slice(0, -1);
+  keypadInput.dispatchEvent(new Event("input", { bubbles: true }));
+  syncKeypad();
+}
+
+function closeKeypad() {
+  if (keypad) keypad.classList.add("hidden");
+  if (keypadInput && keypadSync) keypadInput.removeEventListener("input", keypadSync);
+  keypadInput = null;
+  keypadSync = null;
 }
 
 function boolSelect(value, onChange) {
@@ -2282,6 +2364,7 @@ function changeSourcePortType(node, port, type) {
 }
 
 function render() {
+  if (keypadInput && !keypadInput.isConnected) closeKeypad();
   if (!editor || document.querySelector("#node-editor-modal").classList.contains("hidden")) return;
   const wrap = document.querySelector("#ne-nodes");
   wrap.innerHTML = "";
@@ -2623,6 +2706,28 @@ function evalLogic(st) {
   return op.id === "eq" ? a === b : op.id === "ne" ? a !== b : op.id === "gt" ? a > b : a < b;
 }
 
+const SAFE_MATH_IDS = new Set(["sin","cos","tan","asin","acos","atan","sqrt","abs","min","max","pow","round","floor","ceil","random","PI"]);
+const MATH_FN_ID = /^(sin|cos|tan|asin|acos|atan|sqrt|abs|min|max|pow|round|floor|ceil|random)$/;
+
+/** Tinh bieu thuc so an toan (chi so, toan tu, ham Math cho phep). undefined = khong hop le. */
+function evalNumberExpr(raw) {
+  const text = String(raw ?? "").trim();
+  if (!text) return undefined;
+  if (!/^[0-9A-Za-z_+\-*/%().,\s]+$/.test(text)) return undefined;
+  const expr = text.replace(/\bpi\b/gi, "PI");
+  const ids = expr.match(/[A-Za-z_][A-Za-z0-9_]*/g) || [];
+  if (ids.some((id) => !SAFE_MATH_IDS.has(id))) return undefined;
+  const exprMath = expr.replace(/\b([A-Za-z_][A-Za-z0-9_]*)\b/g, (id) => {
+    if (id === "PI") return "Math.PI";
+    if (MATH_FN_ID.test(id)) return "Math." + id;
+    return id;
+  });
+  try {
+    const v = Number(new Function('"use strict"; return (' + exprMath + ');')());
+    return Number.isFinite(v) ? v : undefined;
+  } catch { return undefined; }
+}
+
 /** Resolve mot input: co day -> upstream; khong day -> theo mode. undefined = bo qua. */
 function resolveInputOpt(node, key, seen) {
   const input = node.inputs.get(key);
@@ -2674,8 +2779,8 @@ function resolveInputOpt(node, key, seen) {
         const num = parseFloat(raw);
         return Number.isFinite(num) && String(num) === raw.trim() ? num : raw;
       }
-      const v = parseFloat(st.value);
-      return Number.isFinite(v) ? v : 0;
+      const v = evalNumberExpr(st.value);
+      return v === undefined ? 0 : v;
     }
   }
 }
@@ -3911,6 +4016,7 @@ export function bindNodeEditorUI(onSave) {
   window.__graphBB = () => ({ global: [...blackboard.global.entries()], local: [...blackboard.local.entries()] });
   window.__graphDebug = () => ({ runners: [...extraRunners.entries()].map(([k, r]) => ({ k, nodes: r.editor.nodes.length, started: [...r.state.startedIds].length })), synced: runnersSynced, building: runnersBuilding });
   window.__graphUndo = graphUndo;
+  window.__evalNum = evalNumberExpr;
   window.__graphRedo = graphRedo;
   document.querySelector("#ne-undo")?.addEventListener("click", () => graphUndo());
   document.querySelector("#ne-redo")?.addEventListener("click", () => graphRedo());

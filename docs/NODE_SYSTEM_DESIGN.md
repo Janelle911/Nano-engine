@@ -864,3 +864,14 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Node moi tao tu library khong con bi an neu group cua no dang bi an:
   tu bo an group va cap nhat icon mat.
 - Local graph × da kiem chung xoa duoc (tru khi con 1 graph duy nhat).
+
+## 54. Ban phim toan hoc cho input node (2026-12-06)
+
+- Bam vao o input so cua node editor -> hien bottom keypad: so, toan tu
+  (+ - * / % < > = ! && || : ? , [ ] ( )), dau cham, xoa, va hang chip ham
+  Math (sin, cos, sqrt, min, max, pow, random, PI...).
+- O so gio luu bieu thuc dang text ("1+2*sin(0)") thay vi chi so; khi resolve
+  se tinh bang evalNumberExpr: chi chap nhan chu so/toan tu va cac ham Math
+  trong whitelist (khong eval JS tuy y).
+- O string van dung ban phim ao cua dien thoai (inputmode mac dinh).
+- Preview "=" hien ket qua ngay tren keypad.

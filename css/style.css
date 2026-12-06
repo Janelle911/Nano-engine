@@ -773,3 +773,19 @@ body.child-mode #game-canvas{cursor:crosshair}
 .home-link{color:var(--muted);text-decoration:none;margin-right:6px;font-size:15px}
 .home-link:hover{color:var(--accent)}
 #project-mode{background:#0d1320;border:1px solid var(--line);border-radius:4px;padding:5px 6px;font-size:12px}
+
+/* Ban phim toan hoc cho input cua node editor */
+.ne-keypad{position:fixed;left:0;right:0;bottom:0;z-index:300;background:#0f1420;border-top:1px solid var(--line);padding:8px 10px 12px;display:flex;flex-direction:column;gap:6px;max-height:72vh;overflow:auto;box-shadow:0 -12px 30px rgba(0,0,0,.5)}
+.ne-keypad.hidden{display:none}
+.ne-keypad-head{display:flex;align-items:center;gap:8px}
+.ne-keypad-title{font-size:11px;color:var(--muted);white-space:nowrap}
+.ne-keypad-expr{flex:1;min-width:0;background:#0a0f18;border:1px solid var(--line);border-radius:6px;color:var(--text);padding:7px 9px;font:13px ui-monospace,monospace}
+.ne-keypad-done{background:#1f8a4c;color:#eafff2;border:0;border-radius:6px;padding:8px 14px;font-weight:700;font-size:11px}
+.ne-keypad-eq{font:11px ui-monospace,monospace;color:var(--muted);padding:0 2px}
+.ne-keypad-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.ne-key{background:#1a2130;border:1px solid #273149;color:#e8edf7;border-radius:6px;padding:9px 0;font:14px ui-monospace,monospace;user-select:none}
+.ne-key:active{background:#26314a}
+.ne-key[data-k="&&"],.ne-key[data-k="||"]{grid-column:span 2}
+.ne-key[data-k="⌫"]{grid-column:span 3;background:#4a2029;border-color:#6b2c38;color:#ffb3c0}
+.ne-keypad-chips{display:flex;gap:5px;overflow-x:auto;padding-bottom:2px}
+.ne-chip{flex:none;background:#171d2c;border:1px solid #2a3553;color:#9fb0c8;border-radius:12px;padding:4px 9px;font:11px ui-monospace,monospace}
