@@ -2075,10 +2075,16 @@ function numInput(value, onChange) {
 }
 
 /* ---- Ban phim toan hoc cho o input so (bam vao la hien) ---- */
-let keypad = null, keypadInput = null, keypadSync = null;
+let keypad = null, keypadInput = null, keypadSync = null, keypadNode = null;
+let keypadTab = "math";
 
 const KEYPAD_KEYS = ["1","2","3","+","<","(",")","4","5","6","-",">","[","]","7","8","9","*","=",",",".","0","/","%",":","?","&&","||","⌫"];
-const KEYPAD_CHIPS = ["sin(","cos(","tan(","asin(","acos(","atan(","sqrt(","abs(","min(","max(","pow(","round(","floor(","ceil(","random()","PI"];
+const KEYPAD_TABS = [
+  ["math", "Math"], ["text", "Text"], ["props", "Props"], ["objects", "Objects"],
+  ["global", "Global"], ["local", "Local"], ["storage", "Storage"],
+  ["sensors", "Sensors"], ["ui", "UI"],
+];
+const KEYPAD_MATH = ["sin(","cos(","tan(","asin(","acos(","atan(","sqrt(","abs(","min(","max(","pow(","round(","floor(","ceil(","random()","PI"];
 
 function buildKeypad() {
   if (keypad) return;
@@ -2088,25 +2094,38 @@ function buildKeypad() {
   keypad.innerHTML = `
     <div class="ne-keypad-head">
       <span class="ne-keypad-title">Biểu thức</span>
-      <input id="ne-keypad-expr" class="ne-keypad-expr" readonly placeholder="1 + 2 * sin(0)" />
+      <input id="ne-keypad-expr" class="ne-keypad-expr" placeholder="1 + 2 * sin(0)" />
       <button id="ne-keypad-done" class="ne-keypad-done">DONE</button>
     </div>
     <div class="ne-keypad-eq">= <span id="ne-keypad-result">…</span></div>
     <div class="ne-keypad-grid">
       ${KEYPAD_KEYS.map((k) => `<button class="ne-key" data-k="${k}">${k}</button>`).join("")}
     </div>
-    <div class="ne-keypad-chips">
-      ${KEYPAD_CHIPS.map((t) => `<button class="ne-chip" data-t="${t}">${t}</button>`).join("")}
-    </div>`;
+    <div class="ne-keypad-tabs">
+      ${KEYPAD_TABS.map(([id, label]) => `<button class="ne-tab ${id === keypadTab ? "active" : ""}" data-tab="${id}">${label}</button>`).join("")}
+    </div>
+    <div class="ne-keypad-panel" id="ne-keypad-panel"></div>`;
   document.body.appendChild(keypad);
   keypad.addEventListener("pointerdown", (e) => e.stopPropagation());
   keypad.addEventListener("click", (e) => {
     const k = e.target.closest("[data-k]");
     if (k) { if (k.dataset.k === "⌫") keypadBackspace(); else keypadInsert(k.dataset.k); return; }
     const c = e.target.closest("[data-t]");
-    if (c) keypadInsert(c.dataset.t);
+    if (c) { keypadInsert(c.dataset.t); return; }
+    const t = e.target.closest("[data-tab]");
+    if (t) {
+      keypadTab = t.dataset.tab;
+      keypad.querySelectorAll(".ne-tab").forEach((b) => b.classList.toggle("active", b === t));
+      renderKeypadTab();
+    }
   });
   document.getElementById("ne-keypad-done").addEventListener("click", closeKeypad);
+  document.getElementById("ne-keypad-expr").addEventListener("input", (e) => {
+    if (!keypadInput) return;
+    keypadInput.value = e.target.value;
+    keypadInput.dispatchEvent(new Event("input", { bubbles: true }));
+    updateKeypadResult();
+  });
   document.addEventListener("pointerdown", (e) => {
     if (!keypad || keypad.classList.contains("hidden")) return;
     if (e.target.closest("#ne-keypad") || e.target === keypadInput) return;
@@ -2114,21 +2133,66 @@ function buildKeypad() {
   }, true);
 }
 
+function chip(t, label) { return `<button class="ne-chip" data-t="${esc(t)}">${esc(label || t)}</button>`; }
+
+function renderKeypadTab() {
+  const box = document.getElementById("ne-keypad-panel");
+  if (!box) return;
+  const parts = [];
+  if (keypadTab === "math") parts.push(...KEYPAD_MATH.map((t) => chip(t)));
+  else if (keypadTab === "text") parts.push(chip('"', '\u0022'), chip("len(", "len("), chip("str(", "str("), chip("upper(", "upper("), chip("lower(", "lower("));
+  else if (keypadTab === "props") parts.push(...["self.x","self.y","self.rotation","self.vx","self.vy","self.scale","dt","time"].map((t) => chip(t)));
+  else if (keypadTab === "objects") {
+    parts.push(...[".x",".y",".rotation",".vx",".vy",".scale"].map((t) => chip(t)));
+    for (const n of (engineRef?.nodes || []).slice(0, 60)) parts.push(chip('obj("' + n.name + '")', n.name));
+  } else if (keypadTab === "global") {
+    for (const k of blackboard.global.keys()) parts.push(chip('g("' + k + '")', k));
+  } else if (keypadTab === "local") {
+    for (const k of blackboard.local.keys()) { const nm = k.split("|").pop(); parts.push(chip('l("' + nm + '")', nm)); }
+  } else if (keypadTab === "storage") {
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); parts.push(chip('localGet("' + k + '")', k)); } } catch {}
+  } else if (keypadTab === "sensors") {
+    parts.push(
+      chip('keyDown("Space")'), chip('keyDown("ArrowLeft")'), chip('keyDown("ArrowRight")'),
+      chip('keyDown("ArrowUp")'), chip('keyDown("ArrowDown")'), chip('keyPressed("Space")'),
+      chip("pointerX()"), chip("pointerY()"), chip("mouseDown()"),
+      chip("touchX()"), chip("touchY()"), chip("touchCount()"),
+    );
+  } else if (keypadTab === "ui") {
+    for (const u of (engineRef?.scene?.ui || []).slice(0, 40)) {
+      parts.push(chip('uiValue("' + u.id + '")', "Value · " + (u.name || u.type)));
+      if (u.text !== undefined) parts.push(chip('uiText("' + u.id + '")', "Text · " + (u.name || u.type)));
+    }
+  }
+  box.innerHTML = parts.join("") || `<span class="ne-keypad-empty">Chưa có dữ liệu</span>`;
+  box.scrollLeft = 0;
+}
+
 function openKeypad(inp) {
   buildKeypad();
   if (keypadInput && keypadSync) keypadInput.removeEventListener("input", keypadSync);
   keypadInput = inp;
+  const card = inp.closest(".ne-node");
+  keypadNode = card && editor ? editor.nodes.find((n) => String(n.id) === String(card.dataset.id)) || null : null;
   keypadSync = () => syncKeypad();
   keypadInput.addEventListener("input", keypadSync);
   keypad.classList.remove("hidden");
+  renderKeypadTab();
   syncKeypad();
 }
 
 function syncKeypad() {
-  if (!keypadInput || !document.getElementById("ne-keypad-expr")) return;
-  document.getElementById("ne-keypad-expr").value = keypadInput.value || "";
-  const v = evalNumberExpr(keypadInput.value);
-  document.getElementById("ne-keypad-result").textContent = v === undefined ? "…" : String(+v.toFixed(6));
+  if (!keypadInput) return;
+  const exprEl = document.getElementById("ne-keypad-expr");
+  if (exprEl && document.activeElement !== exprEl) exprEl.value = keypadInput.value || "";
+  updateKeypadResult();
+}
+
+function updateKeypadResult() {
+  const el = document.getElementById("ne-keypad-result");
+  if (!el) return;
+  const v = evalNumberExpr(keypadInput?.value, keypadNode);
+  el.textContent = v === undefined ? "…" : String(+v.toFixed(6));
 }
 
 function keypadInsert(tok) {
@@ -2150,6 +2214,7 @@ function closeKeypad() {
   if (keypadInput && keypadSync) keypadInput.removeEventListener("input", keypadSync);
   keypadInput = null;
   keypadSync = null;
+  keypadNode = null;
 }
 
 function boolSelect(value, onChange) {
@@ -2707,23 +2772,69 @@ function evalLogic(st) {
 }
 
 const SAFE_MATH_IDS = new Set(["sin","cos","tan","asin","acos","atan","sqrt","abs","min","max","pow","round","floor","ceil","random","PI"]);
-const MATH_FN_ID = /^(sin|cos|tan|asin|acos|atan|sqrt|abs|min|max|pow|round|floor|ceil|random)$/;
 
-/** Tinh bieu thuc so an toan (chi so, toan tu, ham Math cho phep). undefined = khong hop le. */
-function evalNumberExpr(raw) {
+/** Cac ten duoc phep dung trong bieu thuc + gia tri runtime. */
+function exprScope(node) {
+  const api = engineRef?.scriptApi;
+  const scope = {
+    Math,
+    sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan,
+    sqrt: Math.sqrt, abs: Math.abs, min: Math.min, max: Math.max, pow: Math.pow,
+    round: Math.round, floor: Math.floor, ceil: Math.ceil, random: Math.random,
+    PI: Math.PI, pi: Math.PI,
+    api,
+    self: graphOwner(),
+    obj: (name) => (engineRef?.nodes || []).find((n) => n.name === name || n.id === name) || null,
+    g: (name) => readVariable("global", name, 0),
+    l: (name) => readVariable("local", name, 0),
+    localGet: (k) => {
+      try {
+        const raw = localStorage.getItem(k);
+        if (raw === null) return 0;
+        const v = JSON.parse(raw);
+        return typeof v === "number" ? v : (Number(v) || 0);
+      } catch { return 0; }
+    },
+    len: (v) => String(v ?? "").length,
+    str: (v) => String(v ?? ""),
+    upper: (v) => String(v ?? "").toUpperCase(),
+    lower: (v) => String(v ?? "").toLowerCase(),
+    dt: timeState.dt,
+    time: timeState.time,
+    keyDown: (k) => (api?.keyDown(k) ? 1 : 0),
+    keyPressed: (k) => (api?.keyPressed(k) ? 1 : 0),
+    pointerX: () => api?.pointer().worldX ?? 0,
+    pointerY: () => api?.pointer().worldY ?? 0,
+    mouseDown: () => (api?.pointer().down ? 1 : 0),
+    touchX: () => api?.touch()?.worldX ?? 0,
+    touchY: () => api?.touch()?.worldY ?? 0,
+    touchCount: () => (api?.touch() ? 1 : 0),
+    uiValue: (id) => api?.uiValue(id) ?? 0,
+    uiText: (id) => api?.uiText(id) ?? "",
+    ui: (id) => api?.ui(id) || null,
+  };
+  return scope;
+}
+
+/** Tinh bieu thuc so an toan: chi so, toan tu, chuoi va ten trong whitelist. */
+function evalNumberExpr(raw, node) {
   const text = String(raw ?? "").trim();
   if (!text) return undefined;
-  if (!/^[0-9A-Za-z_+\-*/%().,\s]+$/.test(text)) return undefined;
-  const expr = text.replace(/\bpi\b/gi, "PI");
-  const ids = expr.match(/[A-Za-z_][A-Za-z0-9_]*/g) || [];
-  if (ids.some((id) => !SAFE_MATH_IDS.has(id))) return undefined;
-  const exprMath = expr.replace(/\b([A-Za-z_][A-Za-z0-9_]*)\b/g, (id) => {
-    if (id === "PI") return "Math.PI";
-    if (MATH_FN_ID.test(id)) return "Math." + id;
-    return id;
-  });
+  if (!/^[0-9A-Za-z_+\-*/%().,\s"'\[\]]+$/.test(text)) return undefined;
+  // Chan truy cap thuoc tinh nguy hiem (ke ca trong chuoi: Math["constructor"])
+  if (/constructor|__proto__|prototype|__define|__lookup|caller|callee/i.test(text)) return undefined;
+  // Chan phep gan (chi cho ==, >=, <=, !=)
+  if (/=/.test(text.replace(/==|>=|<=|!=/g, ""))) return undefined;
+  const noStrings = text.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""');
+  const scope = exprScope(node);
+  const ids = [];
+  // Bo qua ten thuoc tinh sau dau cham (self.x -> chi kiem tra "self")
+  noStrings.replace(/(^|[^.\w$])([A-Za-z_][A-Za-z0-9_]*)/g, (m, pre, id) => { ids.push(id); return m; });
+  if (ids.some((id) => !(id in scope))) return undefined;
+  const names = Object.keys(scope);
   try {
-    const v = Number(new Function('"use strict"; return (' + exprMath + ');')());
+    const fn = new Function(...names, '"use strict"; return (' + text + ');');
+    const v = Number(fn(...names.map((n) => scope[n])));
     return Number.isFinite(v) ? v : undefined;
   } catch { return undefined; }
 }
@@ -2779,7 +2890,7 @@ function resolveInputOpt(node, key, seen) {
         const num = parseFloat(raw);
         return Number.isFinite(num) && String(num) === raw.trim() ? num : raw;
       }
-      const v = evalNumberExpr(st.value);
+      const v = evalNumberExpr(st.value, node);
       return v === undefined ? 0 : v;
     }
   }

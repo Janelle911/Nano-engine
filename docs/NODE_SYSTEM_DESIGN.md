@@ -875,3 +875,16 @@ from the original press point; starting a pinch cancels the long-press timer.
   trong whitelist (khong eval JS tuy y).
 - O string van dung ban phim ao cua dien thoai (inputmode mac dinh).
 - Preview "=" hien ket qua ngay tren keypad.
+
+## 55. Tab du lieu + bieu thuc runtime trong keypad (2026-12-06)
+
+- Keypad node input co cac tab: Math, Text, Props, Objects, Global, Local,
+  Storage, Sensors, UI. Chip chen token vao bieu thuc; o bieu thuc sua
+  duoc (ban phim dien thoai mo khi can nhap chuoi).
+- evalNumberExpr gio co context runtime: self (graph owner), obj(name),
+  g/l (global/local variable blackboard), localGet, len/str/upper/lower,
+  dt/time, keyDown/keyPressed, pointerX/Y, mouseDown, touchX/Y, touchCount,
+  uiValue/uiText/ui, api.
+- An toan: chi ten trong whitelist, chan constructor/__proto__/prototype/
+  __define/__lookup/caller/callee va phep gan; khong eval JS tuy y.
+- Ten thuoc tinh sau dau cham (self.x) khong bi coi la bien.

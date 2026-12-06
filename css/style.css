@@ -789,3 +789,8 @@ body.child-mode #game-canvas{cursor:crosshair}
 .ne-key[data-k="⌫"]{grid-column:span 3;background:#4a2029;border-color:#6b2c38;color:#ffb3c0}
 .ne-keypad-chips{display:flex;gap:5px;overflow-x:auto;padding-bottom:2px}
 .ne-chip{flex:none;background:#171d2c;border:1px solid #2a3553;color:#9fb0c8;border-radius:12px;padding:4px 9px;font:11px ui-monospace,monospace}
+.ne-keypad-tabs{display:flex;gap:4px;overflow-x:auto;padding-top:2px}
+.ne-tab{flex:none;background:transparent;border:1px solid transparent;color:var(--muted);border-radius:10px;padding:3px 9px;font-size:11px;font-family:inherit}
+.ne-tab.active{background:#1d2a44;border-color:#2a3553;color:#cfe3ff}
+.ne-keypad-panel{display:flex;gap:5px;overflow-x:auto;flex-wrap:nowrap;min-height:28px;align-items:center;padding-bottom:2px}
+.ne-keypad-empty{font-size:11px;color:var(--muted)}
