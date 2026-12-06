@@ -167,6 +167,40 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, fs.readFileSync(file), MIME[path.extname(file)] || "application/octet-stream");
     }
 
+    // File trong project (khong chi assets): doc/ghi/xoa/liet ke
+    m = p.match(/^\/api\/fs\/([^/]+)$/);
+    if (m) {
+      const id = safeId(m[1]);
+      if (!id) return send(res, 400, { error: "invalid id" });
+      const root = projectDir(id);
+      const target = path.resolve(root, url.searchParams.get("path") || "");
+      if (!target.startsWith(root + path.sep)) return send(res, 403, { error: "forbidden" });
+      const op = url.searchParams.get("op") || (req.method === "GET" ? "read" : "write");
+      if (req.method === "GET" && op === "list") {
+        if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) return send(res, 200, { entries: [] });
+        const entries = fs.readdirSync(target, { withFileTypes: true }).map((d) => {
+          const st = fs.statSync(path.join(target, d.name));
+          return { name: d.name, type: d.isDirectory() ? "folder" : "file", size: d.isDirectory() ? 0 : st.size };
+        });
+        return send(res, 200, { entries });
+      }
+      if (req.method === "GET" && op === "exists") return send(res, 200, { exists: fs.existsSync(target) });
+      if (req.method === "GET") {
+        if (!fs.existsSync(target) || !fs.statSync(target).isFile()) return send(res, 404, { error: "not found" });
+        return send(res, 200, fs.readFileSync(target), "text/plain; charset=utf-8");
+      }
+      if (req.method === "POST") {
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, await readBody(req));
+        return send(res, 201, { ok: true });
+      }
+      if (req.method === "DELETE") {
+        if (!fs.existsSync(target)) return send(res, 404, { error: "not found" });
+        fs.rmSync(target, { recursive: true, force: true });
+        return send(res, 200, { ok: true });
+      }
+    }
+
     m = p.match(/^\/api\/build\/([^/]+)$/);
     if (m && req.method === "POST") {
       const id = safeId(m[1]);

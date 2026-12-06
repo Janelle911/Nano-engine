@@ -381,21 +381,29 @@ function ensureUIShown() {
 
 const lastTouchedUI = { id: null, element: null };
 
-export function uiEvent(phase, id) {
+/** Chay fn tren editor chinh va moi local runner (de su kien UI cham duoc graph local). */
+function forEachGraph(fn) {
   if (!editor) return;
+  fn();
+  for (const r of extraRunners.values()) withRunner(r, fn);
+}
+
+export function uiEvent(phase, id) {
   if (phase === "click") {
     lastTouchedUI.id = id;
     lastTouchedUI.element = uiById(id);
   }
-  for (const n of editor.nodes) {
-    if (phase === "click" && n.name === "OnUITouch") { runExecFrom(n, "out", 0); continue; }
-    const cfg = uiById(n.data.uiId);
-    const match = cfg ? cfg.id === id : n.data.uiId === id;
-    if (!match) continue;
-    if (phase === "click" && n.name === "OnButtonClick") runExecFrom(n, "out", 0);
-    else if (phase === "enter" && n.name === "OnUIEnter") runExecFrom(n, "out", 0);
-    else if (phase === "exit" && n.name === "OnUIExit") runExecFrom(n, "out", 0);
-  }
+  forEachGraph(() => {
+    for (const n of editor.nodes) {
+      if (phase === "click" && n.name === "OnUITouch") { runExecFrom(n, "out", 0); continue; }
+      const cfg = uiById(n.data.uiId);
+      const match = cfg ? cfg.id === id : n.data.uiId === id;
+      if (!match) continue;
+      if (phase === "click" && n.name === "OnButtonClick") runExecFrom(n, "out", 0);
+      else if (phase === "enter" && n.name === "OnUIEnter") runExecFrom(n, "out", 0);
+      else if (phase === "exit" && n.name === "OnUIExit") runExecFrom(n, "out", 0);
+    }
+  });
 }
 
 const lastTouch = { nodeId: null, phase: null, x: 0, y: 0 };
@@ -405,14 +413,15 @@ export function nodeTouchEvent(phase, nodeId, wx, wy) {
   lastTouch.phase = phase;
   lastTouch.x = wx;
   lastTouch.y = wy;
-  if (!editor) return;
   const name = phase === "start" ? "OnTouchStart" : phase === "move" ? "OnTouchMove" : "OnTouchEnd";
-  for (const n of editor.nodes) {
-    if (n.name !== name) continue;
-    const t = resolveInputOpt(n, "target", new Set());
-    const tid = t && typeof t === "object" ? t.id : null;
-    if (!tid || tid === nodeId) runExecFrom(n, "out", 0);
-  }
+  forEachGraph(() => {
+    for (const n of editor.nodes) {
+      if (n.name !== name) continue;
+      const t = resolveInputOpt(n, "target", new Set());
+      const tid = t && typeof t === "object" ? t.id : null;
+      if (!tid || tid === nodeId) runExecFrom(n, "out", 0);
+    }
+  });
 }
 
 function explicitTargetId(node, key) {
@@ -431,24 +440,28 @@ function explicitTargetId(node, key) {
 }
 
 export function collisionEvent(phase, aId, bId) {
-  if (!editor) return;
   const name = phase === "enter" ? "OnCollisionEnter" : phase === "stay" ? "OnCollisionStay" : "OnCollisionExit";
-  for (const n of editor.nodes) {
-    if (n.name !== name) continue;
-    const ida = explicitTargetId(n, "targetA");
-    const idb = explicitTargetId(n, "targetB");
-    const matchA = !ida || ida === aId || ida === bId;
-    const matchB = !idb || idb === aId || idb === bId;
-    const pairOk = !ida || !idb || ((ida === aId && idb === bId) || (ida === bId && idb === aId));
-    if (matchA && matchB && pairOk) runExecFrom(n, "out", 0);
-  }
+  forEachGraph(() => {
+    for (const n of editor.nodes) {
+      if (n.name !== name) continue;
+      const ida = explicitTargetId(n, "targetA");
+      const idb = explicitTargetId(n, "targetB");
+      const matchA = !ida || ida === aId || ida === bId;
+      const matchB = !idb || idb === aId || idb === bId;
+      const pairOk = !ida || !idb || ((ida === aId && idb === bId) || (ida === bId && idb === aId));
+      if (matchA && matchB && pairOk) runExecFrom(n, "out", 0);
+    }
+  });
 }
 
 function fireUITyped(id, names) {
-  if (!editor) return;
-  for (const n of editor.nodes) {
-    if (names.includes(n.name) && n.data.uiId === id) runExecFrom(n, "out", 0);
-  }
+  forEachGraph(() => {
+    for (const n of editor.nodes) {
+      const cfg = uiById(n.data.uiId);
+      const match = cfg ? cfg.id === id : n.data.uiId === id;
+      if (names.includes(n.name) && match) runExecFrom(n, "out", 0);
+    }
+  });
 }
 
 export function sliderEvent(id) { fireUITyped(id, ["OnSliderChanged"]); }
@@ -456,10 +469,11 @@ export function toggleEvent(id) { fireUITyped(id, ["OnToggleChanged"]); }
 export function inputEvent(id) { fireUITyped(id, ["OnInputChanged"]); }
 
 export function joystickEvent(id, x, y) {
-  if (!editor) return;
-  for (const n of editor.nodes) {
-    if (n.name === "OnJoystickChange" && n.data.uiId === id) runExecFrom(n, "out", 0);
-  }
+  forEachGraph(() => {
+    for (const n of editor.nodes) {
+      if (n.name === "OnJoystickChange" && n.data.uiId === id) runExecFrom(n, "out", 0);
+    }
+  });
 }
 
 export function resetGraphRuntime() {
@@ -504,11 +518,11 @@ const NODE_LIBRARY = [
   { id: "flow", name: "Flow", color: "#ffffff", nodes: ["Branch", "If", "ElseIf", "Sequence", "Delay", "ForLoop", "WhileLoop", "ForEach", "ForIn", "Break", "Continue", "GetLoopIndex"] },
   { id: "logic", name: "Logic", color: "#ffc766", nodes: ["And", "Or", "Not", "Equals", "NotEqual", "GreaterThan", "LessThan"] },
   { id: "data", name: "Data", color: "#ffc766", nodes: ["Number", "Boolean"] },
-  { id: "variables", name: "Variables", color: "#ffd166", nodes: ["GetVariable", "SetVariable"] },
+  { id: "variables", name: "Variables", color: "#ffd166", nodes: ["GetVariable", "SetVariable", "LocalGet", "LocalSet", "LocalDelete", "LocalHas"] },
   { id: "objects", name: "Objects", color: "#ffa94d", nodes: ["Self", "FindObject", "GetPosition"] },
-  { id: "transform", name: "Transform", color: "#7cf7c4", nodes: ["SetPosition", "Translate", "SetX", "SetY", "GetX", "GetY", "SetRotation", "GetDeg"] },
+  { id: "transform", name: "Transform", color: "#7cf7c4", nodes: ["SetPosition", "Translate", "SetX", "SetY", "GetX", "GetY", "SetRotation", "GetDeg", "SetVelocityX", "SetVelocityY", "SetScaleX", "SetScaleY", "GetScaleX", "GetScaleY"] },
   { id: "time", name: "Time", color: "#8b9ab5", nodes: ["DeltaTime", "FrameCount", "SetTimeScale"] },
-  { id: "math", name: "Math", color: "#6ee7ff", nodes: ["Add", "Subtract", "Multiply", "Divide", "Modulo", "Power", "Sqrt", "Absolute", "Min", "Max", "Clamp", "Lerp", "Remap", "Sin", "Cos", "Tan", "Atan2", "Floor", "Ceil", "Round", "Random"] },
+  { id: "math", name: "Math", color: "#6ee7ff", nodes: ["Operator", "Add", "Subtract", "Multiply", "Divide", "Modulo", "Power", "Sqrt", "Absolute", "Min", "Max", "Clamp", "Lerp", "Remap", "Sin", "Cos", "Tan", "Atan2", "Floor", "Ceil", "Round", "Random", "Sign", "Exp", "Log", "DegToRad", "RadToDeg"] },
   { id: "input", name: "Input", color: "#8b9ab5", nodes: ["IsKeyDown", "IsKeyPressed", "IsKeyReleased", "GetAxis", "GetInputVector", "GetMousePosition", "GetMouseButton", "GetTouchPosition", "GetTouchCount", "GetGamepadAxis"] },
   { id: "animation", name: "Animation", color: "#c792ea", nodes: ["PlayAnimation", "PauseAnimation", "StopAnimation", "SetAnimationSpeed", "SetAnimationFrame", "IsAnimationPlaying", "GetCurrentAnimation", "OnAnimationFinished", "OnAnimationFrame"] },
   { id: "ui", name: "UI", color: "#7cf7c4", nodes: ["OnButtonClick", "OnUIEnter", "OnUIExit", "SetText", "GetText", "SetImage", "ShowUI", "HideUI", "SetUIPosition", "SetUIScale", "SetUIColor", "SetUIAnchor", "GetJoystick", "OnJoystickChange", "OnTextChanged", "GetTextInput", "SetTextInput", "FindUIByName", "GetUIName", "OnUITouch", "GetTouchedUI", "ShowUILayout", "OnSliderChanged", "OnToggleChanged", "OnInputChanged", "GetSliderValue", "GetToggleValue", "GetUIInputValue", "SetSliderValue", "SetToggleValue"] },
@@ -523,6 +537,7 @@ const NODE_LIBRARY = [
   { id: "json", name: "JSON", color: "#8b9ab5", nodes: ["JsonParse", "JsonStringify", "JsonGet"] },
   { id: "async", name: "Async", color: "#ffa94d", nodes: ["FetchData", "TryCatch", "Then", "Assert", "GetFetchResult"] },
   { id: "spawn", name: "Spawn", color: "#ff8fa3", nodes: ["CloneSprite", "CloneSpriteTo", "DeleteSprite", "Follow"] },
+  { id: "files", name: "Files (native)", color: "#8b9ab5", nodes: ["FileRead", "FileWrite", "FileExists", "FileDelete", "FileList"] },
   { id: "debug", name: "Debug", color: "#7cf7c4", nodes: ["Output", "Print"] },
 ];
 const CATEGORY_OF = Object.fromEntries(NODE_LIBRARY.flatMap((g) => g.nodes.map((n) => [n, g.id])));
@@ -1565,6 +1580,100 @@ class SourceComponent extends Component {
   }
 }
 
+class LocalGetComponent extends Component {
+  constructor() { super("LocalGet"); }
+  builder(node) {
+    node.addInput(new Input("key", "Key", getSocket("string")));
+    node.addInput(new Input("default", "Default", anySocket));
+    node.addOutput(new Output("out", "Value", anySocket));
+    ensureInputState(node, "key", "string");
+    ensureInputState(node, "default", "any");
+    return node;
+  }
+}
+
+class LocalHasComponent extends Component {
+  constructor() { super("LocalHas"); }
+  builder(node) {
+    node.addInput(new Input("key", "Key", getSocket("string")));
+    node.addOutput(new Output("out", "Value", boolSocket));
+    ensureInputState(node, "key", "string");
+    return node;
+  }
+}
+
+function localExecComponent(name, hasValue) {
+  return class extends Component {
+    constructor() { super(name); }
+    builder(node) {
+      node.addInput(new Input("execIn", "", execSocket));
+      node.addInput(new Input("key", "Key", getSocket("string")));
+      ensureInputState(node, "key", "string");
+      if (hasValue) { node.addInput(new Input("value", "Value", anySocket)); ensureInputState(node, "value", "any"); }
+      node.addOutput(new Output("execOut", "", execSocket));
+      return node;
+    }
+  };
+}
+
+class OperatorComponent extends Component {
+  constructor() { super("Operator"); }
+  builder(node) {
+    node.data.op = node.data.op ?? "add";
+    node.addInput(new Input("a", "A", socket));
+    node.addInput(new Input("b", "B", socket));
+    node.addOutput(new Output("out", "Value", socket));
+    ensureInputState(node, "a", "number");
+    ensureInputState(node, "b", "number");
+    return node;
+  }
+}
+
+class FileReadComponent extends Component {
+  constructor() { super("FileRead"); }
+  builder(node) {
+    node.addInput(new Input("path", "Path", getSocket("string")));
+    node.addOutput(new Output("out", "Text", getSocket("string")));
+    node.addOutput(new Output("exists", "Exists", boolSocket));
+    ensureInputState(node, "path", "string");
+    return node;
+  }
+}
+
+class FileListComponent extends Component {
+  constructor() { super("FileList"); }
+  builder(node) {
+    node.addInput(new Input("path", "Path", getSocket("string")));
+    node.addOutput(new Output("out", "Entries", getSocket("array")));
+    ensureInputState(node, "path", "string");
+    return node;
+  }
+}
+
+class FileExistsComponent extends Component {
+  constructor() { super("FileExists"); }
+  builder(node) {
+    node.addInput(new Input("path", "Path", getSocket("string")));
+    node.addOutput(new Output("out", "Exists", boolSocket));
+    ensureInputState(node, "path", "string");
+    return node;
+  }
+}
+
+function fileExecComponent(name, withText) {
+  return class extends Component {
+    constructor() { super(name); }
+    builder(node) {
+      node.addInput(new Input("execIn", "", execSocket));
+      node.addInput(new Input("path", "Path", getSocket("string")));
+      ensureInputState(node, "path", "string");
+      if (withText) { node.addInput(new Input("text", "Text", getSocket("string"))); ensureInputState(node, "text", "string"); }
+      node.addOutput(new Output("execOut", "", execSocket));
+      return node;
+    }
+  };
+}
+
 class OutComponent extends Component {
   constructor() { super("Output"); }
   builder(node) {
@@ -1734,6 +1843,27 @@ export function initNodeEditor(engine) {
   regComp(new SplitComponent());
   regComp(new (stringComponent("Uppercase"))());
   regComp(new (stringComponent("Lowercase"))());
+  regComp(new LocalGetComponent());
+  regComp(new LocalHasComponent());
+  regComp(new (localExecComponent("LocalSet", true))());
+  regComp(new (localExecComponent("LocalDelete", false))());
+  regComp(new OperatorComponent());
+  regComp(new (unaryComponent("Sign"))());
+  regComp(new (unaryComponent("Exp"))());
+  regComp(new (unaryComponent("Log"))());
+  regComp(new (unaryComponent("DegToRad"))());
+  regComp(new (unaryComponent("RadToDeg"))());
+  regComp(new (setAxisComponent("SetVelocityX", "value", "VX"))());
+  regComp(new (setAxisComponent("SetVelocityY", "value", "VY"))());
+  regComp(new (setAxisComponent("SetScaleX", "value", "Scale X"))());
+  regComp(new (setAxisComponent("SetScaleY", "value", "Scale Y"))());
+  regComp(new (getAxisComponent("GetScaleX"))());
+  regComp(new (getAxisComponent("GetScaleY"))());
+  regComp(new FileReadComponent());
+  regComp(new FileExistsComponent());
+  regComp(new FileListComponent());
+  regComp(new (fileExecComponent("FileWrite", true))());
+  regComp(new (fileExecComponent("FileDelete", false))());
   regComp(new SourceComponent());
   regComp(new (getAxisComponent("GetX"))());
   regComp(new (getAxisComponent("GetY"))());
@@ -2166,6 +2296,13 @@ function render() {
       GetAxis: ["negKey", "posKey"],
       GetInputVector: ["negX", "posX", "negY", "posY"],
     };
+    if (node.name === "Operator") {
+      const oSel = document.createElement("select");
+      oSel.className = "ne-op-select";
+      oSel.innerHTML = MATH_OPS.map((o) => `<option value="${o.id}" ${(node.data.op || "add") === o.id ? "selected" : ""}>${o.label}</option>`).join("");
+      oSel.addEventListener("change", () => { node.data.op = oSel.value; markDirty(); });
+      body.appendChild(oSel);
+    }
     if (node.name === "Filter") {
       const fSel = document.createElement("select");
       fSel.className = "ne-op-select";
@@ -2649,6 +2786,43 @@ function valueOf(node, outKey = "out", seen = new Set()) {
   if (node.name === "Uppercase") return String(resolveInputOpt(node, "text", seen) ?? "").toUpperCase();
   if (node.name === "Lowercase") return String(resolveInputOpt(node, "text", seen) ?? "").toLowerCase();
   if (node.name === "Source") return node._outVals ? node._outVals[outKey] : undefined;
+  if (node.name === "LocalGet") {
+    const key = String(resolveInputOpt(node, "key", seen) ?? "");
+    if (!key) return resolveInputOpt(node, "default", seen);
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw === null) return resolveInputOpt(node, "default", seen);
+      try { return JSON.parse(raw); } catch { return raw; }
+    } catch { return undefined; }
+  }
+  if (node.name === "LocalHas") {
+    const key = String(resolveInputOpt(node, "key", seen) ?? "");
+    try { return localStorage.getItem(key) !== null; } catch { return false; }
+  }
+  if (node.name === "Operator") {
+    const op = MATH_OPS.find((o) => o.id === node.data.op) || MATH_OPS[0];
+    const identityB = (node.data.op === "multiply" || node.data.op === "divide" || node.data.op === "power") ? 1 : 0;
+    return op.apply(resolveInputOpt(node, "a", seen) ?? 0, resolveInputOpt(node, "b", seen) ?? identityB);
+  }
+  if (node.name === "Sign") return Math.sign(resolveInputOpt(node, "a", seen) ?? 0);
+  if (node.name === "Exp") return Math.exp(resolveInputOpt(node, "a", seen) ?? 0);
+  if (node.name === "Log") return Math.log(Math.max(1e-9, resolveInputOpt(node, "a", seen) ?? 1));
+  if (node.name === "DegToRad") return (resolveInputOpt(node, "a", seen) ?? 0) * Math.PI / 180;
+  if (node.name === "RadToDeg") return (resolveInputOpt(node, "a", seen) ?? 0) * 180 / Math.PI;
+  if (node.name === "GetScaleX" || node.name === "GetScaleY") {
+    const t = resolveInputOpt(node, "target", seen);
+    const o = t && typeof o === "object" ? t : graphOwner();
+    if (!o) return 0;
+    return node.name === "GetScaleX" ? (o.scaleX ?? o.scale ?? 1) : (o.scaleY ?? o.scale ?? 1);
+  }
+  if (node.name === "FileRead" || node.name === "FileExists" || node.name === "FileList") {
+    const key = String(resolveInputOpt(node, "path", seen) ?? "");
+    refreshFileCache(node, key);
+    const c = node._fileCache?.[key] || {};
+    if (node.name === "FileRead") return c.value ?? "";
+    if (node.name === "FileExists") return !!c.exists;
+    return c.entries || [];
+  }
   if (node.name === "GetCurrentAnimation") {
     const t = resolveInputOpt(node, "target", seen);
     const o = t && typeof t === "object" ? t : graphOwner();
@@ -2687,6 +2861,22 @@ function valueOf(node, outKey = "out", seen = new Set()) {
     return Math.max(get("min", 0), Math.min(get("max", 1), get("value", 0)));
   }
   return 0;
+}
+
+function refreshFileCache(node, key) {
+  node._fileCache = node._fileCache || {};
+  const cur = node._fileCache[key];
+  const now = Date.now();
+  // Lam moi toi da mot lan moi frame (Process/exec deu tang frame)
+  if (cur && cur.frame === timeState.frame) return;
+  node._fileCache[key] = { ...(cur || {}), at: now, frame: timeState.frame };
+  const hooks = engineRef?.hooks || {};
+  const done = (patch) => { node._fileCache[key] = { ...(node._fileCache[key] || {}), ...patch, at: Date.now(), frame: timeState.frame }; };
+  try {
+    if (node.name === "FileRead") hooks.fileRead?.(key).then((v) => done({ value: v }));
+    else if (node.name === "FileExists") hooks.fileExists?.(key).then((v) => done({ exists: v }));
+    else hooks.fileList?.(key).then((v) => done({ entries: v }));
+  } catch (e) { /* bridge offline: giu gia tri cu */ }
 }
 
 function fmtVal(v) {
@@ -2997,6 +3187,36 @@ function executeExecNode(node, depth) {
       } catch (err) {
         markNodeError(node, err);
       }
+      runExecFrom(node, "execOut", depth);
+      break;
+    }
+    case "LocalSet": {
+      const key = String(resolveInputOpt(node, "key", new Set()) ?? "");
+      const v = resolveInputOpt(node, "value", new Set());
+      if (key) { try { localStorage.setItem(key, JSON.stringify(v === undefined ? null : v)); } catch (e) { markNodeError(node, e); } }
+      runExecFrom(node, "execOut", depth);
+      break;
+    }
+    case "LocalDelete": {
+      const key = String(resolveInputOpt(node, "key", new Set()) ?? "");
+      if (key) { try { localStorage.removeItem(key); } catch (e) { markNodeError(node, e); } }
+      runExecFrom(node, "execOut", depth);
+      break;
+    }
+    case "SetVelocityX": { const t = targetOf(node); const v = resolveInputOpt(node, "value", new Set()); if (t && v !== undefined) t.vx = v; runExecFrom(node, "execOut", depth); break; }
+    case "SetVelocityY": { const t = targetOf(node); const v = resolveInputOpt(node, "value", new Set()); if (t && v !== undefined) t.vy = v; runExecFrom(node, "execOut", depth); break; }
+    case "SetScaleX": { const t = targetOf(node); const v = resolveInputOpt(node, "value", new Set()); if (t && v !== undefined) { t.scaleX = v; t.scale = ((t.scaleX ?? 1) + (t.scaleY ?? 1)) / 2; } runExecFrom(node, "execOut", depth); break; }
+    case "SetScaleY": { const t = targetOf(node); const v = resolveInputOpt(node, "value", new Set()); if (t && v !== undefined) { t.scaleY = v; t.scale = ((t.scaleX ?? 1) + (t.scaleY ?? 1)) / 2; } runExecFrom(node, "execOut", depth); break; }
+    case "FileWrite": {
+      const path = String(resolveInputOpt(node, "path", new Set()) ?? "");
+      const text = String(resolveInputOpt(node, "text", new Set()) ?? "");
+      engineRef?.hooks.fileWrite?.(path, text).then((ok) => { if (!ok) markNodeError(node, new Error("ghi file thất bại: " + path)); });
+      runExecFrom(node, "execOut", depth);
+      break;
+    }
+    case "FileDelete": {
+      const path = String(resolveInputOpt(node, "path", new Set()) ?? "");
+      engineRef?.hooks.fileDelete?.(path).then((ok) => { if (!ok) markNodeError(node, new Error("xóa file thất bại: " + path)); });
       runExecFrom(node, "execOut", depth);
       break;
     }
@@ -3373,12 +3593,13 @@ export function saveNodeGraph() {
 }
 
 export function textChangedEvent(id, value) {
-  if (!editor) return;
-  for (const n of editor.nodes) {
-    if (n.name !== "OnTextChanged") continue;
-    const tid = explicitTargetId(n, "target");
-    if (!tid || tid === id) runExecFrom(n, "out", 0);
-  }
+  forEachGraph(() => {
+    for (const n of editor.nodes) {
+      if (n.name !== "OnTextChanged") continue;
+      const tid = explicitTargetId(n, "target");
+      if (!tid || tid === id) runExecFrom(n, "out", 0);
+    }
+  });
 }
 
 const GROUP_ORDER = ["events", "flow", "data", "logic", "ui", "array", "json", "async", "variables", "objects", "transform", "time", "math", "input", "animation", "physics", "audio", "scene", "camera", "source", "debug"];

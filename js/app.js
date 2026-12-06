@@ -20,6 +20,26 @@ const engine = new Engine(canvas, {
   onUIToggle: (id) => toggleEvent(id),
   onUIInput: (id) => inputEvent(id),
   onTextChanged: (id, value) => textChangedEvent(id, value),
+  fileList: async (rel) => {
+    if (!bridgeOnline || !currentProject) return [];
+    try { return (await (await fetch(`${BRIDGE}/api/fs/${encodeURIComponent(currentProject)}?op=list&path=${encodeURIComponent(rel)}`)).json()).entries || []; } catch { return []; }
+  },
+  fileRead: async (rel) => {
+    if (!bridgeOnline || !currentProject) return "";
+    try { const r = await fetch(`${BRIDGE}/api/fs/${encodeURIComponent(currentProject)}?op=read&path=${encodeURIComponent(rel)}`); return r.ok ? await r.text() : ""; } catch { return ""; }
+  },
+  fileWrite: async (rel, text) => {
+    if (!bridgeOnline || !currentProject) return false;
+    try { const r = await fetch(`${BRIDGE}/api/fs/${encodeURIComponent(currentProject)}?path=${encodeURIComponent(rel)}`, { method: "POST", headers: { "Content-Type": "text/plain" }, body: String(text) }); return r.ok; } catch { return false; }
+  },
+  fileDelete: async (rel) => {
+    if (!bridgeOnline || !currentProject) return false;
+    try { const r = await fetch(`${BRIDGE}/api/fs/${encodeURIComponent(currentProject)}?path=${encodeURIComponent(rel)}`, { method: "DELETE" }); return r.ok; } catch { return false; }
+  },
+  fileExists: async (rel) => {
+    if (!bridgeOnline || !currentProject) return false;
+    try { return !!(await (await fetch(`${BRIDGE}/api/fs/${encodeURIComponent(currentProject)}?op=exists&path=${encodeURIComponent(rel)}`)).json()).exists; } catch { return false; }
+  },
   onUIHover: (id, phase) => uiEvent(phase, id),
   onLoadScene: (target) => loadSceneByName(target),
   getCurrentScene: () => {
@@ -159,7 +179,8 @@ function renderInspector() {
       ${field("X", "x", n.x, "number", "step=1")}
       ${field("Y", "y", n.y, "number", "step=1")}
       ${field("Rotation", "rotation", n.rotation || 0, "number", "step=1")}
-      ${field("Scale", "scale", n.scale ?? 1, "number", "step=0.05")}
+      ${field("Scale X", "scaleX", n.scaleX ?? n.scale ?? 1, "number", "step=0.05")}
+      ${field("Scale Y", "scaleY", n.scaleY ?? n.scale ?? 1, "number", "step=0.05")}
     </div>
     ${field("Z order", "z", n.z || 0, "number", "step=1")}
     <label class="field"><span>Parent</span><select id="node-parent">
@@ -264,7 +285,10 @@ function renderInspector() {
       } else if (input.type === "checkbox") n[key] = input.checked;
       else if (input.type === "number") n[key] = parseFloat(input.value) || 0;
       else n[key] = input.value;
-      if (["x", "y", "rotation", "scale"].includes(key)) engine.snapshotBase(n);
+      if (["x", "y", "rotation", "scale", "scaleX", "scaleY"].includes(key)) {
+        if (key === "scaleX" || key === "scaleY") n.scale = ((n.scaleX ?? 1) + (n.scaleY ?? 1)) / 2;
+        engine.snapshotBase(n);
+      }
       renderTree();
       if (key.startsWith("behavior:")) renderInspector();
       if (!engine.playing) engine.render();
@@ -650,7 +674,9 @@ function reparentPreserveWorld(node, parent) {
   node.x = (dx * c - dy * sn) / ps;
   node.y = (dx * sn + dy * c) / ps;
   node.rotation = (w.r || 0) - (pw.r || 0);
-  node.scale = (w.s || 1) / ps;
+  node.scaleX = (w.sx ?? w.s ?? 1) / ps;
+  node.scaleY = (w.sy ?? w.s ?? 1) / ps;
+  node.scale = (node.scaleX + node.scaleY) / 2;
   node.parentId = parent ? parent.id : null;
   engine.snapshotBase(node);
   engine._index();
@@ -897,7 +923,8 @@ canvas.addEventListener("pointermove", (e) => {
       if (drag.handle !== "move-y") n.x = drag.sx + dx / (engine.view.zoom * ps);
       if (drag.handle !== "move-x") n.y = drag.sy + dy / (engine.view.zoom * ps);
     } else if (drag.handle === "scale") {
-      n.scale = clamp(drag.sscale * Math.hypot(p.x - drag.cx, p.y - drag.cy) / drag.dist, 0.1, 5);
+      const nv = clamp(drag.sscale * Math.hypot(p.x - drag.cx, p.y - drag.cy) / drag.dist, 0.1, 5);
+      n.scale = nv; n.scaleX = nv; n.scaleY = nv;
     } else if (drag.handle === "rotate") {
       n.rotation = drag.srot + (Math.atan2(p.y - drag.cy, p.x - drag.cx) - drag.angle) / (Math.PI / 180);
     }

@@ -191,6 +191,64 @@ public class NativeBridge {
         } catch (Exception e) { return null; }
     }
 
+    private File fsTarget(String id, String relPath) throws Exception {
+        File root = projectDir(id);
+        File target = new File(root, relPath == null ? "" : relPath);
+        String rootPath = root.getCanonicalPath();
+        String targetPath = target.getCanonicalPath();
+        if (!targetPath.equals(rootPath) && !targetPath.startsWith(rootPath + File.separator)) throw new IllegalArgumentException("forbidden");
+        return target;
+    }
+
+    @JavascriptInterface
+    public String fsList(String id, String relPath) {
+        try {
+            File target = fsTarget(id, relPath);
+            if (!target.isDirectory()) return "[]";
+            File[] kids = target.listFiles();
+            if (kids == null) return "[]";
+            StringBuilder sb = new StringBuilder("[");
+            for (int i = 0; i < kids.length; i++) {
+                File f = kids[i];
+                if (i > 0) sb.append(',');
+                sb.append("{\"name\":\"").append(esc(f.getName())).append("\",\"type\":\"")
+                  .append(f.isDirectory() ? "folder" : "file").append("\",\"size\":").append(f.isDirectory() ? 0 : f.length()).append('}');
+            }
+            return sb.append(']').toString();
+        } catch (Exception e) { return "[]"; }
+    }
+
+    @JavascriptInterface
+    public String fsRead(String id, String relPath) {
+        try {
+            File f = fsTarget(id, relPath);
+            if (!f.isFile()) return null;
+            return new String(LocalServer.readAll(new FileInputStream(f)), "UTF-8");
+        } catch (Exception e) { return null; }
+    }
+
+    @JavascriptInterface
+    public boolean fsWrite(String id, String relPath, String text) {
+        try {
+            File f = fsTarget(id, relPath);
+            f.getParentFile().mkdirs();
+            OutputStream out = new FileOutputStream(f);
+            out.write(text.getBytes("UTF-8"));
+            out.close();
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
+    @JavascriptInterface
+    public boolean fsExists(String id, String relPath) {
+        try { return fsTarget(id, relPath).exists(); } catch (Exception e) { return false; }
+    }
+
+    @JavascriptInterface
+    public boolean fsDelete(String id, String relPath) {
+        try { return deleteRec(fsTarget(id, relPath)); } catch (Exception e) { return false; }
+    }
+
     private static void addToZip(ZipOutputStream zos, File base, File cur, File exclude) throws Exception {
         File[] kids = cur.listFiles();
         if (kids == null) return;

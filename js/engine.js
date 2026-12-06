@@ -332,8 +332,10 @@ export class Engine {
   }
 
   snapshotBase(n) {
+    const sx = n.scaleX ?? n.scale ?? 1;
+    const sy = n.scaleY ?? n.scale ?? 1;
     n._base = {
-      x: n.x, y: n.y, scale: n.scale ?? 1, rotation: n.rotation || 0,
+      x: n.x, y: n.y, scale: n.scale ?? 1, scaleX: sx, scaleY: sy, rotation: n.rotation || 0,
       vx: n.vx || 0, vy: n.vy || 0, clip: n.currentClip,
     };
     n._init = { ...n._base };
@@ -351,6 +353,7 @@ export class Engine {
       const b = n._init || n._base;
       if (b) {
         n.x = b.x; n.y = b.y; n.scale = b.scale;
+        n.scaleX = b.scaleX ?? b.scale; n.scaleY = b.scaleY ?? b.scale;
         if (b.rotation !== undefined) n.rotation = b.rotation;
         n.vx = b.vx || 0; n.vy = b.vy || 0;
         if (b.clip) n.currentClip = b.clip;
@@ -647,11 +650,15 @@ export class Engine {
     for (const n of this.ordered) {
       const p = n.parent?.world || IDENTITY;
       const r = (n.rotation || 0) * DEG, c = Math.cos(r), s = Math.sin(r);
+      const nsx = (n.scaleX ?? n.scale ?? 1) * (p.sx ?? p.s);
+      const nsy = (n.scaleY ?? n.scale ?? 1) * (p.sy ?? p.s);
       n.world = {
         x: p.x + ((n.x || 0) * c - (n.y || 0) * s) * p.s,
         y: p.y + ((n.x || 0) * s + (n.y || 0) * c) * p.s,
         r: (p.r || 0) + (n.rotation || 0),
-        s: (n.scale ?? 1) * p.s,
+        s: (nsx + nsy) / 2,
+        sx: nsx,
+        sy: nsy,
       };
     }
   }
@@ -707,8 +714,7 @@ export class Engine {
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       ctx.translate(n.x || 0, n.y || 0);
       ctx.rotate((n.rotation || 0) * DEG);
-      const sc = n.scale ?? 1;
-      ctx.scale(sc, sc);
+      ctx.scale(n.scaleX ?? n.scale ?? 1, n.scaleY ?? n.scale ?? 1);
       ctx.globalAlpha = n.opacity ?? 1;
       this._paintNode(ctx, n, n.color || "#6ea8ff");
       ctx.restore();
@@ -717,7 +723,7 @@ export class Engine {
     ctx.save();
     ctx.translate(w.x, w.y);
     ctx.rotate((w.r || 0) * DEG);
-    ctx.scale(w.s, w.s);
+    ctx.scale(w.sx ?? w.s, w.sy ?? w.s);
     ctx.globalAlpha = n.opacity ?? 1;
     const color = n.color || "#6ea8ff";
     this._paintNode(ctx, n, color);
@@ -877,7 +883,7 @@ export class Engine {
     ctx.save();
     ctx.translate(w.x, w.y);
     ctx.rotate((w.r || 0) * DEG);
-    ctx.scale(w.s, w.s);
+    ctx.scale(w.sx ?? w.s, w.sy ?? w.s);
     ctx.strokeStyle = color;
     ctx.lineWidth = 2 / (this.view.zoom * w.s);
     ctx.setLineDash([6 / (this.view.zoom * w.s), 4 / (this.view.zoom * w.s)]);
@@ -1464,13 +1470,13 @@ export class Engine {
     if (this.showGrid) this._drawGrid();
     const drawList = [...this.ordered].sort((a, b) => (a.z || 0) - (b.z || 0));
     for (const n of drawList) this._drawNode(n);
-    if (this.selectedId) this._drawSelection(this.getNode(this.selectedId));
-    if (this.dropTargetId && this.dropTargetId !== this.selectedId) this._drawSelection(this.getNode(this.dropTargetId), "#ffa94d");
+    if (this.selectedId && !this.playing) this._drawSelection(this.getNode(this.selectedId));
+    if (!this.playing && this.dropTargetId && this.dropTargetId !== this.selectedId) this._drawSelection(this.getNode(this.dropTargetId), "#ffa94d");
     ctx.restore();
 
     for (const n of this.nodes) if (n.screen) this._drawScreenNode(n);
     this._drawUILayer();
-    if (["move", "scale", "rotate"].includes(this.tool)) this._drawGizmo(this.selected);
+    if (!this.playing && ["move", "scale", "rotate"].includes(this.tool)) this._drawGizmo(this.selected);
     else this.handles = [];
   }
 

@@ -604,3 +604,22 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Regression note: the assets bar's file list is read from disk, so
   files imported earlier through the old in-memory list remain only if
   they were uploaded to the bridge.
+
+## 33. UI events across graphs, selection hidden on run, new node set (2026-12-06)
+
+- UI/touch/collision/text events are broadcast to the main editor AND every
+  local graph runner (previously only the open graph received them, so an
+  OnButtonClick inside a local graph never fired). Verified a local-graph
+  OnButtonClick printed while another graph was open.
+- Selection outline and transform gizmo are hidden while playing.
+- New graph nodes: LocalGet/LocalSet/LocalDelete/LocalHas (localStorage),
+  FileRead/FileWrite/FileExists/FileDelete/FileList (project files via the
+  bridge/native), SetVelocityX/Y, SetScaleX/Y, GetScaleX/Y, Operator (op
+  select with two ports, each inline/variable/connection), and math Sign,
+  Exp, Log, DegToRad, RadToDeg (Sin/Cos/Tan/Atan2/Ceil/Round already existed).
+- Engine supports non-uniform scale (scaleX/scaleY) in world transforms and
+  rendering; Inspector exposes Scale X / Scale Y.
+- Project file API added to both bridges: GET /api/fs/:id?op=list|read|exists,
+  POST /api/fs/:id?path=, DELETE /api/fs/:id?path= (server) and
+  NanoNative.fsList/fsRead/fsWrite/fsExists/fsDelete (APK). File nodes cache
+  results and refresh once per frame.

@@ -90,6 +90,27 @@
           return resp(ok ? { ok: true } : { error: "not found" }, ok ? 200 : 404);
         }
       }
+      if ((m = path.match(/^\/api\/fs\/([^/?]+)(?:\?(.*))?$/))) {
+        const id = decodeURIComponent(m[1]);
+        const params = new URLSearchParams(m[2] || "");
+        const rel = params.get("path") || "";
+        const op = params.get("op") || (method === "GET" ? "read" : "write");
+        if (method === "GET" && op === "list") return resp({ entries: parse(NN.fsList(id, rel)) });
+        if (method === "GET" && op === "exists") return resp({ exists: NN.fsExists(id, rel) });
+        if (method === "GET") {
+          const text = NN.fsRead(id, rel);
+          return text === null ? resp({ error: "not found" }, 404) : resp({}, 200, text);
+        }
+        if (method === "POST") {
+          const text = typeof init.body === "string" ? init.body : await new Response(init.body).text();
+          const ok = NN.fsWrite(id, rel, text);
+          return resp(ok ? { ok: true } : { error: "write failed" }, ok ? 201 : 500);
+        }
+        if (method === "DELETE") {
+          const ok = NN.fsDelete(id, rel);
+          return resp(ok ? { ok: true } : { error: "not found" }, ok ? 200 : 404);
+        }
+      }
       if ((m = path.match(/^\/api\/build\/([^/]+)$/)) && method === "POST") {
         const file = NN.buildZip(decodeURIComponent(m[1]));
         return file ? resp({ ok: true, file }, 201) : resp({ ok: false }, 500);
