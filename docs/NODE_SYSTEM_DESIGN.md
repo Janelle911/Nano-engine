@@ -854,3 +854,13 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Sua: vi tri local chi chiu rotation cua PARENT (p.r), con rotation cua
   node chi ap cho hinh cua no quanh tam. Test: node (200,0) rot 90 van o
   world (200,0); con cua no local (50,0) thanh world (200,50).
+
+## 53. Fix node editor: auto-load graph, nut xoa, node moi bi an (2026-12-06)
+
+- Vao project la nap graph active vao editor ngay (loadProjectGraph) thay vi
+  doi mo node editor; graph chay ngay khi Play.
+- Nut × tren node card hoat dong tren touch: pointerdown tren button khong
+  con bat dau drag/preventDefault (truoc day lam mat click).
+- Node moi tao tu library khong con bi an neu group cua no dang bi an:
+  tu bo an group va cap nhat icon mat.
+- Local graph × da kiem chung xoa duoc (tru khi con 1 graph duy nhat).

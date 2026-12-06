@@ -246,6 +246,27 @@ export async function deleteGraphFile(name) {
   return true;
 }
 
+/** Nap graph cua project hien tai vao editor (ke ca khi modal dang dong) de graph chay ngay. */
+export async function loadProjectGraph() {
+  if (!editor || !engineRef?.scene) return;
+  graphDirty = false;
+  graphUndoStack.length = 0;
+  graphRedoStack.length = 0;
+  activeLocalNodeId = null;
+  activeGraphName = engineRef.scene.activeGraph || "main";
+  startedIds.clear();
+  animLastFrame.clear();
+  pendingExec.length = 0;
+  editor.clear();
+  const gj = graphJsonFor(activeGraphName);
+  if (gj) await editor.fromJSON(gj);
+  const maxId = editor.nodes.reduce((m, n) => Math.max(m, n.id || 0), 0);
+  if (Rete.Node.latestId < maxId) Rete.Node.latestId = maxId;
+  lastGraphJson = JSON.stringify(gj || {});
+  graphDirty = false;
+  syncGraphSelect();
+}
+
 export async function switchGraphFile(name) {
   if (!name || !editor || !engineRef?.scene) return;
   if (graphDirty && editor.nodes.length) {
@@ -305,6 +326,12 @@ async function createVariable(name, scope, type, defRaw) {
 async function addNodeFromUI(type) {
   try {
     await readyPromise;
+    // Neu group cua node dang bi an thi hien lai, tranh "tao ma khong thay".
+    const cat = CATEGORY_OF[type];
+    if (cat && hiddenGroups.delete(cat)) {
+      const eye = document.querySelector(`[data-group-eye="${cat}"]`);
+      if (eye) { eye.textContent = "◉"; eye.classList.remove("off"); }
+    }
     const node = addNode(type);
     if (!node) { status(`Không thêm được node: ${type}`); return null; }
     status(`Đã thêm ${type}`);
@@ -2278,6 +2305,7 @@ function render() {
       render();
     });
     head.addEventListener("pointerdown", (e) => {
+      if (e.target.closest("button")) return;
       e.stopPropagation();
       pushGraphUndo();
       drag = { node, cx: e.clientX, cy: e.clientY, px: node.position[0], py: node.position[1] };

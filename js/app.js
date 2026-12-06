@@ -1,6 +1,6 @@
 import { Engine, BEHAVIORS } from "./engine.js";
 import defaultScene from "./scene.js";
-import { initNodeEditor, openNodeEditor, bindNodeEditorUI, graphTick, uiEvent, invalidateGraph, nodeTouchEvent, collisionEvent, joystickEvent, textChangedEvent, listGraphFiles, switchGraphFile, createGraphFile, deleteGraphFile, flushGraph, resetGraphRuntime, createLocalGraph, deleteLocalGraph, sliderEvent, toggleEvent, inputEvent } from "./nodeeditor.js";
+import { initNodeEditor, openNodeEditor, bindNodeEditorUI, graphTick, uiEvent, invalidateGraph, nodeTouchEvent, collisionEvent, joystickEvent, textChangedEvent, listGraphFiles, switchGraphFile, createGraphFile, deleteGraphFile, flushGraph, resetGraphRuntime, createLocalGraph, deleteLocalGraph, sliderEvent, toggleEvent, inputEvent, loadProjectGraph } from "./nodeeditor.js";
 import { attachPhaser, detachPhaser } from "./phaser-renderer.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -1093,6 +1093,7 @@ async function openProject(id) {
   engine.loadScene(scene);
   loadSceneLibrary();
   await applyRenderMode(scene);
+  await loadProjectGraph();
   currentProject = id;
   assetPath = "";
   resetUndoHistory();
@@ -1340,6 +1341,7 @@ function renderSceneMenu() {
   ).join("");
   box.querySelectorAll("[data-scene]").forEach((b) => b.addEventListener("click", () => {
     applyScene(b.dataset.scene);
+    loadProjectGraph().catch(console.error);
     closeMenus();
   }));
 }
