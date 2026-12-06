@@ -523,7 +523,7 @@ const NODE_LIBRARY = [
   { id: "objects", name: "Objects", color: "#ffa94d", nodes: ["Self", "FindObject", "GetPosition", "HideSprite", "ShowSprite"] },
   { id: "transform", name: "Transform", color: "#7cf7c4", nodes: ["SetPosition", "Translate", "SetX", "SetY", "GetX", "GetY", "SetRotation", "GetDeg", "SetVelocityX", "SetVelocityY", "SetScaleX", "SetScaleY", "GetScaleX", "GetScaleY"] },
   { id: "time", name: "Time", color: "#8b9ab5", nodes: ["DeltaTime", "FrameCount", "SetTimeScale"] },
-  { id: "math", name: "Math", color: "#6ee7ff", nodes: ["Operator", "Add", "Subtract", "Multiply", "Divide", "Modulo", "Power", "Sqrt", "Absolute", "Min", "Max", "Clamp", "Lerp", "Remap", "Sin", "Cos", "Tan", "Atan2", "Floor", "Ceil", "Round", "Random", "Sign", "Exp", "Log", "DegToRad", "RadToDeg"] },
+  { id: "math", name: "Math", color: "#6ee7ff", nodes: ["Operator", "Add", "Subtract", "Multiply", "Divide", "Modulo", "Power", "Sqrt", "Absolute", "Min", "Max", "Clamp", "Lerp", "Remap", "Sin", "Cos", "Tan", "Arcsin", "Arccos", "Arctan", "Atan2", "Floor", "Ceil", "Round", "Random", "Sign", "Exp", "Log", "DegToRad", "RadToDeg"] },
   { id: "input", name: "Input", color: "#8b9ab5", nodes: ["IsKeyDown", "IsKeyPressed", "IsKeyReleased", "GetAxis", "GetInputVector", "GetMousePosition", "GetMouseButton", "GetTouchPosition", "GetTouchCount", "GetGamepadAxis"] },
   { id: "animation", name: "Animation", color: "#c792ea", nodes: ["PlayAnimation", "PauseAnimation", "StopAnimation", "SetAnimationSpeed", "SetAnimationFrame", "IsAnimationPlaying", "GetCurrentAnimation", "OnAnimationFinished", "OnAnimationFrame"] },
   { id: "ui", name: "UI", color: "#7cf7c4", nodes: ["OnButtonClick", "OnUIEnter", "OnUIExit", "SetText", "GetText", "SetImage", "ShowUI", "HideUI", "SetUIPosition", "SetUIScale", "SetUIColor", "SetUIAnchor", "GetJoystick", "GetJoystickAngle", "OnJoystickChange", "OnTextChanged", "GetTextInput", "SetTextInput", "FindUIByName", "GetUIName", "OnUITouch", "GetTouchedUI", "ShowUILayout", "OnSliderChanged", "OnToggleChanged", "OnInputChanged", "GetSliderValue", "GetToggleValue", "GetUIInputValue", "SetSliderValue", "SetToggleValue", "CreateUIElement", "DeleteUIElement", "HideUIElement", "ShowUIElement"] },
@@ -1737,6 +1737,9 @@ export function initNodeEditor(engine) {
   regComp(new (unaryComponent("Sin"))());
   regComp(new (unaryComponent("Cos"))());
   regComp(new (unaryComponent("Tan"))());
+  regComp(new (unaryComponent("Arcsin"))());
+  regComp(new (unaryComponent("Arccos"))());
+  regComp(new (unaryComponent("Arctan"))());
   regComp(new (unaryComponent("Floor"))());
   regComp(new (unaryComponent("Ceil"))());
   regComp(new (unaryComponent("Round"))());
@@ -2909,6 +2912,9 @@ function valueOf(node, outKey = "out", seen = new Set()) {
   if (node.name === "Sin") { const v = wiredValues(node, ["a"], sum); return v.length ? Math.sin(v[0]) : 0; }
   if (node.name === "Cos") { const v = wiredValues(node, ["a"], sum); return v.length ? Math.cos(v[0]) : 0; }
   if (node.name === "Tan") { const v = wiredValues(node, ["a"], sum); return v.length ? Math.tan(v[0]) : 0; }
+  if (node.name === "Arcsin") { const v = wiredValues(node, ["a"], sum); return v.length ? Math.asin(Math.max(-1, Math.min(1, v[0]))) : 0; }
+  if (node.name === "Arccos") { const v = wiredValues(node, ["a"], sum); return v.length ? Math.acos(Math.max(-1, Math.min(1, v[0]))) : 0; }
+  if (node.name === "Arctan") { const v = wiredValues(node, ["a"], sum); return v.length ? Math.atan(v[0]) : 0; }
   if (node.name === "Floor") { const v = wiredValues(node, ["a"], sum); return v.length ? Math.floor(v[0]) : 0; }
   if (node.name === "Ceil") { const v = wiredValues(node, ["a"], sum); return v.length ? Math.ceil(v[0]) : 0; }
   if (node.name === "Round") { const v = wiredValues(node, ["a"], sum); return v.length ? Math.round(v[0]) : 0; }

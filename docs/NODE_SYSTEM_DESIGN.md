@@ -841,3 +841,8 @@ from the original press point; starting a pinch cancels the long-press timer.
   (vi tri ban dau) den vi tri stick hien tai; 0 = phai, 90 = xuong duoi
   (hei truc y huong xuong), dung voi goc quay cua engine.
 - Dung chung picker layout/element voi GetJoystick.
+
+## 51. Node luong giac nguoc (2026-12-06)
+
+- Them Arcsin, Arccos, Arctan (radian, cung nhom Math voi Sin/Cos/Tan).
+  Arcsin/Arccos clamp input ve [-1, 1].

@@ -1,0 +1,1271 @@
+{
+  "name": "test-math",
+  "background": "#0d1018",
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "zoom": 1
+  },
+  "scripts": {},
+  "nodes": [
+    {
+      "id": "ship",
+      "name": "Ship",
+      "kind": "ship",
+      "x": 0,
+      "y": 0,
+      "rotation": 0,
+      "scale": 1,
+      "z": 1,
+      "size": 1,
+      "color": "#7cf7c4",
+      "behaviors": [],
+      "vx": 0,
+      "vy": 0,
+      "graph": "main",
+      "scaleX": 1,
+      "scaleY": 1
+    }
+  ],
+  "ui": [],
+  "uiVisible": false,
+  "activeGraph": "main",
+  "graphs": {
+    "main": {
+      "id": "nanoengine@1.0.0",
+      "nodes": {
+        "1": {
+          "id": 1,
+          "name": "OnStart",
+          "position": [
+            40,
+            40
+          ],
+          "data": {},
+          "inputs": {},
+          "outputs": {
+            "out": {
+              "connections": [
+                {
+                  "node": 2,
+                  "input": "execIn",
+                  "data": {}
+                }
+              ]
+            }
+          }
+        },
+        "2": {
+          "id": 2,
+          "name": "SetVariable",
+          "position": [
+            300,
+            40
+          ],
+          "data": {
+            "varName": "asinVal",
+            "varScope": "global",
+            "inputs": {
+              "value": {
+                "mode": "inline",
+                "touched": false,
+                "op": "add",
+                "fn": "sqrt",
+                "operands": [
+                  {
+                    "value": ""
+                  },
+                  {
+                    "value": ""
+                  }
+                ],
+                "variable": {
+                  "scope": "global",
+                  "name": ""
+                },
+                "logicOp": "and",
+                "objectRef": {
+                  "kind": "self",
+                  "name": ""
+                },
+                "property": "x"
+              }
+            }
+          },
+          "inputs": {
+            "execIn": {
+              "connections": [
+                {
+                  "node": 1,
+                  "output": "out",
+                  "data": {}
+                }
+              ]
+            },
+            "value": {
+              "connections": [
+                {
+                  "node": 3,
+                  "output": "out",
+                  "data": {}
+                }
+              ]
+            }
+          },
+          "outputs": {}
+        },
+        "3": {
+          "id": 3,
+          "name": "Arcsin",
+          "position": [
+            80,
+            340
+          ],
+          "data": {
+            "inputs": {
+              "a": {
+                "mode": "inline",
+                "value": "1",
+                "touched": true
+              }
+            }
+          },
+          "inputs": {},
+          "outputs": {
+            "out": {
+              "connections": [
+                {
+                  "node": 2,
+                  "input": "value",
+                  "data": {}
+                }
+              ]
+            }
+          }
+        },
+        "4": {
+          "id": 4,
+          "name": "OnStart",
+          "position": [
+            40,
+            160
+          ],
+          "data": {},
+          "inputs": {},
+          "outputs": {
+            "out": {
+              "connections": [
+                {
+                  "node": 5,
+                  "input": "execIn",
+                  "data": {}
+                }
+              ]
+            }
+          }
+        },
+        "5": {
+          "id": 5,
+          "name": "SetVariable",
+          "position": [
+            300,
+            160
+          ],
+          "data": {
+            "varName": "acosVal",
+            "varScope": "global",
+            "inputs": {
+              "value": {
+                "mode": "inline",
+                "touched": false,
+                "op": "add",
+                "fn": "sqrt",
+                "operands": [
+                  {
+                    "value": ""
+                  },
+                  {
+                    "value": ""
+                  }
+                ],
+                "variable": {
+                  "scope": "global",
+                  "name": ""
+                },
+                "logicOp": "and",
+                "objectRef": {
+                  "kind": "self",
+                  "name": ""
+                },
+                "property": "x"
+              }
+            }
+          },
+          "inputs": {
+            "execIn": {
+              "connections": [
+                {
+                  "node": 4,
+                  "output": "out",
+                  "data": {}
+                }
+              ]
+            },
+            "value": {
+              "connections": [
+                {
+                  "node": 6,
+                  "output": "out",
+                  "data": {}
+                }
+              ]
+            }
+          },
+          "outputs": {}
+        },
+        "6": {
+          "id": 6,
+          "name": "Arccos",
+          "position": [
+            80,
+            460
+          ],
+          "data": {
+            "inputs": {
+              "a": {
+                "mode": "inline",
+                "value": "-1",
+                "touched": true
+              }
+            }
+          },
+          "inputs": {},
+          "outputs": {
+            "out": {
+              "connections": [
+                {
+                  "node": 5,
+                  "input": "value",
+                  "data": {}
+                }
+              ]
+            }
+          }
+        },
+        "7": {
+          "id": 7,
+          "name": "OnStart",
+          "position": [
+            40,
+            280
+          ],
+          "data": {},
+          "inputs": {},
+          "outputs": {
+            "out": {
+              "connections": [
+                {
+                  "node": 8,
+                  "input": "execIn",
+                  "data": {}
+                }
+              ]
+            }
+          }
+        },
+        "8": {
+          "id": 8,
+          "name": "SetVariable",
+          "position": [
+            300,
+            280
+          ],
+          "data": {
+            "varName": "atanVal",
+            "varScope": "global",
+            "inputs": {
+              "value": {
+                "mode": "inline",
+                "touched": false,
+                "op": "add",
+                "fn": "sqrt",
+                "operands": [
+                  {
+                    "value": ""
+                  },
+                  {
+                    "value": ""
+                  }
+                ],
+                "variable": {
+                  "scope": "global",
+                  "name": ""
+                },
+                "logicOp": "and",
+                "objectRef": {
+                  "kind": "self",
+                  "name": ""
+                },
+                "property": "x"
+              }
+            }
+          },
+          "inputs": {
+            "execIn": {
+              "connections": [
+                {
+                  "node": 7,
+                  "output": "out",
+                  "data": {}
+                }
+              ]
+            },
+            "value": {
+              "connections": [
+                {
+                  "node": 9,
+                  "output": "out",
+                  "data": {}
+                }
+              ]
+            }
+          },
+          "outputs": {}
+        },
+        "9": {
+          "id": 9,
+          "name": "Arctan",
+          "position": [
+            80,
+            580
+          ],
+          "data": {
+            "inputs": {
+              "a": {
+                "mode": "inline",
+                "value": "1",
+                "touched": true
+              }
+            }
+          },
+          "inputs": {},
+          "outputs": {
+            "out": {
+              "connections": [
+                {
+                  "node": 8,
+                  "input": "value",
+                  "data": {}
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "graph": {
+    "id": "nanoengine@1.0.0",
+    "nodes": {
+      "1": {
+        "id": 1,
+        "name": "OnStart",
+        "position": [
+          40,
+          40
+        ],
+        "data": {},
+        "inputs": {},
+        "outputs": {
+          "out": {
+            "connections": [
+              {
+                "node": 2,
+                "input": "execIn",
+                "data": {}
+              }
+            ]
+          }
+        }
+      },
+      "2": {
+        "id": 2,
+        "name": "SetVariable",
+        "position": [
+          300,
+          40
+        ],
+        "data": {
+          "varName": "asinVal",
+          "varScope": "global"
+        },
+        "inputs": {
+          "execIn": {
+            "connections": [
+              {
+                "node": 1,
+                "output": "out",
+                "data": {}
+              }
+            ]
+          },
+          "value": {
+            "connections": [
+              {
+                "node": 3,
+                "output": "out",
+                "data": {}
+              }
+            ]
+          }
+        },
+        "outputs": {}
+      },
+      "3": {
+        "id": 3,
+        "name": "Arcsin",
+        "position": [
+          80,
+          340
+        ],
+        "data": {
+          "inputs": {
+            "a": {
+              "mode": "inline",
+              "value": "1",
+              "touched": true
+            }
+          }
+        },
+        "inputs": {},
+        "outputs": {
+          "out": {
+            "connections": [
+              {
+                "node": 2,
+                "input": "value",
+                "data": {}
+              }
+            ]
+          }
+        }
+      },
+      "4": {
+        "id": 4,
+        "name": "OnStart",
+        "position": [
+          40,
+          160
+        ],
+        "data": {},
+        "inputs": {},
+        "outputs": {
+          "out": {
+            "connections": [
+              {
+                "node": 5,
+                "input": "execIn",
+                "data": {}
+              }
+            ]
+          }
+        }
+      },
+      "5": {
+        "id": 5,
+        "name": "SetVariable",
+        "position": [
+          300,
+          160
+        ],
+        "data": {
+          "varName": "acosVal",
+          "varScope": "global"
+        },
+        "inputs": {
+          "execIn": {
+            "connections": [
+              {
+                "node": 4,
+                "output": "out",
+                "data": {}
+              }
+            ]
+          },
+          "value": {
+            "connections": [
+              {
+                "node": 6,
+                "output": "out",
+                "data": {}
+              }
+            ]
+          }
+        },
+        "outputs": {}
+      },
+      "6": {
+        "id": 6,
+        "name": "Arccos",
+        "position": [
+          80,
+          460
+        ],
+        "data": {
+          "inputs": {
+            "a": {
+              "mode": "inline",
+              "value": "-1",
+              "touched": true
+            }
+          }
+        },
+        "inputs": {},
+        "outputs": {
+          "out": {
+            "connections": [
+              {
+                "node": 5,
+                "input": "value",
+                "data": {}
+              }
+            ]
+          }
+        }
+      },
+      "7": {
+        "id": 7,
+        "name": "OnStart",
+        "position": [
+          40,
+          280
+        ],
+        "data": {},
+        "inputs": {},
+        "outputs": {
+          "out": {
+            "connections": [
+              {
+                "node": 8,
+                "input": "execIn",
+                "data": {}
+              }
+            ]
+          }
+        }
+      },
+      "8": {
+        "id": 8,
+        "name": "SetVariable",
+        "position": [
+          300,
+          280
+        ],
+        "data": {
+          "varName": "atanVal",
+          "varScope": "global"
+        },
+        "inputs": {
+          "execIn": {
+            "connections": [
+              {
+                "node": 7,
+                "output": "out",
+                "data": {}
+              }
+            ]
+          },
+          "value": {
+            "connections": [
+              {
+                "node": 9,
+                "output": "out",
+                "data": {}
+              }
+            ]
+          }
+        },
+        "outputs": {}
+      },
+      "9": {
+        "id": 9,
+        "name": "Arctan",
+        "position": [
+          80,
+          580
+        ],
+        "data": {
+          "inputs": {
+            "a": {
+              "mode": "inline",
+              "value": "1",
+              "touched": true
+            }
+          }
+        },
+        "inputs": {},
+        "outputs": {
+          "out": {
+            "connections": [
+              {
+                "node": 8,
+                "input": "value",
+                "data": {}
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "_meta": {
+    "mode": "native"
+  },
+  "_scenes": [
+    {
+      "id": "main",
+      "name": "test-math",
+      "data": {
+        "name": "test-math",
+        "background": "#0d1018",
+        "camera": {
+          "x": 0,
+          "y": 0,
+          "zoom": 1
+        },
+        "scripts": {},
+        "nodes": [
+          {
+            "id": "ship",
+            "name": "Ship",
+            "kind": "ship",
+            "x": 0,
+            "y": 0,
+            "rotation": 0,
+            "scale": 1,
+            "z": 1,
+            "size": 1,
+            "color": "#7cf7c4",
+            "behaviors": [],
+            "vx": 0,
+            "vy": 0,
+            "graph": "main",
+            "scaleX": 1,
+            "scaleY": 1
+          }
+        ],
+        "ui": [],
+        "uiVisible": false,
+        "activeGraph": "main",
+        "graphs": {
+          "main": {
+            "id": "nanoengine@1.0.0",
+            "nodes": {
+              "1": {
+                "id": 1,
+                "name": "OnStart",
+                "position": [
+                  40,
+                  40
+                ],
+                "data": {},
+                "inputs": {},
+                "outputs": {
+                  "out": {
+                    "connections": [
+                      {
+                        "node": 2,
+                        "input": "execIn",
+                        "data": {}
+                      }
+                    ]
+                  }
+                }
+              },
+              "2": {
+                "id": 2,
+                "name": "SetVariable",
+                "position": [
+                  300,
+                  40
+                ],
+                "data": {
+                  "varName": "asinVal",
+                  "varScope": "global",
+                  "inputs": {
+                    "value": {
+                      "mode": "inline",
+                      "touched": false,
+                      "op": "add",
+                      "fn": "sqrt",
+                      "operands": [
+                        {
+                          "value": ""
+                        },
+                        {
+                          "value": ""
+                        }
+                      ],
+                      "variable": {
+                        "scope": "global",
+                        "name": ""
+                      },
+                      "logicOp": "and",
+                      "objectRef": {
+                        "kind": "self",
+                        "name": ""
+                      },
+                      "property": "x"
+                    }
+                  }
+                },
+                "inputs": {
+                  "execIn": {
+                    "connections": [
+                      {
+                        "node": 1,
+                        "output": "out",
+                        "data": {}
+                      }
+                    ]
+                  },
+                  "value": {
+                    "connections": [
+                      {
+                        "node": 3,
+                        "output": "out",
+                        "data": {}
+                      }
+                    ]
+                  }
+                },
+                "outputs": {}
+              },
+              "3": {
+                "id": 3,
+                "name": "Arcsin",
+                "position": [
+                  80,
+                  340
+                ],
+                "data": {
+                  "inputs": {
+                    "a": {
+                      "mode": "inline",
+                      "value": "1",
+                      "touched": true
+                    }
+                  }
+                },
+                "inputs": {},
+                "outputs": {
+                  "out": {
+                    "connections": [
+                      {
+                        "node": 2,
+                        "input": "value",
+                        "data": {}
+                      }
+                    ]
+                  }
+                }
+              },
+              "4": {
+                "id": 4,
+                "name": "OnStart",
+                "position": [
+                  40,
+                  160
+                ],
+                "data": {},
+                "inputs": {},
+                "outputs": {
+                  "out": {
+                    "connections": [
+                      {
+                        "node": 5,
+                        "input": "execIn",
+                        "data": {}
+                      }
+                    ]
+                  }
+                }
+              },
+              "5": {
+                "id": 5,
+                "name": "SetVariable",
+                "position": [
+                  300,
+                  160
+                ],
+                "data": {
+                  "varName": "acosVal",
+                  "varScope": "global",
+                  "inputs": {
+                    "value": {
+                      "mode": "inline",
+                      "touched": false,
+                      "op": "add",
+                      "fn": "sqrt",
+                      "operands": [
+                        {
+                          "value": ""
+                        },
+                        {
+                          "value": ""
+                        }
+                      ],
+                      "variable": {
+                        "scope": "global",
+                        "name": ""
+                      },
+                      "logicOp": "and",
+                      "objectRef": {
+                        "kind": "self",
+                        "name": ""
+                      },
+                      "property": "x"
+                    }
+                  }
+                },
+                "inputs": {
+                  "execIn": {
+                    "connections": [
+                      {
+                        "node": 4,
+                        "output": "out",
+                        "data": {}
+                      }
+                    ]
+                  },
+                  "value": {
+                    "connections": [
+                      {
+                        "node": 6,
+                        "output": "out",
+                        "data": {}
+                      }
+                    ]
+                  }
+                },
+                "outputs": {}
+              },
+              "6": {
+                "id": 6,
+                "name": "Arccos",
+                "position": [
+                  80,
+                  460
+                ],
+                "data": {
+                  "inputs": {
+                    "a": {
+                      "mode": "inline",
+                      "value": "-1",
+                      "touched": true
+                    }
+                  }
+                },
+                "inputs": {},
+                "outputs": {
+                  "out": {
+                    "connections": [
+                      {
+                        "node": 5,
+                        "input": "value",
+                        "data": {}
+                      }
+                    ]
+                  }
+                }
+              },
+              "7": {
+                "id": 7,
+                "name": "OnStart",
+                "position": [
+                  40,
+                  280
+                ],
+                "data": {},
+                "inputs": {},
+                "outputs": {
+                  "out": {
+                    "connections": [
+                      {
+                        "node": 8,
+                        "input": "execIn",
+                        "data": {}
+                      }
+                    ]
+                  }
+                }
+              },
+              "8": {
+                "id": 8,
+                "name": "SetVariable",
+                "position": [
+                  300,
+                  280
+                ],
+                "data": {
+                  "varName": "atanVal",
+                  "varScope": "global",
+                  "inputs": {
+                    "value": {
+                      "mode": "inline",
+                      "touched": false,
+                      "op": "add",
+                      "fn": "sqrt",
+                      "operands": [
+                        {
+                          "value": ""
+                        },
+                        {
+                          "value": ""
+                        }
+                      ],
+                      "variable": {
+                        "scope": "global",
+                        "name": ""
+                      },
+                      "logicOp": "and",
+                      "objectRef": {
+                        "kind": "self",
+                        "name": ""
+                      },
+                      "property": "x"
+                    }
+                  }
+                },
+                "inputs": {
+                  "execIn": {
+                    "connections": [
+                      {
+                        "node": 7,
+                        "output": "out",
+                        "data": {}
+                      }
+                    ]
+                  },
+                  "value": {
+                    "connections": [
+                      {
+                        "node": 9,
+                        "output": "out",
+                        "data": {}
+                      }
+                    ]
+                  }
+                },
+                "outputs": {}
+              },
+              "9": {
+                "id": 9,
+                "name": "Arctan",
+                "position": [
+                  80,
+                  580
+                ],
+                "data": {
+                  "inputs": {
+                    "a": {
+                      "mode": "inline",
+                      "value": "1",
+                      "touched": true
+                    }
+                  }
+                },
+                "inputs": {},
+                "outputs": {
+                  "out": {
+                    "connections": [
+                      {
+                        "node": 8,
+                        "input": "value",
+                        "data": {}
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "graph": {
+          "id": "nanoengine@1.0.0",
+          "nodes": {
+            "1": {
+              "id": 1,
+              "name": "OnStart",
+              "position": [
+                40,
+                40
+              ],
+              "data": {},
+              "inputs": {},
+              "outputs": {
+                "out": {
+                  "connections": [
+                    {
+                      "node": 2,
+                      "input": "execIn",
+                      "data": {}
+                    }
+                  ]
+                }
+              }
+            },
+            "2": {
+              "id": 2,
+              "name": "SetVariable",
+              "position": [
+                300,
+                40
+              ],
+              "data": {
+                "varName": "asinVal",
+                "varScope": "global"
+              },
+              "inputs": {
+                "execIn": {
+                  "connections": [
+                    {
+                      "node": 1,
+                      "output": "out",
+                      "data": {}
+                    }
+                  ]
+                },
+                "value": {
+                  "connections": [
+                    {
+                      "node": 3,
+                      "output": "out",
+                      "data": {}
+                    }
+                  ]
+                }
+              },
+              "outputs": {}
+            },
+            "3": {
+              "id": 3,
+              "name": "Arcsin",
+              "position": [
+                80,
+                340
+              ],
+              "data": {
+                "inputs": {
+                  "a": {
+                    "mode": "inline",
+                    "value": "1",
+                    "touched": true
+                  }
+                }
+              },
+              "inputs": {},
+              "outputs": {
+                "out": {
+                  "connections": [
+                    {
+                      "node": 2,
+                      "input": "value",
+                      "data": {}
+                    }
+                  ]
+                }
+              }
+            },
+            "4": {
+              "id": 4,
+              "name": "OnStart",
+              "position": [
+                40,
+                160
+              ],
+              "data": {},
+              "inputs": {},
+              "outputs": {
+                "out": {
+                  "connections": [
+                    {
+                      "node": 5,
+                      "input": "execIn",
+                      "data": {}
+                    }
+                  ]
+                }
+              }
+            },
+            "5": {
+              "id": 5,
+              "name": "SetVariable",
+              "position": [
+                300,
+                160
+              ],
+              "data": {
+                "varName": "acosVal",
+                "varScope": "global"
+              },
+              "inputs": {
+                "execIn": {
+                  "connections": [
+                    {
+                      "node": 4,
+                      "output": "out",
+                      "data": {}
+                    }
+                  ]
+                },
+                "value": {
+                  "connections": [
+                    {
+                      "node": 6,
+                      "output": "out",
+                      "data": {}
+                    }
+                  ]
+                }
+              },
+              "outputs": {}
+            },
+            "6": {
+              "id": 6,
+              "name": "Arccos",
+              "position": [
+                80,
+                460
+              ],
+              "data": {
+                "inputs": {
+                  "a": {
+                    "mode": "inline",
+                    "value": "-1",
+                    "touched": true
+                  }
+                }
+              },
+              "inputs": {},
+              "outputs": {
+                "out": {
+                  "connections": [
+                    {
+                      "node": 5,
+                      "input": "value",
+                      "data": {}
+                    }
+                  ]
+                }
+              }
+            },
+            "7": {
+              "id": 7,
+              "name": "OnStart",
+              "position": [
+                40,
+                280
+              ],
+              "data": {},
+              "inputs": {},
+              "outputs": {
+                "out": {
+                  "connections": [
+                    {
+                      "node": 8,
+                      "input": "execIn",
+                      "data": {}
+                    }
+                  ]
+                }
+              }
+            },
+            "8": {
+              "id": 8,
+              "name": "SetVariable",
+              "position": [
+                300,
+                280
+              ],
+              "data": {
+                "varName": "atanVal",
+                "varScope": "global"
+              },
+              "inputs": {
+                "execIn": {
+                  "connections": [
+                    {
+                      "node": 7,
+                      "output": "out",
+                      "data": {}
+                    }
+                  ]
+                },
+                "value": {
+                  "connections": [
+                    {
+                      "node": 9,
+                      "output": "out",
+                      "data": {}
+                    }
+                  ]
+                }
+              },
+              "outputs": {}
+            },
+            "9": {
+              "id": 9,
+              "name": "Arctan",
+              "position": [
+                80,
+                580
+              ],
+              "data": {
+                "inputs": {
+                  "a": {
+                    "mode": "inline",
+                    "value": "1",
+                    "touched": true
+                  }
+                }
+              },
+              "inputs": {},
+              "outputs": {
+                "out": {
+                  "connections": [
+                    {
+                      "node": 8,
+                      "input": "value",
+                      "data": {}
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "_meta": {
+          "mode": "native"
+        },
+        "_uis": [
+          {
+            "id": "main",
+            "name": "Main UI",
+            "data": []
+          }
+        ],
+        "_activeUI": "main"
+      }
+    }
+  ],
+  "_activeScene": "main",
+  "_uis": [
+    {
+      "id": "main",
+      "name": "Main UI",
+      "data": []
+    }
+  ],
+  "_activeUI": "main"
+}
