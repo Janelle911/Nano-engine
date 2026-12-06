@@ -30,7 +30,10 @@ export async function buildProjectApk({ root, projectId, onProgress = () => {} }
   const template = path.join(root, "android", "template.apk");
   if (!fs.existsSync(template)) throw new Error("Thiếu template APK (android/template.apk)");
   const keystore = path.join(root, "android", "debug.keystore");
-  if (!fs.existsSync(keystore)) throw new Error("Thiếu android/debug.keystore (chạy android/build.sh một lần)");
+  if (!fs.existsSync(keystore)) {
+    await run("keytool", ["-genkeypair", "-keystore", keystore, "-storepass", "android", "-keypass", "android",
+      "-alias", "androiddebugkey", "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000", "-dname", "CN=NanoEngine Debug"]);
+  }
 
   const stamp = Date.now();
   const outDir = path.join(projectDir, "build");

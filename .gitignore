@@ -7,4 +7,5 @@ android/build/
 android/sdk/
 android/debug.keystore
 *.apk
+!android/template.apk
 *.idsig
