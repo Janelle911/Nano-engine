@@ -969,3 +969,12 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Nho vay bullet template khong bi local graph cua no tu xoa, van clone
   duoc sau nay. Test: template OnStart->Delay(0.2)->DeleteSprite(self);
   template con nguyen sau 1s trong khi clone tu xoa.
+
+## 64. Template khong bao gio bi xoa runtime (2026-12-06)
+
+- tickExec khong chay local graph cua node Template ke ca khi graph do
+  dang mo trong editor chinh (clock van tien de runner khac hoat dong).
+- DeleteSprite bo qua node Template (chi log canh bao) => template khong
+  the bi xoa vinh vien tu graph.
+- Kiem chung: mo local graph cua Bullet template, play 40 frame:
+  Bullet[T] con nguyen, clone tao ra va tu xoa theo Delay.

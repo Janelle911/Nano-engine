@@ -3818,7 +3818,10 @@ function executeExecNode(node, depth) {
       let src = nm ? findNodeByName(nm) : null;
       if (!src && t && typeof t === "object") src = t;
       if (!src) src = graphOwner(); // mac dinh: tu xoa (self), dung cho local graph
-      if (src && src.id) engineRef.removeNode(src.id);
+      if (src && src.template) {
+        // Template la nguon de clone - khong xoa runtime de tranh mat vinh vien.
+        console.warn("[graph] DeleteSprite: node template, bỏ qua");
+      } else if (src && src.id) engineRef.removeNode(src.id);
       else console.warn("[graph] DeleteSprite: không thấy sprite");
       runExecFrom(node, "execOut", depth);
       break;
@@ -3853,6 +3856,8 @@ function tickExec(dtRaw, advance = true) {
     timeState.time += dt;
     timeState.frame++;
   }
+  // Dang mo local graph cua node Template: khong chay graph do (template chi de clone).
+  if (activeLocalNodeId && engineRef?.getNode(activeLocalNodeId)?.template) return;
   for (let i = pendingExec.length - 1; i >= 0; i--) {
     if (pendingExec[i].at <= timeState.time) {
       const p = pendingExec.splice(i, 1)[0];
