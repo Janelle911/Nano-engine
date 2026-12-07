@@ -505,9 +505,9 @@ function syncStatus() {
 }
 
 /* ---------------- Toolbar ---------------- */
-$("#btn-play").addEventListener("click", () => { engine.toggle(); syncStatus(); });
-$("#btn-step").addEventListener("click", () => { engine.pause(); engine.step(); syncStatus(); });
-$("#btn-reset").addEventListener("click", () => { engine.reset(); syncStatus(); renderInspector(); });
+$("#btn-play").addEventListener("click", () => { engine.toggle(); syncStatus(); renderTree(); renderInspector(); });
+$("#btn-step").addEventListener("click", () => { engine.pause(); engine.step(); syncStatus(); renderTree(); });
+$("#btn-reset").addEventListener("click", () => { engine.reset(); syncStatus(); renderTree(); renderInspector(); });
 $("#btn-grid").addEventListener("click", (e) => {
   engine.showGrid = !engine.showGrid;
   e.currentTarget.classList.toggle("active", engine.showGrid);

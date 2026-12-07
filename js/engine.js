@@ -469,6 +469,15 @@ export class Engine {
   }
 
   _restoreSnapshot() {
+    // Clone/runtime element chi ton tai trong luc chay: dung thi bo het.
+    if (this.scene) {
+      const kept = this.nodes.filter((n) => !n._runtime);
+      if (kept.length !== this.nodes.length) {
+        this.scene.nodes = kept;
+        this._index();
+      }
+      if (Array.isArray(this.scene.ui)) this.scene.ui = this.scene.ui.filter((u) => !u._runtime);
+    }
     for (const n of this.nodes) {
       const b = n._init || n._base;
       if (b) {
@@ -816,6 +825,7 @@ export class Engine {
     };
     const u = { ...base, ...(defs[type] || {}), ...cfg, type };
     u.id = String(u.id);
+    u._runtime = true; // UI tao luc chay: dung thi bien mat, khong luu vao file
     if (!this.scene.ui) this.scene.ui = [];
     this.scene.ui.push(u);
     this.showUI = true;
@@ -879,22 +889,26 @@ export class Engine {
     this.playing = true;
     this.view.zoom = this.getGameCameraZoom();
   }
+  _restorePlayScene() {
+    if (!this._playScene) return false;
+    try {
+      const snap = JSON.parse(this._playScene);
+      if (Array.isArray(snap.nodes)) {
+        this.scene.nodes = snap.nodes;
+        this.scene.ui = snap.ui || [];
+        this._index();
+        this._clearBaseAll();
+      }
+    } catch (e) { console.warn("[engine] không khôi phục được scene:", e.message); }
+    this._playScene = null;
+    return true;
+  }
+
   pause() {
     const wasPlaying = this.playing;
     this.playing = false;
     if (wasPlaying) {
-      if (this._playScene) {
-        try {
-          const snap = JSON.parse(this._playScene);
-          if (Array.isArray(snap.nodes)) {
-            this.scene.nodes = snap.nodes;
-            this.scene.ui = snap.ui || [];
-            this._index();
-            this._clearBaseAll();
-          }
-        } catch (e) { console.warn("[engine] không khôi phục được scene:", e.message); }
-        this._playScene = null;
-      }
+      this._restorePlayScene();
       this._restoreSnapshot();
     }
     if (this._editorZoom != null) { this.view.zoom = this._editorZoom; this._editorZoom = null; }
@@ -907,6 +921,7 @@ export class Engine {
   toggle() { if (this.playing) this.pause(); else this.play(); }
   reset() {
     this.playing = false;
+    this._restorePlayScene();
     this._restoreSnapshot();
     this.view.x = this.scene.camera?.x ?? 0;
     this.view.y = this.scene.camera?.y ?? 0;
@@ -918,7 +933,13 @@ export class Engine {
 
   serialize() {
     const clean = ({ _base, _init, parent, world, _vars, _animTime, _animPaused, _parts, _emit, _runtime, ...rest }) => rest;
-    return JSON.stringify({ ...this.scene, nodes: this.nodes.map(clean) }, null, 2);
+    const cleanUI = ({ _runtime, ...rest }) => rest;
+    return JSON.stringify({
+      ...this.scene,
+      nodes: this.nodes.filter((n) => !n._runtime).map(clean),
+      ui: (this.scene.ui || []).filter((u) => !u._runtime).map(cleanUI),
+      _uis: this.scene._uis ? this.scene._uis.map((l) => ({ ...l, data: (l.data || []).filter((u) => !u._runtime).map(cleanUI) })) : this.scene._uis,
+    }, null, 2);
   }
 
   screenToWorld(sx, sy) {

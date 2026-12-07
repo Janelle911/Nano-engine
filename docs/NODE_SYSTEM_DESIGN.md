@@ -1006,3 +1006,17 @@ from the original press point; starting a pinch cancels the long-press timer.
   trong layout hien tai.
 - Muc dich: go nhanh "vx: JoyX" thay vi getUI(...).getJoyX(...). Neu con
   nhieu joystick, dung chip tab UI voi id cu the.
+
+## 68. Clone runtime khong bi luu vinh vien vao scene (2026-12-06)
+
+- Truoc day: Reset khong khoi phuc play-scene snapshot, va serialize() van
+  chua clone (chi bo co _runtime) => clone con song khi dung Run se bi
+  autosave/save luu thang vao file nhu sprite thuong, Play lai nhan them.
+- Sua: serialize() loai bo hoan toan node/UI _runtime (ke ca trong _uis);
+  _restoreSnapshot() do runtime con sot; reset() cung khoi phuc snapshot
+  nhu pause(); toolbar Play/Step/Reset refresh scene tree.
+- UI tao bang createUIElement cung duoc danh dau runtime.
+- Luu y: project cu da bi luu kem clone ("... copy") truoc ban fix nay thi
+  cac node do da la sprite thuong trong file - can xoa thu cong mot lan.
+- Kiem chung: clone -> reset/pause -> mat sach; save giua luc choi van
+  khong luu clone vao dia.
