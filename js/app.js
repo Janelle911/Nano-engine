@@ -1420,12 +1420,6 @@ function beginPinch() {
     zoom: engine.view.zoom,
     world: engine.screenToWorld(cx, cy),
   };
-  if (drag?.marquee) {
-    finishMarquee(drag.marquee, localPoint(e));
-    hideMarqueeBox();
-    drag = null;
-    return;
-  }
   if (drag?.node) delete drag.node._dragging;
   drag = null;
 }
@@ -1552,6 +1546,14 @@ canvas.addEventListener("pointerdown", (e) => {
     angle: Math.atan2(p.y - cy, p.x - cx),
   };
 
+  if (engine.playing) {
+    // Dang chay game: khoa select/move/scale/rotate trong viewport, chi con pan camera + joystick.
+    drag.node = null;
+    drag.bodyMove = false;
+    drag.handle = null;
+    drag.marquee = undefined;
+    return;
+  }
   if (handle && n) {
     n._dragging = true;
   } else if (currentTool !== "pan" && e.button !== 1) {
@@ -1707,6 +1709,12 @@ function endPointer(e) {
     drag = null;
     return;
   }
+  if (drag?.marquee) {
+    finishMarquee(drag.marquee, localPoint(e));
+    hideMarqueeBox();
+    drag = null;
+    return;
+  }
   if (drag?.node) delete drag.node._dragging;
   if (drag?.bodyMove && drag.node && engine.dropTargetId) {
     const parent = engine.getNode(engine.dropTargetId);
@@ -1714,7 +1722,7 @@ function endPointer(e) {
     renderTree();
   }
   engine.dropTargetId = null;
-  if (drag && !drag.moved && !drag.handle && currentTool !== "pan" && !drag.multiStarts) {
+  if (!engine.playing && drag && !drag.moved && !drag.handle && currentTool !== "pan" && !drag.multiStarts) {
     const n = engine.pick(drag.p.x, drag.p.y);
     if (!n || !multiSel.has(n.id)) multiSel = n ? new Set([n.id]) : new Set();
     engine.select(n?.id || null);
