@@ -29,6 +29,9 @@ function fmtDate(ms) {
   return d.toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
 }
 
+$("#project-search")?.addEventListener("input", () => renderProjects());
+$("#project-sort")?.addEventListener("change", () => renderProjects());
+
 async function loadProjects() {
   const badge = $("#bridge-badge");
   try {
@@ -60,14 +63,28 @@ function renderProjects() {
   const empty = $("#home-empty");
   const storage = $("#storage-path");
   if (storage) storage.textContent = bridgeOnline ? `Lưu tại: ${BRIDGE}` : "Bridge chưa chạy · mở app/editor kèm bridge để quản lý project";
+  const countEl = $("#home-count");
+  if (countEl) countEl.textContent = projects.length;
   if (!projects.length) {
     grid.innerHTML = "";
     empty.classList.toggle("hidden", false);
     empty.textContent = bridgeOnline ? "Chưa có project nào · bấm “New project” để bắt đầu" : "Không kết nối được bridge · kiểm tra server đang chạy";
     return;
   }
+  const q = ($("#project-search")?.value || "").trim().toLowerCase();
+  const sortMode = $("#project-sort")?.value || "updated";
+  let list = [...projects];
+  if (sortMode === "name") list.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  else list.sort((a, b) => (Number(b.updated) || 0) - (Number(a.updated) || 0));
+  if (q) list = list.filter((p) => String(p.id).toLowerCase().includes(q));
+  if (!list.length) {
+    grid.innerHTML = "";
+    empty.classList.toggle("hidden", false);
+    empty.textContent = `Không tìm thấy project nào khớp “${q}”`;
+    return;
+  }
   empty.classList.add("hidden");
-  grid.innerHTML = projects.map((p) => `
+  grid.innerHTML = list.map((p) => `
     <div class="project-card" data-project="${esc(p.id)}">
       <button class="dots" data-dots="${esc(p.id)}" title="Tùy chọn">⋯</button>
       <div class="pc-head"><span class="pc-icon">◈</span><span class="pc-name">${esc(p.id)}</span></div>

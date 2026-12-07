@@ -651,6 +651,11 @@ body.child-mode #game-canvas{cursor:crosshair}
 @media(max-width:760px){
   .tool-palette{left:calc(clamp(120px,40vw,180px) + 10px)}
 }
+/* Dong panel Scene (man hep) thi thanh tool thu ve mep trai; mo panel thi day ra */
+.tool-palette{transition:left .18s ease}
+@media(max-width:760px){
+  #app.left-hidden .tool-palette{left:10px}
+}
 .resize-handle{position:absolute;top:0;bottom:0;width:10px;z-index:25;cursor:col-resize;touch-action:none}
 .resize-handle:hover{background:rgba(124,247,196,.28)}
 

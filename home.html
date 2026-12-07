@@ -16,6 +16,21 @@
       </div>
     </header>
     <main class="home-main">
+      <section class="home-hero">
+        <h1>Dự án của bạn</h1>
+        <p>Chọn một project để mở editor — hoặc tạo mới để bắt đầu làm game ngay.</p>
+        <div class="hero-stats">
+          <span class="stat-chip"><b id="home-count">0</b>&nbsp;project</span>
+          <span class="stat-chip">◈ NanoEngine</span>
+        </div>
+      </section>
+      <div class="home-toolbar">
+        <span class="search-wrap"><input id="project-search" type="search" placeholder="Tìm project…" spellcheck="false" /></span>
+        <select id="project-sort" title="Sắp xếp project">
+          <option value="updated">Mới cập nhật</option>
+          <option value="name">Tên A–Z</option>
+        </select>
+      </div>
       <div id="storage-path" class="storage-path"></div>
       <div id="project-grid" class="project-grid"></div>
       <div id="home-empty" class="home-empty hidden">Chưa có project nào · bấm “New project” để bắt đầu</div>

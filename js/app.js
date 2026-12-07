@@ -2525,7 +2525,10 @@ $("#tg-lockview").addEventListener("click", (e) => {
 $("#tg-left").addEventListener("click", (e) => {
   const p = $(".panel-left");
   p.classList.toggle("hidden");
-  e.currentTarget.classList.toggle("active", !p.classList.contains("hidden"));
+  const hiddenNow = p.classList.contains("hidden");
+  e.currentTarget.classList.toggle("active", !hiddenNow);
+  // Thanh tool noi thu ve mep trai khi dong panel (man hep), day ra khi mo lai
+  document.querySelector("#app")?.classList.toggle("left-hidden", hiddenNow);
 });
 $("#tg-right").addEventListener("click", (e) => {
   const p = $(".panel-right");
