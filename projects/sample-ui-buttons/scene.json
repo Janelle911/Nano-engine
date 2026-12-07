@@ -143,7 +143,7 @@
               },
               "vx": {
                 "mode": "inline",
-                "value": "getUI(\"main\").getX(\"btnLeft\")",
+                "value": "150",
                 "touched": true
               },
               "vy": {
@@ -303,7 +303,7 @@
             },
             "vx": {
               "mode": "inline",
-              "value": "getUI(\"main\").getX(\"btnLeft\")",
+              "value": "150",
               "touched": true
             },
             "vy": {
@@ -575,7 +575,7 @@
                     },
                     "vx": {
                       "mode": "inline",
-                      "value": "getUI(\"main\").getX(\"btnLeft\")",
+                      "value": "150",
                       "touched": true
                     },
                     "vy": {
@@ -735,7 +735,7 @@
                   },
                   "vx": {
                     "mode": "inline",
-                    "value": "getUI(\"main\").getX(\"btnLeft\")",
+                    "value": "150",
                     "touched": true
                   },
                   "vy": {
