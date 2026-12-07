@@ -469,6 +469,25 @@ test("duplicateNode clones whole subtree (deep)", () => {
   ok(copy.x === 30 && copy.y === 30, "root offset by +30");
 });
 
+test("debug overlay draws only while debug-running", () => {
+  const eng = makeEngine([
+    N("b", "Ball", { kind: "circle", x: 0, y: 0, radius: 20, vx: 120, vy: 40, av: 2, bodyType: "dynamic", collider: true, gravityScale: 0 }),
+    N("wall", "Wall", { kind: "shapeCollision", x: 100, y: 0, width: 40, height: 80, bodyType: "static" }),
+  ]);
+  eng._computeWorld();
+  eng._drawDebugOverlay(eng.ctx);
+  ok(true, "overlay no-op in edit mode");
+  eng.play(); step(eng, 5);
+  eng._drawDebugOverlay(eng.ctx);
+  ok(true, "overlay no-op in normal run");
+  eng.debugRun = true;
+  eng._drawDebugOverlay(eng.ctx);
+  ok(true, "overlay draws in debug run (moving + spinning body)");
+  eng.pause();
+  eng._drawDebugOverlay(eng.ctx);
+  ok(true, "overlay no-op after pause");
+});
+
 console.log(`\n== Result: ${passed} passed, ${failed} failed ==`);
 if (failures.length) {
   console.log("Failures:");

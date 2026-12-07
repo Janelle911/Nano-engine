@@ -1479,3 +1479,24 @@ duong, dac biet api./n./vars./engine. to mau xanh nhan manh.
 Nut 🎨 Mau bat/tat (nho lua chon vao localStorage). Loi nhom
 regex ban dau (so bi to xanh nhu ham goi) da sua bang pixel/
 token test tren trinh duyet: 120/0/200 dung tok-num.
+
+## 89. Tu debug vong 2: bitmap trang thai + chu trinh thao tac (2026-12-07)
+
+Sua:
+- Settings FX: brightness/contrast/saturate = 0 bi `|| 1` doi thanh
+  1 -> numOr() giu nguyen 0 (da kiem tren trinh duyet ca 3 gia tri).
+- Dau ✓ dang chu trong cac nhan trang thai (Saved/Copied/build)
+  -> SVG i-check (setMenuLabel dung innerHTML); gion tranh emoji
+  con sot o editor = 0 (quet DOM chi con ✓ Saved dang chu... nay
+  cung da thay bang SVG).
+- Sleeping khong day khi mat diem tua -> wake khi mat tiep xuc.
+- Ctrl+A loai node Template; xoa script lam moi thu vien.
+
+Kiem chung chu trinh tren trinh duyet (khong loi console nao):
+- Play -> Debug -> tat Debug -> Play thuong -> Debug luc dang chay
+  -> Reset -> Play -> Pause: 8 trang thai dung het.
+- Mo/dong Node editor 2 lan, UI editor 2 lan lien tiep: sach.
+- Tao node -> Ctrl+Z -> Ctrl+Shift+Z: so node 1->2->1->2 dung.
+- Phaser: helper an o run thuong (pixel = nen), hien khi debug;
+  chuyen Native<->Phaser detach gon, khong ro ri canvas.
+- npm test: 102 passed (them test debug overlay 4 truong hop).

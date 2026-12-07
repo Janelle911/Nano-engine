@@ -1944,8 +1944,8 @@ function openNewProjectModal() {
 function setMenuLabel(id, text, revert) {
   const span = $(id).querySelector("span");
   if (!span) return;
-  span.textContent = text;
-  setTimeout(() => { span.textContent = revert; }, 1400);
+  span.innerHTML = text;
+  setTimeout(() => { span.innerHTML = revert; }, 1400);
 }
 
 async function refreshProjects() {
@@ -2018,7 +2018,7 @@ async function saveProjectNow() {
     localStorage.setItem("nanoengine.scene", text);
     localStorage.setItem("nanoengine.project", currentProject || "local");
   }
-  setMenuLabel("#btn-save", "✓ Saved", "Save");
+  setMenuLabel("#btn-save", icon("i-check") + " Saved", "Save");
   if (typeof lastSavedSnapshot !== "undefined") { lastSavedSnapshot = projectSnapshot(); updateSaveState(); }
 }
 
@@ -2095,7 +2095,7 @@ $("#btn-build").addEventListener("click", async () => {
   await saveProject().catch(console.error);
   const r = await fetch(`${BRIDGE}/api/build/${encodeURIComponent(currentProject)}`, { method: "POST" });
   const j = await r.json();
-  setMenuLabel("#btn-build", j.ok ? `✓ ${Math.round(j.size / 1024)}KB` : "error", "Build ZIP");
+  setMenuLabel("#btn-build", j.ok ? icon("i-check") + ` ${Math.round(j.size / 1024)}KB` : "error", "Build ZIP");
 });
 
 async function importAsset(file, nodeId) {
@@ -2173,10 +2173,10 @@ $("#export-copy").addEventListener("click", async () => {
   const t = $("#export-text");
   try {
     await navigator.clipboard.writeText(t.value);
-    $("#export-copy").textContent = "✓ Copied";
+    $("#export-copy").innerHTML = icon("i-check") + " Copied";
   } catch {
     t.select(); document.execCommand("copy");
-    $("#export-copy").textContent = "✓ Copied";
+    $("#export-copy").innerHTML = icon("i-check") + " Copied";
   }
 });
 $("#export-download").addEventListener("click", () => {
@@ -2535,8 +2535,8 @@ $("#ui-save-as").addEventListener("click", () => {
   engine.scene._uis = uiLibrary.map((u) => ({ id: u.id, name: u.name, data: u.data }));
   engine.scene._activeUI = activeUIId;
   const btn = $("#ui-save-as");
-  btn.textContent = "✓ Saved";
-  setTimeout(() => { btn.textContent = "Save as"; }, 1200);
+  btn.innerHTML = icon("i-check") + " Saved";
+  setTimeout(() => { btn.innerHTML = "Save as"; }, 1200);
   saveProject().catch(console.error);
 });
 $("#ui-del").addEventListener("click", () => {

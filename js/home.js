@@ -3,6 +3,7 @@
  * Dung cung API voi editor (server.mjs hoac cau noi native trong APK).
  */
 const BRIDGE = window.__bridgeUrl || "http://127.0.0.1:8125";
+const CHECK_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M4 12.5l5 5L20 6.5"/></svg>';
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -353,7 +354,7 @@ function pollNativeBuild(jobId) {
   buildPoll = null;
   $("#build-confirm").disabled = false;
   if (job.error) { $("#build-error").textContent = "Build lỗi: " + job.error; return; }
-  $("#build-result").innerHTML = `✓ ${esc(job.apkName)} (${Math.round((job.size || 0) / 1024)} KB) · lưu tại <code>${esc(job.path)}</code>`;
+  $("#build-result").innerHTML = `${CHECK_SVG} ${esc(job.apkName)} (${Math.round((job.size || 0) / 1024)} KB) · lưu tại <code>${esc(job.path)}</code>`;
   $("#build-result").classList.remove("hidden");
   toast("Build APK thành công: " + job.apkName);
 }
@@ -374,7 +375,7 @@ async function pollBuild(jobId, projectId) {
       return;
     }
     const url = `${BRIDGE}/api/apk/${encodeURIComponent(projectId)}/file?name=${encodeURIComponent(job.apkName)}`;
-    $("#build-result").innerHTML = `✓ ${esc(job.apkName)} (${Math.round((job.size || 0) / 1024)} KB) · <a href="${url}" target="_blank" rel="noopener">Tải APK</a>`;
+    $("#build-result").innerHTML = `${CHECK_SVG} ${esc(job.apkName)} (${Math.round((job.size || 0) / 1024)} KB) · <a href="${url}" target="_blank" rel="noopener">Tải APK</a>`;
     $("#build-result").classList.remove("hidden");
     toast("Build APK thành công: " + job.apkName);
   } catch (err) {
