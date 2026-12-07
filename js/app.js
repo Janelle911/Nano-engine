@@ -905,7 +905,7 @@ function openScriptModal(name, attach) {
   updateScriptGutter();
   updateScriptPos();
   refreshScriptOutline();
-  requestAnimationFrame(() => drawScriptMinimap());
+  requestAnimationFrame(() => { drawScriptMinimap(); refreshHighlight(); });
   $("#script-code").focus();
 }
 
@@ -3857,6 +3857,52 @@ $("#script-minimap")?.addEventListener("pointermove", (e) => { if (minimapDrag) 
 $("#script-minimap")?.addEventListener("pointerup", () => { minimapDrag = false; });
 $("#script-minimap")?.addEventListener("pointercancel", () => { minimapDrag = false; });
 
+/* ---------- Highlight cu phap (tokenizer nhe, lop phu sau textarea) ---------- */
+let syntaxHlOn = true;
+try { syntaxHlOn = localStorage.getItem("nanoengine.syntaxhl") !== "0"; } catch {}
+const HL_RE = /(\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`?)|\b(const|let|var|function|return|if|else|for|while|do|switch|case|break|continue|new|typeof|instanceof|in|of|true|false|null|undefined|this|async|await|try|catch|finally|throw|yield|class|extends|delete|void)\b|\b(api|n|vars|engine)(\.[A-Za-z_$][\w$]*)+|\b(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|0x[\da-fA-F]+)\b|([A-Za-z_$][\w$]*)(?=\s*\()/g;
+
+function escapeHtml(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function highlightJs(code) {
+  let out = "", last = 0, m;
+  HL_RE.lastIndex = 0;
+  while ((m = HL_RE.exec(code)) !== null) {
+    if (m.index > last) out += escapeHtml(code.slice(last, m.index));
+    const cls = m[1] ? "tok-com" : m[2] ? "tok-str" : m[3] ? "tok-kw" : m[4] ? "tok-api" : m[6] ? "tok-num" : "tok-fn";
+    out += `<span class="${cls}">${escapeHtml(m[0])}</span>`;
+    last = m.index + m[0].length;
+    if (m[0].length === 0) HL_RE.lastIndex++;
+  }
+  out += escapeHtml(code.slice(last));
+  return out;
+}
+
+function syncHighlightScroll() {
+  const code = $("#script-code"), inner = $("#script-highlight-inner");
+  if (!code || !inner) return;
+  inner.style.transform = `translate(${-code.scrollLeft}px, ${-code.scrollTop}px)`;
+}
+
+function refreshHighlight() {
+  const code = $("#script-code"), inner = $("#script-highlight-inner"), modal = $("#script-modal");
+  if (!code || !inner || !modal) return;
+  modal.classList.toggle("hl-on", syntaxHlOn);
+  modal.classList.toggle("hl-off", !syntaxHlOn);
+  $("#script-hl-toggle")?.classList.toggle("active", syntaxHlOn);
+  if (!syntaxHlOn) { inner.innerHTML = ""; return; }
+  inner.innerHTML = highlightJs(code.value) + "\n";
+  syncHighlightScroll();
+}
+
+$("#script-hl-toggle")?.addEventListener("click", () => {
+  syntaxHlOn = !syntaxHlOn;
+  try { localStorage.setItem("nanoengine.syntaxhl", syntaxHlOn ? "1" : "0"); } catch {}
+  refreshHighlight();
+});
+
 function insertAtCursor(text) {
   const code = $("#script-code");
   const a = code.selectionStart, b = code.selectionEnd;
@@ -3931,10 +3977,10 @@ function applySuggest(item) {
 
 $("#script-code").addEventListener("input", () => {
   if (scriptErrorLine >= 0) scriptErrorLine = -1;
-  updateScriptGutter(); updateScriptPos(); renderSuggest(); refreshScriptOutline(); drawScriptMinimap();
+  updateScriptGutter(); updateScriptPos(); renderSuggest(); refreshScriptOutline(); drawScriptMinimap(); refreshHighlight();
   if (!$("#script-findbar")?.classList.contains("hidden")) scriptFindRefresh();
 });
-$("#script-code").addEventListener("scroll", () => { $("#script-gutter").scrollTop = $("#script-code").scrollTop; drawScriptMinimap(); });
+$("#script-code").addEventListener("scroll", () => { $("#script-gutter").scrollTop = $("#script-code").scrollTop; drawScriptMinimap(); syncHighlightScroll(); });
 $("#script-code").addEventListener("click", () => { updateScriptPos(); hideSuggest(); });
 $("#script-code").addEventListener("blur", () => setTimeout(hideSuggest, 150));
 $("#script-code").addEventListener("keyup", (e) => {

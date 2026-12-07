@@ -888,3 +888,19 @@ body.child-mode #game-canvas{cursor:crosshair}
 .gutter-line.gutter-err{background:rgba(255,90,90,.18);color:#ff8f9d;border-radius:3px}
 #script-minimap{flex:none;width:44px;align-self:stretch;background:#0a0f18;border-left:1px solid #1b2436;cursor:pointer}
 @media(max-width:560px){#script-minimap{display:none}}
+
+/* Highlight cu phap bang lop phu sau textarea (font/padding khop tuyet doi) */
+.script-code-main{position:relative;flex:1;display:flex;min-width:0}
+#script-highlight{position:absolute;inset:0;overflow:hidden;margin:0;pointer-events:none;background:#0a0f18}
+#script-highlight-inner{display:block;padding:12px;min-height:100%;font:12px/1.6 ui-monospace,monospace;color:#a9e6d0;tab-size:2;white-space:pre}
+#script-modal.hl-on #script-code{color:transparent;caret-color:#e8edf7;background:transparent}
+#script-modal.hl-on #script-code::selection{background:rgba(110,168,255,.35)}
+#script-modal.hl-off #script-highlight{display:none}
+.tok-com{color:#5d6b85;font-style:italic}
+.tok-str{color:#e6c07a}
+.tok-kw{color:#c792ea}
+.tok-api{color:#7cf7c4;font-weight:600}
+.tok-num{color:#ffb86b}
+.tok-fn{color:#6ea8ff}
+@media(max-width:760px){#script-highlight-inner{font-size:clamp(10px,2.2vw,12px)}}
+#script-code{position:relative}

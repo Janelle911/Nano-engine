@@ -1468,3 +1468,14 @@ Kiem chung bang pixel probe:
   chinh kem gravity rieng; import node+script tu canh goc giu
   nguyen tren dia sau khi sua race luu; outline/find/test-run/
   loi-dong-2 deu dung tren trinh duyet. npm test 98 passed.
+
+## 88. Highlight cu phap cho Script editor (2026-12-07)
+
+Them lop highlight sau textarea (tokenizer tu viet, khong thu vien):
+textarea van la lop nhap tren (chu trong suot, caret ro), ben duoi
+la <pre> chua code da to mau, dong bo scroll bang transform.
+Tu khoa to tim, chuoi mau vang am, so mau cam, goi ham mau xanh
+duong, dac biet api./n./vars./engine. to mau xanh nhan manh.
+Nut 🎨 Mau bat/tat (nho lua chon vao localStorage). Loi nhom
+regex ban dau (so bi to xanh nhu ham goi) da sua bang pixel/
+token test tren trinh duyet: 120/0/200 dung tok-num.
