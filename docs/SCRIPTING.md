@@ -231,7 +231,7 @@ touch của bất kỳ node nào; nối target cụ thể nếu muốn lọc đ�
 | `api.playSound(idOrName, asset?, { volume, pitch, loop })` | Phát âm thanh trên node (mặc định lấy `asset/volume/pitch/loop` của node) |
 | `api.stopSound(idOrName)` | Dừng tiếng của node |
 | `api.setSoundVolume(idOrName, v)` | Đổi volume 0..1 |
-| `api.setSoundPitch(idOrName, v)` | Đổi tốc độ/phitch (1 = bình thường) |
+| `api.setSoundPitch(idOrName, v)` | Đổi tốc độ phát (1 = bình thường) |
 | `api.stopAllSounds()` | Dừng mọi tiếng |
 
 Trong APK, âm thanh được phát bằng **Java MediaPlayer** qua cầu nối native
