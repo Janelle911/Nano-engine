@@ -9,6 +9,23 @@ const DEG = Math.PI / 180;
 const clampF = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const IDENTITY = { x: 0, y: 0, r: 0, s: 1 };
 
+/** Parse hex (#rgb/#rrggbb) thanh [r,g,b] hoac null. */
+export function hexToRgb(hex) {
+  if (typeof hex !== "string") return null;
+  let h = hex.trim().replace(/^#/, "");
+  if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+  if (!/^[0-9a-f]{6}$/i.test(h)) return null;
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+
+export function lerpColorCss(a, b, t) {
+  const ca = hexToRgb(a), cb = hexToRgb(b);
+  if (!ca || !cb) return a;
+  const k = Math.max(0, Math.min(1, t));
+  const mix = ca.map((v, i) => Math.round(v + (cb[i] - v) * k));
+  return `rgb(${mix[0]},${mix[1]},${mix[2]})`;
+}
+
 /** Cac duong cong easing cho tween. */
 const EASES = {
   linear: (t) => t,
@@ -162,6 +179,10 @@ export function makeScriptApi(engine) {
     setSoundVolume: (idOrName, v) => { const n = api.getSprite(idOrName); if (!n) return false; engine?.setAudioParam(n, { volume: v }); return true; },
     setSoundPitch: (idOrName, v) => { const n = api.getSprite(idOrName); if (!n) return false; engine?.setAudioParam(n, { pitch: v }); return true; },
     stopAllSounds: () => { engine?.stopAllAudio(); return true; },
+    setBusVolume: (bus, v) => { engine?.setBusVolume(bus, v); return true; },
+    getBusVolume: (bus) => engine?.getBusVolume(bus) ?? 1,
+    crossfadeMusic: (url, fadeMs) => engine?.crossfadeMusic(url, fadeMs) || false,
+    stopMusic: (fadeMs) => engine?.stopMusic(fadeMs) || false,
     tween: (idOrName, props, opts = {}) => {
       const n = api.getSprite(idOrName);
       return n ? engine?.tween(n, props, opts) || null : null;
@@ -180,6 +201,34 @@ export function makeScriptApi(engine) {
       n.bodyType = type || undefined;
       return true;
     },
+    setAngularVelocity: (idOrName, degPerSec) => {
+      const n = api.getSprite(idOrName);
+      if (!n) return false;
+      engine?._wake(n);
+      n.av = (Number(degPerSec) || 0) * Math.PI / 180;
+      return true;
+    },
+    getAngularVelocity: (idOrName) => {
+      const n = api.getSprite(idOrName);
+      return n ? (n.av || 0) * 180 / Math.PI : 0;
+    },
+    wake: (idOrName) => { const n = api.getSprite(idOrName); if (!n) return false; engine?._wake(n); return true; },
+    sleepBody: (idOrName) => {
+      const n = api.getSprite(idOrName);
+      if (!n) return false;
+      n._sleeping = true; n.vx = 0; n.vy = 0; n.av = 0;
+      return true;
+    },
+    isSleeping: (idOrName) => { const n = api.getSprite(idOrName); return !!n?._sleeping; },
+    createSpring: (aId, bId, opts = {}) => {
+      const a = api.getSprite(aId), b = api.getSprite(bId);
+      return a && b ? engine?.createJoint({ type: "spring", a: a.id, b: b.id, ...opts }) : null;
+    },
+    createDistanceJoint: (aId, bId, opts = {}) => {
+      const a = api.getSprite(aId), b = api.getSprite(bId);
+      return a && b ? engine?.createJoint({ type: "distance", a: a.id, b: b.id, ...opts }) : null;
+    },
+    removeJoint: (id) => engine?.removeJoint(id) || false,
     getTile: (mapId, cx, cy) => engine?.getTile(api.getSprite(mapId), cx, cy) ?? 0,
     setTile: (mapId, cx, cy, v) => engine?.setTile(api.getSprite(mapId), cx, cy, v) || false,
     isTileSolid: (mapId, cx, cy) => engine?.isTileSolid(api.getSprite(mapId), cx, cy) || false,
@@ -560,7 +609,7 @@ export class Engine {
     const sy = n.scaleY ?? n.scale ?? 1;
     n._base = {
       x: n.x, y: n.y, scale: n.scale ?? 1, scaleX: sx, scaleY: sy, rotation: n.rotation || 0,
-      vx: n.vx || 0, vy: n.vy || 0, clip: n.currentClip,
+      vx: n.vx || 0, vy: n.vy || 0, av: n.av || 0, clip: n.currentClip,
     };
     n._init = { ...n._base };
   }
@@ -588,7 +637,7 @@ export class Engine {
         n.x = b.x; n.y = b.y; n.scale = b.scale;
         n.scaleX = b.scaleX ?? b.scale; n.scaleY = b.scaleY ?? b.scale;
         if (b.rotation !== undefined) n.rotation = b.rotation;
-        n.vx = b.vx || 0; n.vy = b.vy || 0;
+        n.vx = b.vx || 0; n.vy = b.vy || 0; n.av = b.av || 0;
         if (b.clip) n.currentClip = b.clip;
       }
       delete n.world;
@@ -598,6 +647,8 @@ export class Engine {
       delete n._animPaused;
       delete n._burstDone;
       delete n._prevWorld;
+      delete n._sleeping;
+      delete n._sleepT;
       n._parts = [];
       n._emit = 0;
     }
@@ -611,6 +662,8 @@ export class Engine {
     this.camFollowId = null;
     this._cloneGhosts.clear();
     this._tweens = [];
+    this._fades = [];
+    this._musicVoiceId = null;
     this.hooks.onResetGraph?.();
     this._computeWorld();
   }
@@ -1112,7 +1165,7 @@ export class Engine {
   step(dt = 1 / 60) { this.update(dt); this.render(); }
 
   serialize() {
-    const clean = ({ _base, _init, parent, world, _vars, _animTime, _animPaused, _parts, _emit, _runtime, _tileCache, _editorHidden, _editorLocked, _burstDone, _prevWorld, _plat, ...rest }) => rest;
+    const clean = ({ _base, _init, parent, world, _vars, _animTime, _animPaused, _parts, _emit, _runtime, _tileCache, _editorHidden, _editorLocked, _burstDone, _prevWorld, _plat, _sleeping, _sleepT, ...rest }) => rest;
     const cleanUI = ({ _runtime, ...rest }) => rest;
     return JSON.stringify({
       ...this.scene,
@@ -1156,6 +1209,8 @@ export class Engine {
     if (this.playing && !this._zoomOverride) this.view.zoom = this.getGameCameraZoom();
     const ctxObj = { dt, time: this.time, engine: this };
     this._updateTweens(dt);
+    this._updateFades(dt);
+    this._updateSpatialAudio();
 
     for (const n of this.nodes) {
       if (n.template) continue;
@@ -1176,10 +1231,22 @@ export class Engine {
       catch (e) { this._reportScriptError(n.script, e); }
     }
 
+    this._applySpringJoints(dt);
     for (const n of this.nodes) {
       if (n._dragging || n.template) continue;
+      if (n._sleeping) {
+        if ((n.vx || 0) !== 0 || (n.vy || 0) !== 0) this._wake(n);
+        else continue;
+      }
       if (n.bodyType === "fixed" || n.bodyType === "static") continue;
       if (n.bodyType === "dynamic" || n.dynamic) n.vy = (n.vy || 0) + (this.scene.gravityY ?? 800) * (n.gravityScale ?? 1) * dt;
+      if (n.av) {
+        const bt = this._bodyTypeOf(n);
+        if (bt !== "fixed" && bt !== "static") {
+          n.rotation = (((n.rotation || 0) + n.av * dt * 57.2957795) % 360 + 360) % 360;
+          if (n.angularDamping) n.av *= Math.max(0, 1 - n.angularDamping * dt);
+        }
+      }
       const vx = n.vx || 0, vy = n.vy || 0;
       if (vx || vy) {
         // Swept move: khong cho vat xuyen qua collider khi roi nhanh
@@ -1220,6 +1287,7 @@ export class Engine {
     this._updateCameraFx(dt);
     this._computeWorld();
     if (this.playing) this._detectCollisions();
+    if (this.playing) this._updateSleeping(dt);
 
     const camNode = this.nodes.find((n) => n.kind === "camera2d" && !n.template);
     const followNode = this.camFollowId ? this.getNode(this.camFollowId) : null;
@@ -1296,6 +1364,10 @@ export class Engine {
     return t % frames.length;
   }
 
+  _blendOp(n) {
+    return { add: "lighter", multiply: "multiply", screen: "screen", overlay: "overlay" }[n.blend] || "source-over";
+  }
+
   _drawNode(n) {
     const w = n.world;
     if (!w || n.screen || n.visible === false || n.template || (n._editorHidden && !this.playing)) return;
@@ -1307,6 +1379,7 @@ export class Engine {
       ctx.rotate((n.rotation || 0) * DEG);
       ctx.scale(n.scaleX ?? n.scale ?? 1, n.scaleY ?? n.scale ?? 1);
       ctx.globalAlpha = n.opacity ?? 1;
+      ctx.globalCompositeOperation = this._blendOp(n);
       this._paintNode(ctx, n, n.color || "#6ea8ff");
       ctx.restore();
       return;
@@ -1316,6 +1389,7 @@ export class Engine {
     ctx.rotate((w.r || 0) * DEG);
     ctx.scale(w.sx ?? w.s, w.sy ?? w.s);
     ctx.globalAlpha = n.opacity ?? 1;
+    ctx.globalCompositeOperation = this._blendOp(n);
     const color = n.color || "#6ea8ff";
     this._paintNode(ctx, n, color);
     ctx.restore();
@@ -1385,10 +1459,12 @@ export class Engine {
         }
         break;
       case "particles":
-        ctx.fillStyle = color;
         for (const pt of n._parts || []) {
-          ctx.globalAlpha = Math.max(0, 1 - pt.life / pt.max);
-          ctx.beginPath(); ctx.arc(pt.x, pt.y, n.size || 3, 0, Math.PI * 2); ctx.fill();
+          const t01 = pt.max > 0 ? Math.min(1, pt.life / pt.max) : 0;
+          ctx.globalAlpha = Math.max(0, (n.opacity ?? 1) * (1 - t01));
+          ctx.fillStyle = pt.color1 && pt.color0 !== pt.color1 ? lerpColorCss(pt.color0, pt.color1, t01) : color;
+          const rr = pt.size1 !== undefined && pt.size1 !== null ? pt.size0 + (pt.size1 - pt.size0) * t01 : (n.size || 3);
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, Math.max(0.1, rr), 0, Math.PI * 2); ctx.fill();
         }
         ctx.globalAlpha = n.opacity ?? 1;
         break;
@@ -1403,6 +1479,20 @@ export class Engine {
         if ((n.shape === "circle" || n.kind === "circleCollision")) { ctx.beginPath(); ctx.arc(0, 0, n.radius || 40, 0, Math.PI * 2); ctx.stroke(); }
         else { roundRect(ctx, -(n.width || 80) / 2, -(n.height || 80) / 2, n.width || 80, n.height || 80, 4); ctx.stroke(); }
         break;
+      case "light": {
+        const R = n.radius || 180;
+        const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+        const rgb = hexToRgb(color);
+        const mid = rgb ? `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.35)` : color;
+        const edge = rgb ? `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)` : "transparent";
+        grad.addColorStop(0, mid);
+        grad.addColorStop(1, edge);
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.arc(0, 0, 3.5, 0, Math.PI * 2); ctx.fill();
+        break;
+      }
       case "camera2d":
       case "audio":
         break;
@@ -1575,13 +1665,27 @@ export class Engine {
     n._parts = n._parts || [];
     const base = (n.direction ?? -90) * DEG;
     const spawn = () => {
-      const sp = (n.speed || 60) * (0.5 + Math.random() * 0.5);
-      const spreadV = n.spread || 60;
+      const sp = (n.speed ?? 60) * (0.5 + Math.random() * 0.5);
+      const spreadV = n.spread ?? 60;
+      let x = 0, y = 0;
+      if (n.emitShape === "rect") {
+        x = (Math.random() - 0.5) * (n.emitW || 100);
+        y = (Math.random() - 0.5) * (n.emitH || 100);
+      } else if (n.emitShape === "line") {
+        const ang = (n.emitAngle ?? 0) * DEG;
+        const tt = (Math.random() - 0.5) * (n.emitLen || 200);
+        x = Math.cos(ang) * tt;
+        y = Math.sin(ang) * tt;
+      }
       n._parts.push({
-        x: 0, y: 0,
+        x, y,
         vx: Math.cos(base) * sp + (Math.random() - 0.5) * spreadV,
         vy: Math.sin(base) * sp + (Math.random() - 0.5) * spreadV * 0.5,
         life: 0, max: n.life || 1.5,
+        size0: (n.size || 3) * (0.7 + Math.random() * 0.6),
+        size1: (n.sizeEnd === undefined || n.sizeEnd === null) ? null : Number(n.sizeEnd),
+        color0: n.color || "#ffd166",
+        color1: n.colorEnd || n.color || "#ffd166",
       });
     };
     if ((n.burst || 0) > 0 && !n._burstDone) {
@@ -1598,6 +1702,10 @@ export class Engine {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.vy += (n.gravity || 80) * dt;
+      if (n.drag) {
+        const damp = Math.max(0, 1 - n.drag * dt);
+        p.vx *= damp; p.vy *= damp;
+      }
     }
     n._parts = n._parts.filter((p) => p.life < p.max);
   }
@@ -1610,6 +1718,65 @@ export class Engine {
     ctx.lineTo(x - Math.cos(angle + 0.5) * a, y - Math.sin(angle + 0.5) * a);
     ctx.closePath();
     ctx.fill();
+  }
+
+  _lightSeed(n) {
+    let h = 0;
+    for (const c of String(n.id)) h = (h * 31 + c.charCodeAt(0)) % 997;
+    return h;
+  }
+
+  _lights() {
+    return this.nodes.filter((n) => n.kind === "light" && n.world && !n.template && n.visible !== false && !(n._editorHidden && !this.playing));
+  }
+
+  _lightRadiusPx(n) {
+    const zoom = this.view.zoom || 1;
+    const fl = n.flicker ? 1 + n.flicker * Math.sin(this.time * 11 + this._lightSeed(n)) * Math.sin(this.time * 3.7 + 1.3) : 1;
+    const inten = Math.max(0.1, Math.min(2, n.intensity ?? 1));
+    return Math.max(1, (n.radius || 180) * zoom * (n.world?.s || 1) * fl * (0.45 + 0.55 * Math.min(1, inten)));
+  }
+
+  /** Lop toi 2D: phu den toan man hinh roi "khoet" vung sang tai cac den (destination-out). */
+  _drawLighting(ctx) {
+    if (this.scene?.lighting === false) return;
+    const lights = this._lights();
+    if (!lights.length) return;
+    this._computeWorld();
+    const darkness = Math.max(0, Math.min(0.98, this.scene?.darkness ?? 0.82));
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = `rgba(0,0,0,${darkness})`;
+    ctx.fillRect(0, 0, this.w, this.h);
+    ctx.globalCompositeOperation = "destination-out";
+    for (const n of lights) {
+      const sx = this.w / 2 + this.view.x + n.world.x * (this.view.zoom || 1);
+      const sy = this.h / 2 + this.view.y + n.world.y * (this.view.zoom || 1);
+      const R = this._lightRadiusPx(n);
+      const inten = Math.max(0, Math.min(1, n.intensity ?? 1));
+      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, R);
+      g.addColorStop(0, `rgba(255,255,255,${Math.max(0.15, inten)})`);
+      g.addColorStop(0.55, `rgba(255,255,255,${0.75 * inten})`);
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(sx, sy, R, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalCompositeOperation = "lighter";
+    for (const n of lights) {
+      const sx = this.w / 2 + this.view.x + n.world.x * (this.view.zoom || 1);
+      const sy = this.h / 2 + this.view.y + n.world.y * (this.view.zoom || 1);
+      const R = this._lightRadiusPx(n);
+      const rgb = hexToRgb(n.color || "#ffd9a0") || [255, 217, 160];
+      const inten = Math.max(0, Math.min(1, n.intensity ?? 1));
+      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, R);
+      g.addColorStop(0, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${0.22 * inten})`);
+      g.addColorStop(1, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(sx, sy, R, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
   }
 
   _drawGizmo(n) {
@@ -1670,6 +1837,7 @@ export class Engine {
       case "tilemap": return Math.hypot((n.cols || 0) * (n.tileW || 32), (n.rows || 0) * (n.tileH || 32)) * (n.world?.s || 1);
       case "polygon": return Math.max(10, ...(n.points || [[0, 30]]).map((pt) => Math.hypot(pt[0], pt[1]))) * (n.world?.s || 1);
       case "text": return (n.fontSize || 22) * 2 * (n.world?.s || 1);
+      case "light": return (n.radius || 180) * (n.world?.s || 1);
       default: return 30 * (n.world?.s || 1);
     }
   }
@@ -1963,6 +2131,168 @@ export class Engine {
     return false;
   }
 
+  _effInvMass(n) {
+    return n?._sleeping ? 0 : this._invMass(n);
+  }
+
+  _invInertia(n) {
+    if (this._invMass(n) <= 0) return 0;
+    const m = Math.max(0.01, n.mass || 1);
+    let I = 0;
+    if (n.kind === "circle" || n.kind === "ring" || n.kind === "circleCollision" || n.shape === "circle") {
+      const r = Math.max(1, n.radius || 40);
+      I = 0.5 * m * r * r;
+    } else if (n.width || n.height) {
+      const w = n.width || 80, h = n.height || 80;
+      I = m * (w * w + h * h) / 12;
+    }
+    return I > 0 ? 1 / I : 0;
+  }
+
+  _wake(n) {
+    if (!n) return;
+    n._sleeping = false;
+    n._sleepT = 0;
+  }
+
+  _jointAnchor(n, off) {
+    const w = n.world || { x: n.x || 0, y: n.y || 0, r: n.rotation || 0, s: n.scale ?? n.scaleX ?? 1 };
+    const o = off || { x: 0, y: 0 };
+    const a = (w.r || 0) * DEG, c = Math.cos(a), sn = Math.sin(a), sc = w.s || 1;
+    return { x: w.x + ((o.x || 0) * c - (o.y || 0) * sn) * sc, y: w.y + ((o.x || 0) * sn + (o.y || 0) * c) * sc };
+  }
+
+  createJoint(cfg = {}) {
+    const a = this.getNode(cfg.a), b = this.getNode(cfg.b);
+    if (!a || !b || a === b) return null;
+    this._computeWorld();
+    const pa = this._jointAnchor(a, cfg.aOff), pb = this._jointAnchor(b, cfg.bOff);
+    const dist = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+    const joint = {
+      id: "j" + Math.random().toString(36).slice(2, 9),
+      type: cfg.type === "distance" ? "distance" : "spring",
+      a: a.id, b: b.id,
+      aOff: cfg.aOff || { x: 0, y: 0 },
+      bOff: cfg.bOff || { x: 0, y: 0 },
+      restLength: cfg.restLength !== undefined ? Number(cfg.restLength) : dist,
+      stiffness: cfg.stiffness !== undefined ? Number(cfg.stiffness) : 6,
+      damping: cfg.damping !== undefined ? Number(cfg.damping) : 0.4,
+    };
+    this.scene.joints = this.scene.joints || [];
+    this.scene.joints.push(joint);
+    return joint.id;
+  }
+
+  removeJoint(id) {
+    if (!this.scene?.joints) return false;
+    const before = this.scene.joints.length;
+    this.scene.joints = this.scene.joints.filter((j) => j.id !== id);
+    return this.scene.joints.length !== before;
+  }
+
+  _applySpringJoints(dt) {
+    const joints = this.scene?.joints || [];
+    if (!joints.length) return;
+    this._computeWorld();
+    for (const j of joints) {
+      if (j.type !== "spring") continue;
+      const a = this.getNode(j.a), b = this.getNode(j.b);
+      if (!a?.world || !b?.world) continue;
+      const pa = this._jointAnchor(a, j.aOff), pb = this._jointAnchor(b, j.bOff);
+      const dx = pb.x - pa.x, dy = pb.y - pa.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 0.001) continue;
+      const ux = dx / dist, uy = dy / dist;
+      const rvx = (b.vx || 0) - (a.vx || 0), rvy = (b.vy || 0) - (a.vy || 0);
+      const relV = rvx * ux + rvy * uy;
+      const F = (j.stiffness ?? 6) * (dist - (j.restLength ?? dist)) + (j.damping ?? 0.4) * relV;
+      if ((a._sleeping || b._sleeping) && Math.abs(F) > 20) { this._wake(a); this._wake(b); }
+      const invA = this._effInvMass(a), invB = this._effInvMass(b);
+      if (!invA && !invB) continue;
+      a.vx = (a.vx || 0) + ux * F * invA * dt;
+      a.vy = (a.vy || 0) + uy * F * invA * dt;
+      b.vx = (b.vx || 0) - ux * F * invB * dt;
+      b.vy = (b.vy || 0) - uy * F * invB * dt;
+    }
+  }
+
+  _solveDistanceJoints() {
+    const joints = (this.scene?.joints || []).filter((j) => j.type === "distance");
+    if (!joints.length) return;
+    const moveBy = (n, mx, my) => {
+      const pw = n.parent?.world || { r: 0, s: 1 };
+      const ang = -(pw.r || 0) * DEG, c = Math.cos(ang), sn = Math.sin(ang), ps = pw.s || 1;
+      const lx = (mx * c - my * sn) / ps, ly = (mx * sn + my * c) / ps;
+      n.x += lx; n.y += ly;
+      if (n._base) { n._base.x += lx; n._base.y += ly; }
+      if (n.world) { n.world.x += mx; n.world.y += my; }
+    };
+    for (let iter = 0; iter < 2; iter++) {
+      for (const j of joints) {
+        const a = this.getNode(j.a), b = this.getNode(j.b);
+        if (!a?.world || !b?.world) continue;
+        const invA = this._effInvMass(a), invB = this._effInvMass(b);
+        const invSum = invA + invB;
+        if (!invSum) continue;
+        const pa = this._jointAnchor(a, j.aOff), pb = this._jointAnchor(b, j.bOff);
+        const dx = pb.x - pa.x, dy = pb.y - pa.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 0.001) continue;
+        const ux = dx / dist, uy = dy / dist;
+        const err = dist - (j.restLength ?? dist);
+        moveBy(a, ux * err * (invA / invSum), uy * err * (invA / invSum));
+        moveBy(b, -ux * err * (invB / invSum), -uy * err * (invB / invSum));
+        if (iter === 0) {
+          const rvx = (b.vx || 0) - (a.vx || 0), rvy = (b.vy || 0) - (a.vy || 0);
+          const vn = rvx * ux + rvy * uy;
+          const jimp = -vn / invSum;
+          a.vx = (a.vx || 0) - jimp * invA * ux; a.vy = (a.vy || 0) - jimp * invA * uy;
+          b.vx = (b.vx || 0) + jimp * invB * ux; b.vy = (b.vy || 0) + jimp * invB * uy;
+        }
+      }
+    }
+  }
+
+  _updateSleeping(dt) {
+    const contacts = this._contactIds || new Set();
+    for (const n of this.nodes) {
+      if (n._runtime || n.template || n._sleeping || n.allowSleep === false) continue;
+      if (this._bodyTypeOf(n) !== "dynamic" && !n.dynamic) continue;
+      if (n._dragging) continue;
+      const speed = Math.hypot(n.vx || 0, n.vy || 0);
+      if (speed < 12 && Math.abs(n.av || 0) < 0.12 && contacts.has(n.id)) {
+        n._sleepT = (n._sleepT || 0) + dt;
+        if (n._sleepT > 0.6) {
+          n._sleeping = true;
+          n.vx = 0; n.vy = 0; n.av = 0;
+        }
+      } else {
+        n._sleepT = 0;
+      }
+    }
+  }
+
+  _drawJoints(ctx) {
+    const joints = this.scene?.joints || [];
+    if (!joints.length) return;
+    ctx.save();
+    ctx.strokeStyle = "rgba(124,247,196,0.85)";
+    ctx.fillStyle = "#7cf7c4";
+    ctx.lineWidth = 1.5;
+    for (const j of joints) {
+      const a = this.getNode(j.a), b = this.getNode(j.b);
+      if (!a?.world || !b?.world) continue;
+      const pa = this._jointAnchor(a, j.aOff), pb = this._jointAnchor(b, j.bOff);
+      ctx.beginPath();
+      ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y);
+      ctx.stroke();
+      for (const p of [pa, pb]) {
+        ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
   _colliderShape(n) {
     const w = n.world;
     if (!w) return null;
@@ -1984,6 +2314,15 @@ export class Engine {
     const c = Math.abs(Math.cos(shape.rot)), sn = Math.abs(Math.sin(shape.rot));
     const ex = shape.hw * c + shape.hh * sn, ey = shape.hw * sn + shape.hh * c;
     return { minX: shape.x - ex, minY: shape.y - ey, maxX: shape.x + ex, maxY: shape.y + ey };
+  }
+
+  _supportPoint(shape, dx, dy) {
+    if (!shape) return null;
+    if (shape.type === "circle") return { x: shape.x + dx * shape.r, y: shape.y + dy * shape.r };
+    const c = Math.cos(shape.rot), sn = Math.sin(shape.rot);
+    const lx = dx * c + dy * sn, ly = -dx * sn + dy * c;
+    const px = Math.sign(lx) * shape.hw, py = Math.sign(ly) * shape.hh;
+    return { x: shape.x + px * c - py * sn, y: shape.y + px * sn + py * c };
   }
 
   _shapeRadiusAlong(shape, dx, dy) {
@@ -2152,6 +2491,9 @@ export class Engine {
       const ext = shape ? this._shapeRadiusAlong(shape, dx / len, dy / len) : 0;
       moveBy(n, (hit.x + hit.nx * ext) - n.world.x, (hit.y + hit.ny * ext) - n.world.y);
     }
+    const physIterations = Math.max(1, Math.min(8, Math.floor(this.scene?.physicsIterations ?? 3)));
+    this._contactIds = new Set();
+    for (let iter = 0; iter < physIterations; iter++) {
     for (const [key, pair] of cur) {
       const [aId, bId] = pair;
       const tile = tilePairs.get(key) || null;
@@ -2170,28 +2512,56 @@ export class Engine {
         if ((body.vy || 0) < 0 || prevBottom > pTop + 4) continue;
       }
       const { nx, ny } = contact;
+      this._contactIds.add(a.id); this._contactIds.add(b.id);
+      if (iter === 0 && (a._sleeping || b._sleeping)) {
+        const rvx0 = (b.vx || 0) - (a.vx || 0), rvy0 = (b.vy || 0) - (a.vy || 0);
+        if (rvx0 * nx + rvy0 * ny < -25) { this._wake(a); this._wake(b); }
+      }
       const pen = Math.max(0, contact.depth - 0.01);
-      const invA = this._invMass(a);
-      const invB = tile ? 0 : this._invMass(b);
+      const invA = this._effInvMass(a);
+      const invB = tile ? 0 : this._effInvMass(b);
       const invSum = invA + invB;
       if (!invSum) continue;
       moveBy(a, -nx * pen * (invA / invSum), -ny * pen * (invA / invSum));
       moveBy(b, nx * pen * (invB / invSum), ny * pen * (invB / invSum));
-      const rvx = (b.vx || 0) - (a.vx || 0), rvy = (b.vy || 0) - (a.vy || 0);
-      const vn = rvx * nx + rvy * ny;
-      if (vn < 0) {
-        const e = Math.abs(vn) > 40 ? Math.max(0, Math.min(1, Math.max(a.restitution ?? 0.2, b.restitution ?? 0.2))) : 0;
-        const j = -(1 + e) * vn / invSum;
-        a.vx = (a.vx || 0) - j * invA * nx; a.vy = (a.vy || 0) - j * invA * ny;
-        b.vx = (b.vx || 0) + j * invB * nx; b.vy = (b.vy || 0) + j * invB * ny;
+      if (iter === 0) {
+        // Van toc tai diem tiep xuc xap xi gom ca thanh phan xoay (omega x r).
+        const shA = this._colliderShape(a), shB = tile ? null : this._colliderShape(b);
+        const supA = shA ? this._supportPoint(shA, nx, ny) : null;
+        const supB = shB ? this._supportPoint(shB, -nx, -ny) : null;
+        const rax = supA ? supA.x - a.world.x : 0, rayv = supA ? supA.y - a.world.y : 0;
+        const rbx = supB ? supB.x - b.world.x : 0, rby = supB ? supB.y - b.world.y : 0;
+        const wa = a.av || 0, wb = b.av || 0;
+        const vax = (a.vx || 0) - wa * rayv, vay = (a.vy || 0) + wa * rax;
+        const vbx = (b.vx || 0) - wb * rby, vby = (b.vy || 0) + wb * rbx;
+        const invIa = this._invInertia(a), invIb = tile ? 0 : this._invInertia(b);
         const tx = -ny, ty = nx;
-        const vt = (b.vx - a.vx) * tx + (b.vy - a.vy) * ty;
-        const mu = Math.max(0, Math.min(1, Math.min(a.friction ?? 0.3, b.friction ?? 0.3)));
-        const jt = clampF(-vt / invSum, -j * mu, j * mu);
-        a.vx -= jt * invA * tx; a.vy -= jt * invA * ty;
-        b.vx += jt * invB * tx; b.vy += jt * invB * ty;
+        const knA = rax * ny - rayv * nx, knB = rbx * ny - rby * nx;
+        const ktA = rax * ty - rayv * tx, ktB = rbx * ty - rby * tx;
+        const kN = invSum + invIa * knA * knA + invIb * knB * knB;
+        const kT = invSum + invIa * ktA * ktA + invIb * ktB * ktB;
+        const vn = (vbx - vax) * nx + (vby - vay) * ny;
+        if (vn < 0) {
+          const e = Math.abs(vn) > 40 ? Math.max(0, Math.min(1, Math.max(a.restitution ?? 0.2, b.restitution ?? 0.2))) : 0;
+          const j = -(1 + e) * vn / kN;
+          a.vx = (a.vx || 0) - j * invA * nx; a.vy = (a.vy || 0) - j * invA * ny;
+          b.vx = (b.vx || 0) + j * invB * nx; b.vy = (b.vy || 0) + j * invB * ny;
+          if (invIa) a.av = (a.av || 0) + invIa * (rax * (-j * ny) - rayv * (-j * nx));
+          if (invIb) b.av = (b.av || 0) + invIb * (rbx * (j * ny) - rby * (j * nx));
+          const vax2 = (a.vx || 0) - (a.av || 0) * rayv, vay2 = (a.vy || 0) + (a.av || 0) * rax;
+          const vbx2 = (b.vx || 0) - (b.av || 0) * rby, vby2 = (b.vy || 0) + (b.av || 0) * rbx;
+          const vt = (vbx2 - vax2) * tx + (vby2 - vay2) * ty;
+          const mu = Math.max(0, Math.min(1, Math.min(a.friction ?? 0.3, b.friction ?? 0.3)));
+          const jt = clampF(-vt / kT, -j * mu, j * mu);
+          a.vx -= jt * invA * tx; a.vy -= jt * invA * ty;
+          b.vx += jt * invB * tx; b.vy += jt * invB * ty;
+          if (invIa) a.av = (a.av || 0) + invIa * (rax * (-jt * ty) - rayv * (-jt * tx));
+          if (invIb) b.av = (b.av || 0) + invIb * (rbx * (jt * ty) - rby * (jt * tx));
+        }
       }
     }
+    }
+    this._solveDistanceJoints();
     const prev = this._collisionPairs || new Map();
     for (const [key, pair] of cur) {
       this.hooks.onCollision?.(prev.has(key) ? "stay" : "enter", pair[0], pair[1]);
@@ -2257,17 +2627,151 @@ export class Engine {
     return this._actx;
   }
 
+  _busVol(bus) {
+    const mix = this.scene?.audioMix || this._audioMix || {};
+    const v = mix[bus];
+    return v === undefined ? 1 : Math.max(0, Math.min(2, Number(v) || 0));
+  }
+
+  _busGainNode(bus) {
+    const ctx = this._audioCtx();
+    if (!ctx) return null;
+    this._busGains = this._busGains || {};
+    if (!this._busGains[bus]) {
+      const g = ctx.createGain();
+      g.gain.value = this._busVol(bus);
+      g.connect(ctx.destination);
+      this._busGains[bus] = g;
+    }
+    return this._busGains[bus];
+  }
+
+  _soundVoicesMap() {
+    if (!this._soundVoices) this._soundVoices = new Map();
+    return this._soundVoices;
+  }
+
+  _effectiveVoiceVol(info) {
+    return Math.max(0, info.baseVolume ?? 1) * this._busVol(info.bus || "sfx") * (info.spatialFactor ?? 1);
+  }
+
+  _applyVoiceVol(info) {
+    if (!info) return;
+    if (info.mode === "native") {
+      if (this.hooks.nativeSetSoundVolume) { try { this.hooks.nativeSetSoundVolume(info.id, this._effectiveVoiceVol(info)); } catch {} }
+    } else {
+      const v = this._audioVoices?.get(info.id);
+      if (v) v.gain.gain.value = Math.max(0, (info.baseVolume ?? 1) * (info.spatialFactor ?? 1));
+    }
+  }
+
+  _spatialFactorFor(node) {
+    if (!node?.world) return 1;
+    const zoom = this.view.zoom || 1;
+    const cx = -this.view.x / zoom, cy = -this.view.y / zoom;
+    const dist = Math.hypot(node.world.x - cx, node.world.y - cy);
+    const range = Math.max(50, node.spatialRange || 600);
+    return Math.max(0, Math.min(1, 1 - dist / range));
+  }
+
+  _updateSpatialAudio() {
+    const voices = this._soundVoicesMap();
+    for (const info of voices.values()) {
+      if (!info.spatial) continue;
+      const node = info.nodeId ? this.getNode(info.nodeId) : null;
+      if (!node?.world) continue;
+      const f = this._spatialFactorFor(node);
+      if (Math.abs(f - (info.spatialFactor ?? 1)) > 0.02) {
+        info.spatialFactor = f;
+        this._applyVoiceVol(info);
+      }
+    }
+  }
+
+  setBusVolume(bus, v) {
+    const clean = ["music", "sfx", "ui"].includes(bus) ? bus : "sfx";
+    const vol = Math.max(0, Math.min(2, Number(v) || 0));
+    this._audioMix = { ...(this.scene?.audioMix || this._audioMix || {}), [clean]: vol };
+    if (this.scene) { this.scene.audioMix = this._audioMix; }
+    const g = this._busGains?.[clean];
+    if (g) g.gain.value = vol;
+    for (const info of this._soundVoicesMap().values()) if ((info.bus || "sfx") === clean) this._applyVoiceVol(info);
+    return vol;
+  }
+
+  getBusVolume(bus) {
+    return this._busVol(["music", "sfx", "ui"].includes(bus) ? bus : "sfx");
+  }
+
+  _updateFades(dt) {
+    if (!this._fades?.length) return;
+    for (let i = this._fades.length - 1; i >= 0; i--) {
+      const fd = this._fades[i];
+      fd.t += dt;
+      const info = this._soundVoicesMap().get(fd.id);
+      if (info) {
+        const p = fd.dur > 0 ? Math.min(1, fd.t / fd.dur) : 1;
+        info.baseVolume = fd.from + (fd.to - fd.from) * p;
+        this._applyVoiceVol(info);
+      }
+      if (fd.t >= fd.dur) {
+        this._fades.splice(i, 1);
+        if (fd.stop) this.stopAudioNode({ id: fd.id });
+      }
+    }
+  }
+
+  crossfadeMusic(url, fadeMs = 1000) {
+    if (!url) return false;
+    const dur = Math.max(0.05, (Number(fadeMs) || 0) / 1000);
+    const prevId = this._musicVoiceId;
+    const id = "__music__" + Math.random().toString(36).slice(2, 8);
+    this._musicVoiceId = id;
+    this._fades = this._fades || [];
+    if (prevId && prevId !== id) {
+      const prev = this._soundVoicesMap().get(prevId);
+      this._fades.push({ id: prevId, from: prev?.baseVolume ?? 1, to: 0, t: 0, dur, stop: true });
+    }
+    const pseudo = { id, asset: url, volume: 0 };
+    this.playAudioNode(pseudo, { asset: url, volume: 0, loop: true, bus: "music" });
+    this._fades.push({ id, from: 0, to: 1, t: 0, dur, stop: false });
+    return true;
+  }
+
+  stopMusic(fadeMs = 0) {
+    const id = this._musicVoiceId;
+    this._musicVoiceId = null;
+    if (!id) return false;
+    const dur = Math.max(0, (Number(fadeMs) || 0) / 1000);
+    if (dur <= 0) { this.stopAudioNode({ id }); return true; }
+    const info = this._soundVoicesMap().get(id);
+    this._fades = this._fades || [];
+    this._fades.push({ id, from: info?.baseVolume ?? 1, to: 0, t: 0, dur, stop: true });
+    return true;
+  }
+
   async playAudioNode(node, opts = {}) {
     const url = opts.asset || node?.asset;
     if (!node || !url) { console.warn("[audio] thiếu asset", node?.name); return false; }
+    const bus = ["music", "sfx", "ui"].includes(opts.bus || node.bus) ? (opts.bus || node.bus) : "sfx";
+    const baseVolume = opts.volume ?? node.volume ?? 1;
+    const spatial = !!(opts.spatial ?? node.spatial);
+    const info = {
+      id: node.id, bus, mode: "native", baseVolume,
+      spatial, spatialFactor: spatial ? this._spatialFactorFor(node) : 1,
+      nodeId: node.id,
+    };
     // Native sound (Java/MediaPlayer qua NanoNative) duoc uu tien trong APK.
     if (this.hooks.nativePlaySound) {
       try {
         if (this.hooks.nativePlaySound(node.id, url, {
-          volume: opts.volume ?? node.volume ?? 1,
+          volume: Math.max(0, baseVolume) * this._busVol(bus) * info.spatialFactor,
           rate: opts.pitch ?? node.pitch ?? 1,
           loop: opts.loop ?? node.loop ?? false,
-        })) return true;
+        })) {
+          this._soundVoicesMap().set(node.id, info);
+          return true;
+        }
       } catch {}
     }
     const ctx = this._audioCtx();
@@ -2281,13 +2785,16 @@ export class Engine {
       const src = ctx.createBufferSource();
       src.buffer = this._audioCache.get(url);
       const gain = ctx.createGain();
-      gain.gain.value = opts.volume ?? node.volume ?? 1;
+      gain.gain.value = Math.max(0, baseVolume) * info.spatialFactor;
       src.playbackRate.value = opts.pitch ?? node.pitch ?? 1;
       src.loop = opts.loop ?? node.loop ?? false;
-      src.connect(gain); gain.connect(ctx.destination);
+      const busGain = this._busGainNode(bus);
+      src.connect(gain); gain.connect(busGain || ctx.destination);
       src.onended = () => { if (this._audioVoices.get(node.id)?.src === src) this._audioVoices.delete(node.id); };
       src.start();
       this._audioVoices.set(node.id, { src, gain });
+      info.mode = "web";
+      this._soundVoicesMap().set(node.id, info);
       return true;
     } catch (err) {
       console.warn("[audio] không phát được:", url, err.message);
@@ -2298,6 +2805,7 @@ export class Engine {
   stopAudioNode(node) {
     if (!node) return;
     if (this.hooks.nativeStopSound) { try { this.hooks.nativeStopSound(node.id); } catch {} }
+    this._soundVoicesMap().delete(node.id);
     const v = this._audioVoices?.get(node.id);
     if (!v) return;
     try { v.src.stop(); } catch {}
@@ -2306,16 +2814,28 @@ export class Engine {
 
   setAudioParam(node, { volume, pitch } = {}) {
     if (!node) return;
-    if (volume !== undefined && this.hooks.nativeSetSoundVolume) { try { this.hooks.nativeSetSoundVolume(node.id, volume); } catch {} }
+    const info = this._soundVoicesMap().get(node.id);
+    if (volume !== undefined && info) info.baseVolume = volume;
+    if (volume !== undefined && !info) {
+      if (this.hooks.nativeSetSoundVolume) { try { this.hooks.nativeSetSoundVolume(node.id, volume); } catch {} }
+    }
     if (pitch !== undefined && this.hooks.nativeSetSoundRate) { try { this.hooks.nativeSetSoundRate(node.id, pitch); } catch {} }
-    const v = this._audioVoices?.get(node.id);
-    if (!v) return;
-    if (volume !== undefined) v.gain.gain.value = volume;
-    if (pitch !== undefined) v.src.playbackRate.value = pitch;
+    if (info) this._applyVoiceVol(info);
+    else if (volume !== undefined) {
+      const v = this._audioVoices?.get(node.id);
+      if (v) v.gain.gain.value = volume;
+    }
+    if (pitch !== undefined) {
+      const v = this._audioVoices?.get(node.id);
+      if (v) v.src.playbackRate.value = pitch;
+    }
   }
 
   stopAllAudio() {
     if (this.hooks.nativeStopAllSound) { try { this.hooks.nativeStopAllSound(); } catch {} }
+    this._soundVoicesMap().clear();
+    this._fades = [];
+    this._musicVoiceId = null;
     if (this._audioVoices) {
       for (const v of this._audioVoices.values()) { try { v.src.stop(); } catch {} }
       this._audioVoices.clear();
@@ -2629,10 +3149,12 @@ export class Engine {
       }
       this._drawNode(n);
     }
+    if (!this.playing || this.scene?.showJoints) this._drawJoints(ctx);
     if (this.selectedId && !this.playing) this._drawSelection(this.getNode(this.selectedId));
     if (!this.playing && this.dropTargetId && this.dropTargetId !== this.selectedId) this._drawSelection(this.getNode(this.dropTargetId), "#ffa94d");
     ctx.restore();
 
+    this._drawLighting(ctx);
     for (const n of this.nodes) if (n.screen) this._drawScreenNode(n);
     this._drawUILayer();
     if (!this.playing && ["move", "scale", "rotate"].includes(this.tool)) this._drawGizmo(this.selected);

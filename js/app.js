@@ -76,7 +76,7 @@ const ICONS = {
   group: "i-group", rect: "i-rect", circle: "i-circle", ring: "i-ring", text: "i-text", ship: "i-ship",
   screen: "i-screen", sprite: "i-image", animated: "i-film", polygon: "i-polygon", line: "i-line",
   shapeCollision: "i-area", circleCollision: "i-circle", textinput: "i-text",
-  particles: "i-particles", area: "i-area", camera2d: "i-camera", panel: "i-panel", audio: "i-audio",
+  particles: "i-particles", area: "i-area", camera2d: "i-camera", panel: "i-panel", audio: "i-audio", light: "i-light",
 };
 const icon = (name, cls = "ico") => `<svg class="${cls}"><use href="#${name}"/></svg>`;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -521,8 +521,9 @@ function renderInspector() {
     <div class="section">Appearance</div>
     ${field("Name", "name", n.name || "", "text")}
     ${field("Color", "color", n.color || "#ffffff", "color")}
-    ${!["screen", "panel"].includes(n.kind) ? `${field("Collider", "collider", !!n.collider, "checkbox")}${field("Mass", "mass", n.mass ?? 1, "number", "step=0.1")}${["area", "shapeCollision", "circleCollision"].includes(n.kind) || n.collider ? `<div class="grid2">${field("Layer", "layer", n.layer ?? 0, "number")}${field("Mask", "mask", n.mask ?? 65535, "number")}${field("Restitution", "restitution", n.restitution ?? 0.2, "number", "step=0.05")}${field("Friction", "friction", n.friction ?? 0.3, "number", "step=0.05")}</div>` : ""}${field("Dynamic", "dynamic", !!n.dynamic, "checkbox")}${field("Gravity scale", "gravityScale", n.gravityScale ?? 1, "number", "step=0.1")}${field("Sensor (trigger)", "sensor", !!n.sensor, "checkbox")}${field("One-way platform", "oneWay", !!n.oneWay, "checkbox")}` : ""}
-    ${n.kind === "audio" ? `<div class="section">Audio</div>${field("Asset URL", "asset", n.asset || "", "text")}<div class="script-actions"><button class="mini-btn" id="sound-browse">🔊 Browse sound…</button><button class="mini-btn" id="sound-preview">▶ Preview</button></div>${field("Volume", "volume", n.volume ?? 1, "number", "step=0.05")}${field("Pitch", "pitch", n.pitch ?? 1, "number", "step=0.05")}${field("Loop", "loop", !!n.loop, "checkbox")}` : ""}
+    ${!["screen", "panel"].includes(n.kind) ? selectField("Blend mode", "blend", n.blend || "normal", ["normal", "add", "multiply", "screen", "overlay"]) : ""}
+    ${!["screen", "panel"].includes(n.kind) ? `${field("Collider", "collider", !!n.collider, "checkbox")}${field("Mass", "mass", n.mass ?? 1, "number", "step=0.1")}${["area", "shapeCollision", "circleCollision"].includes(n.kind) || n.collider ? `<div class="grid2">${field("Layer", "layer", n.layer ?? 0, "number")}${field("Mask", "mask", n.mask ?? 65535, "number")}${field("Restitution", "restitution", n.restitution ?? 0.2, "number", "step=0.05")}${field("Friction", "friction", n.friction ?? 0.3, "number", "step=0.05")}</div>` : ""}${field("Dynamic", "dynamic", !!n.dynamic, "checkbox")}${field("Gravity scale", "gravityScale", n.gravityScale ?? 1, "number", "step=0.1")}${field("Sensor (trigger)", "sensor", !!n.sensor, "checkbox")}${field("One-way platform", "oneWay", !!n.oneWay, "checkbox")}${field("Allow sleep (dynamic)", "allowSleep", n.allowSleep !== false, "checkbox")}` : ""}
+    ${n.kind === "audio" ? `<div class="section">Audio</div>${field("Asset URL", "asset", n.asset || "", "text")}<div class="script-actions"><button class="mini-btn" id="sound-browse">🔊 Browse sound…</button><button class="mini-btn" id="sound-preview">▶ Preview</button></div>${field("Volume", "volume", n.volume ?? 1, "number", "step=0.05")}${field("Pitch", "pitch", n.pitch ?? 1, "number", "step=0.05")}${field("Loop", "loop", !!n.loop, "checkbox")}${selectField("Bus", "bus", ["music", "sfx", "ui"].includes(n.bus) ? n.bus : "sfx", ["sfx", "music", "ui"])}${field("Âm lượng theo khoảng cách (spatial)", "spatial", !!n.spatial, "checkbox")}${field("Tầm spatial (px)", "spatialRange", n.spatialRange || 600, "number")}` : ""}
     ${n.kind === "rect" ? `<div class="grid2">${field("Width", "width", n.width || 80, "number")}${field("Height", "height", n.height || 80, "number")}</div>` : ""}
     ${n.kind === "circle" || n.kind === "ring" ? `<div class="grid2">${field("Radius", "radius", n.radius || 40, "number")}${field("Thickness", "thickness", n.thickness || 3, "number", "step=0.5")}</div>` : ""}
     ${n.kind === "text" || n.kind === "screen" ? `${field("Text", "text", n.text || "", "text")}${field("Font size", "fontSize", n.fontSize || 20, "number")}` : ""}
@@ -574,12 +575,27 @@ function renderInspector() {
         ${field("Speed", "speed", n.speed || 70, "number")}${field("Spread", "spread", n.spread || 70, "number")}
         ${field("Gravity", "gravity", n.gravity || 90, "number")}${field("Size", "size", n.size || 3, "number", "step=0.5")}
         ${field("Direction (°)", "direction", n.direction ?? -90, "number")}${field("Burst", "burst", n.burst || 0, "number")}
-      </div>` : ""}
+      </div>
+      ${selectField("Vùng phát", "emitShape", n.emitShape || "point", ["point", "rect", "line"])}
+      <div class="grid2">${field("Emit W", "emitW", n.emitW || 100, "number")}${field("Emit H", "emitH", n.emitH || 100, "number")}</div>
+      <div class="grid2">${field("Độ dài line", "emitLen", n.emitLen || 200, "number")}${field("Góc line (°)", "emitAngle", n.emitAngle ?? 0, "number")}</div>
+      <div class="grid2">${field("Color cuối", "colorEnd", n.colorEnd || n.color || "#ffd166", "color")}${field("Size cuối (px, trống=đầu)", "sizeEnd", n.sizeEnd ?? "", "number")}</div>
+      ${field("Drag (cản gió)", "drag", n.drag || 0, "number", "step=0.1")}
+      <div class="hint">Hạt đổi màu/cỡ từ giá trị đầu sang cuối theo tuổi thọ.</div>` : ""}
+    ${n.kind === "light" ? `
+      <div class="section">Light2D</div>
+      <div class="grid2">${field("Bán kính sáng", "radius", n.radius || 180, "number")}${field("Cường độ", "intensity", n.intensity ?? 1, "number", "step=0.05")}</div>
+      ${field("Flicker (0–0.5)", "flicker", n.flicker ?? 0, "number", "step=0.01")}
+      <div class="hint">Độ tối toàn cục chỉnh ở File → Project settings. Màu đèn ở mục Appearance.</div>` : ""}
     ${["area", "shapeCollision", "circleCollision"].includes(n.kind) ? `
       <div class="section">Collision</div>
       ${selectField("Shape", "shape", n.shape || "rect", ["rect", "circle"])}
       <div class="grid2">${field("Width", "width", n.width || 80, "number")}${field("Height", "height", n.height || 50, "number")}${field("Radius", "radius", n.radius || 40, "number")}</div>` : ""}
     ${n.kind === "panel" ? `<div class="section">Panel</div><div class="grid2">${field("Width", "width", n.width || 160, "number")}${field("Height", "height", n.height || 60, "number")}</div>` : ""}
+    <div class="section">Khớp nối (Joints)</div>
+    ${(engine.scene.joints || []).filter((j) => j.a === n.id || j.b === n.id).map((j) => `<div class="local-row"><span>${esc(j.type === "distance" ? "Thanh cứng" : "Spring")} · ${esc(engine.getNode(j.a === n.id ? j.b : j.a)?.name || "?")} (dài ${Math.round(j.restLength ?? 0)})</span><button data-del-joint="${esc(j.id)}">×</button></div>`).join("") || `<div class="hint">Chưa có khớp nối cho node này.</div>`}
+    <div class="script-actions"><button class="mini-btn" id="joint-spring">＋ Spring tới…</button><button class="mini-btn" id="joint-distance">＋ Thanh cứng tới…</button></div>
+    <div class="hint">Bấm nút rồi chạm vào node đích trong viewport. Script: api.createSpring/createDistanceJoint.</div>
     <div class="section">Behaviors</div>
     <div class="checks">${Object.keys(BEHAVIORS).map((b) => field(b, "behavior:" + b, (n.behaviors || []).includes(b), "checkbox")).join("")}</div>
     ${paramFields(n)}
@@ -799,6 +815,20 @@ function renderInspector() {
       renderInspector();
     }
   });
+  document.querySelectorAll("[data-del-joint]").forEach((b) => b.addEventListener("click", () => {
+    pushUndo();
+    engine.removeJoint(b.dataset.delJoint);
+    renderInspector();
+    if (!engine.playing) engine.render();
+  }));
+  const jointBtn = (type) => {
+    jointPick = { sourceId: n.id, type };
+    document.body.classList.add("child-mode");
+    if (viewportTip) viewportTip.textContent = (type === "distance" ? "Thanh cứng" : "Spring") + `: CHẠM vào node đích cho "${n.name || n.id}" · Esc để hủy`;
+    console.log(`[joint] Chạm vào node đích để tạo khớp nối…`);
+  };
+  $("#joint-spring")?.addEventListener("click", () => jointBtn("spring"));
+  $("#joint-distance")?.addEventListener("click", () => jointBtn("distance"));
   $("#script-edit").addEventListener("click", () => openScriptModal(n.script || "", false));
   $("#script-new").addEventListener("click", () => openScriptModal("", true));
 }
@@ -880,6 +910,8 @@ function openProjectSettings() {
   $("#set-name").value = sc.name || "";
   $("#set-orientation").value = sc._meta?.settings?.orientation || "";
   $("#set-gravity").value = sc.gravityY ?? 800;
+  $("#set-darkness").value = sc.darkness ?? 0.82;
+  $("#set-iterations").value = sc.physicsIterations ?? 3;
   const bg = sc.background || "#0d1018";
   $("#set-bg").value = /^#[0-9a-f]{6}$/i.test(bg) ? bg : "#0d1018";
   $("#settings-modal").classList.remove("hidden");
@@ -895,6 +927,10 @@ $("#set-save")?.addEventListener("click", () => {
     $("#project-name").textContent = nm;
   }
   sc.gravityY = parseFloat($("#set-gravity").value) || 0;
+  const dk = parseFloat($("#set-darkness").value);
+  sc.darkness = Number.isFinite(dk) ? Math.max(0, Math.min(0.98, dk)) : 0.82;
+  const iters = parseInt($("#set-iterations").value, 10);
+  sc.physicsIterations = Number.isFinite(iters) ? Math.max(1, Math.min(8, iters)) : 3;
   sc.background = $("#set-bg").value;
   sc._meta = sc._meta || {};
   sc._meta.settings = { ...(sc._meta.settings || {}), orientation: $("#set-orientation").value || undefined };
@@ -961,6 +997,7 @@ const NODE_TYPES = [
   { id: "polygon", name: "Polygon2D", cat: "visual", icon: "i-polygon", desc: "Da giac tuy bien diem", defaults: { name: "Polygon2D", points: [[-30, 20], [0, -30], [30, 20]], color: "#6ee7ff" } },
   { id: "line", name: "Line2D", cat: "visual", icon: "i-line", desc: "Duong noi cac diem", defaults: { name: "Line2D", points: [[-40, 20], [0, -20], [40, 20]], thickness: 3, color: "#ffc766" } },
   { id: "particles", name: "Particles2D", cat: "visual", icon: "i-particles", desc: "Emitter hat co gravity", defaults: { name: "Particles2D", rate: 24, life: 1.4, speed: 70, spread: 70, gravity: 90, size: 3, color: "#ffd166" } },
+  { id: "light", name: "Light2D", cat: "visual", icon: "i-light", desc: "Điểm sáng 2D — khoét lỗ trong lớp tối", defaults: { name: "Light2D", radius: 180, intensity: 1, flicker: 0.08, color: "#ffd9a0", width: 24, height: 24 } },
   { id: "tilemap", name: "Tilemap", cat: "visual", icon: "i-group", desc: "Luoi tile tu tileset hoac asset theo o", defaults: { name: "Tilemap", x: 0, y: 0, cols: 16, rows: 12, tileW: 32, tileH: 32, tileset: "", tiles: [], solidTiles: [] } },
   { id: "area", name: "Area2D", cat: "physics", icon: "i-area", desc: "Vung trigger (khong day vat the)", defaults: { name: "Area2D", shape: "rect", width: 80, height: 50, radius: 40, color: "#ffc766", opacity: 0.12, sensor: true } },
   { id: "shapeCollision", name: "ShapeCollision", cat: "physics", icon: "i-area", desc: "Collider hinh hop (debug)", defaults: { name: "ShapeCollision", shape: "rect", width: 80, height: 50, color: "#ffc766", opacity: 0.12 } },
@@ -1283,6 +1320,7 @@ function insertPrefab(name) {
 const nodeCtx = $("#node-context");
 let ctxNodeId = null;
 let childModeSourceId = null;
+let jointPick = null;
 const viewportTip = document.querySelector(".viewport-tip");
 let defaultTip = viewportTip?.textContent || "";
 
@@ -1456,6 +1494,25 @@ canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("pointerdown", (e) => {
   if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return;
   const p = localPoint(e);
+  if (jointPick) {
+    pointers.set(e.pointerId, p);
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+    const hitJ = engine.pick(p.x, p.y);
+    if (hitJ && hitJ.id !== jointPick.sourceId) {
+      pushUndo();
+      engine._computeWorld();
+      const jid = engine.createJoint({ type: jointPick.type, a: jointPick.sourceId, b: hitJ.id });
+      console.log(`[joint] Đã tạo ${jointPick.type} tới ${hitJ.name || hitJ.id} (${jid})`);
+      engine.select(jointPick.sourceId);
+    }
+    jointPick = null;
+    document.body.classList.remove("child-mode");
+    if (viewportTip) viewportTip.textContent = defaultTip;
+    renderTree();
+    renderInspector();
+    if (!engine.playing) engine.render();
+    return;
+  }
   if (childModeSourceId) {
     pointers.set(e.pointerId, p);
     try { canvas.setPointerCapture(e.pointerId); } catch {}
@@ -3525,6 +3582,11 @@ window.addEventListener("keydown", (e) => {
     else if (!nodeCtx.classList.contains("hidden")) closeNodeContext();
     else if (fullscreen) setFullscreen(false);
     else if (uiMode) setUIMode(false);
+    else if (jointPick) {
+      jointPick = null;
+      document.body.classList.remove("child-mode");
+      if (viewportTip) viewportTip.textContent = defaultTip;
+    }
     else if (multiSel.size > 1) {
       multiSel = new Set(engine.selectedId ? [engine.selectedId] : []);
       renderTree(); renderInspector(); updateMultiOverlay();

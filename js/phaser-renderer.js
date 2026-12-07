@@ -13,6 +13,10 @@ let uiCam = null;
 let worldLayer = null;
 let uiLayer = null;
 let fxGfx = null;
+let lightGfx = null;
+let glowGfx = null;
+let jointGfx = null;
+const BLENDS = { normal: "NORMAL", add: "ADD", multiply: "MULTIPLY", screen: "SCREEN", overlay: "OVERLAY" };
 let engineRef = null;
 let phCanvas = null;
 let readyResolve = null;
@@ -147,12 +151,22 @@ function drawNode(g, n) {
       break;
     }
     case "particles":
-      g.fillStyle(color, alpha);
       for (const pt of n._parts || []) {
-        g.fillStyle(color, Math.max(0, 1 - pt.life / pt.max));
-        g.fillCircle(pt.x, pt.y, n.size || 3);
+        const t01 = pt.max > 0 ? Math.min(1, pt.life / pt.max) : 0;
+        const col = pt.color1 && pt.color0 !== pt.color1 && engineRef?._lerpColorCss
+          ? colorNum(engineRef._lerpColorCss(pt.color0, pt.color1, t01), color) : color;
+        g.fillStyle(col, Math.max(0, alpha * (1 - t01)));
+        const rr = pt.size1 !== undefined && pt.size1 !== null ? pt.size0 + (pt.size1 - pt.size0) * t01 : (n.size || 3);
+        g.fillCircle(pt.x, pt.y, Math.max(0.1, rr));
       }
       break;
+    case "light": {
+      const R = n.radius || 180;
+      g.fillStyle(color, 0.16 * alpha); g.fillCircle(0, 0, R);
+      g.fillStyle(color, 0.22 * alpha); g.fillCircle(0, 0, R * 0.55);
+      g.fillStyle(0xffffff, alpha); g.fillCircle(0, 0, 3.5);
+      break;
+    }
     case "area":
     case "shapeCollision":
     case "circleCollision": {
@@ -176,6 +190,56 @@ function drawNode(g, n) {
     default:
       break;
   }
+}
+
+function drawLightingAndJoints() {
+  const eng = engineRef;
+  if (!eng || !lightGfx) return;
+  // Joints (world space, ve trong worldLayer)
+  if (jointGfx) {
+    jointGfx.clear();
+    const joints = eng.scene?.joints || [];
+    if (joints.length && (!eng.playing || eng.scene?.showJoints)) {
+      jointGfx.lineStyle(1.5, 0x7cf7c4, 0.85);
+      jointGfx.fillStyle(0x7cf7c4, 0.9);
+      for (const j of joints) {
+        const a = eng.getNode(j.a), b = eng.getNode(j.b);
+        if (!a?.world || !b?.world) continue;
+        const pa = eng._jointAnchor(a, j.aOff), pb = eng._jointAnchor(b, j.bOff);
+        jointGfx.lineBetween(pa.x, pa.y, pb.x, pb.y);
+        jointGfx.fillCircle(pa.x, pa.y, 3);
+        jointGfx.fillCircle(pb.x, pb.y, 3);
+      }
+    }
+  }
+  // Lighting overlay (screen space)
+  lightGfx.clear();
+  glowGfx.clear();
+  if (eng.scene?.lighting === false) return;
+  const lights = (eng.nodes || []).filter((n) => n.kind === "light" && n.world && !n.template && n.visible !== false);
+  if (!lights.length) return;
+  const w = eng.w, h = eng.h;
+  const darkness = Math.max(0, Math.min(0.98, eng.scene?.darkness ?? 0.82));
+  const holes = [];
+  for (const n of lights) {
+    const sx = w / 2 + eng.view.x + n.world.x * (eng.view.zoom || 1);
+    const sy = h / 2 + eng.view.y + n.world.y * (eng.view.zoom || 1);
+    const R = eng._lightRadiusPx ? eng._lightRadiusPx(n) : (n.radius || 180) * (eng.view.zoom || 1);
+    const inten = Math.max(0, Math.min(1, n.intensity ?? 1));
+    void inten;
+    const pts = [];
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2;
+      pts.push({ x: sx + Math.cos(a) * R, y: sy + Math.sin(a) * R });
+    }
+    holes.push(pts);
+    const col = colorNum(n.color || "#ffd9a0");
+    glowGfx.fillStyle(col, 0.05 * Math.max(0.2, inten)); glowGfx.fillCircle(sx, sy, R);
+    glowGfx.fillStyle(col, 0.06 * Math.max(0.2, inten)); glowGfx.fillCircle(sx, sy, R * 0.6);
+    glowGfx.fillStyle(col, 0.07 * Math.max(0.2, inten)); glowGfx.fillCircle(sx, sy, R * 0.32);
+  }
+  lightGfx.fillStyle(0x000000, darkness);
+  lightGfx.fillPoints([{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }], true, holes);
 }
 
 function drawFrame() {
@@ -224,6 +288,7 @@ function drawFrame() {
         .setAlpha(n.opacity ?? 1)
         .setDepth((n.z || 0) + 100);
     }
+    try { e.container.setBlendMode(BLENDS[n.blend] || "NORMAL"); } catch {}
     drawNode(e.gfx, n);
 
     // text
@@ -461,6 +526,7 @@ function drawUI(eng) {
     if (seen.has(id)) continue;
     e.container.destroy(); uiEntries.delete(id);
   }
+  drawLightingAndJoints();
 }
 
 function onCreate() {
@@ -469,11 +535,16 @@ function onCreate() {
   worldLayer = phScene.add.container(0, 0);
   uiLayer = phScene.add.container(0, 0);
   fxGfx = phScene.add.graphics().setDepth(10000);
+  jointGfx = phScene.add.graphics().setDepth(9000);
+  worldLayer.add(jointGfx);
+  lightGfx = phScene.add.graphics().setDepth(9500).setScrollFactor(0);
+  glowGfx = phScene.add.graphics().setDepth(9600).setScrollFactor(0).setBlendMode("ADD");
 
   phScene.cameras.main.ignore(uiLayer);
   phScene.cameras.main.ignore(fxGfx);
   uiCam = phScene.cameras.add(0, 0, engineRef?.w || 800, engineRef?.h || 600);
   uiCam.ignore(worldLayer);
+  uiCam.ignore([lightGfx, glowGfx]);
   uiCam.setScroll(0, 0);
   try { uiCam.setBackgroundColor("rgba(0,0,0,0)"); } catch {}
   if (readyResolve) { readyResolve(); readyResolve = null; }
@@ -546,6 +617,7 @@ export function detachPhaser() {
   nineTexCache.clear();
   if (game) { try { game.destroy(true); } catch {} }
   game = null; phScene = null; uiCam = null; worldLayer = null; uiLayer = null; fxGfx = null;
+  lightGfx = null; glowGfx = null; jointGfx = null;
   if (phCanvas) { phCanvas.remove(); phCanvas = null; }
   if (engineRef) {
     engineRef.phaserActive = false;

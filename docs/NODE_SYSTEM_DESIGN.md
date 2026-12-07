@@ -1252,3 +1252,61 @@ Kiem chung bang project tam test-g1 (da xoa sau test):
 - Node Note xuat hien trong Library va them duoc vao graph;
   TweenTo/SaveGame/LoadGame co trong Library.
 - Project mau sample-joystick-ship chay lai binh thuong.
+
+## 81. Nhom 3+4: Lighting/Blend/Particles/Audio + Physics nang cao (2026-12-07)
+
+Nhom 3 (render & audio):
+- Light2D: node kind "light" (radius/intensity/flicker/color). Lop
+  toi phu man hinh roi khoet vung sang bang radial gradient
+  (destination-out) + glow cong them; do toi toan cuc o Project
+  settings (scene.darkness, mac dinh 0.82), tat bang
+  scene.lighting=false. Phaser: overlay bang Graphics co lo hinh
+  tron + glow ADD nhieu lop, screen-space qua scrollFactor 0.
+- Blend mode theo node: normal/add/multiply/screen/overlay
+  (Canvas2D globalCompositeOperation, Phaser setBlendMode).
+  Chon o Inspector -> Appearance.
+- Particles theo vong doi: mau dau->cuoi (colorEnd) va co
+  dau->cuoi (sizeEnd) noi suy theo tuoi; vung phat point/rect/line
+  (emitW/emitH/emitLen/emitAngle); drag (can gio). Ca hai renderer.
+- Audio mixer: 3 bus music/sfx/ui (WebAudio GainNode noi tiep;
+  native nhan am luong nhan bus luc phat). api.setBusVolume/
+  getBusVolume, luu scene.audioMix. Node audio co Bus + spatial
+  (am luong theo khoang cach toi camera, tam spatialRange).
+  api.crossfadeMusic(url, ms)/stopMusic(ms): fade bang JS trong
+  update nen chay ca native lan web.
+
+Nhom 4 (physics):
+- Solver lap scene.physicsIterations (mac dinh 3, chinh o Project
+  settings): velocity impulse o vong dau, dinh vi o cac vong sau.
+- Angular velocity: av (rad/s), tich hop rotation moi frame.
+  Torque tu impulse phap/tiep tuyen tai support point (cua hinh
+  chu nhat xoay dung la goc tiep xuc). Mau so impulse dung khoi
+  luong hieu dung co cross-term voi invInertia
+  (kN = invSum + invI*(r x n)^2, kT tuong tu) nen ma sat lan on
+  dinh. api.setAngularVelocity (deg/s)/getAngularVelocity.
+- Sleeping: vat dynamic dung yen + co tiep xuc > 0.6s thi ngu
+  (bo qua trong luc/tich hop, invMass hieu dung = 0); danh thuc
+  khi script/behavior dat van toc, va cham manh, luc lo xo lon.
+  api.wake/sleepBody/isSleeping; Inspector co "Allow sleep".
+- Joints: scene.joints {type spring|distance, a, b, aOff, bOff,
+  restLength, stiffness, damping}. Spring ap luc truoc tich hop;
+  distance rang buoc vi tri+van toc trong solver. api.createSpring/
+  createDistanceJoint/removeJoint. Editor: muc Joints trong
+  Inspector (nut + Spring/Thanh cung toi... roi cham node dich),
+  ve duong noi trong viewport khi dung play (scene.showJoints).
+
+Kiem chung bang test-g34/test-g34ph (da xoa sau test):
+- Bong lan: vx 100 -> 66.7, av 191 do/s, do truot = 0 (dung vat ly
+  chia dong luong tinh tien/xoay 1/(1+I/mr^2)).
+- Hop rot 25 do roi ve phang 0.2 do, av ~0.
+- Vat dung yen tren san ngu sau 0.6s, dat vx thi tinh day.
+- Spring (rest 100, keo tu 200): dao dong ve quanh 100 (final
+  111.6); thanh cung con lac: khoang cach dung 100, bob roi xuong.
+- Pixel: tam den (255,219,159), goc man hinh (2,3,4) ~ nen*0.18;
+  blend add cho R=86 so voi 64 cua normal.
+- Particles rect: moi hat trong |x|<=60 dung vung phat, sizeEnd=9
+  duoc nap. Audio: bus music=0.5 luu vao scene; crossfade WAV
+  that ve baseVolume=1, mode web; spatial factor dung ty le
+  khoang cach (0.56 tai 266px).
+- Phaser: frames chay, spring keo vat (200->72 qua diem nghi du),
+  particles 60 sau 1s, overlay khong loi.

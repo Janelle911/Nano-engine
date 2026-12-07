@@ -61,6 +61,7 @@
   <symbol id="i-assets" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3zM3 7V5h6l2 2"/></symbol>
   <symbol id="i-ui" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 9h18M9 9v10"/></symbol>
   <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v16h16M2 6h16v16"/></symbol>
+  <symbol id="i-light" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10c.8.7 1 1.5 1 3h6c0-1.5.2-2.3 1-3a6 6 0 0 0-4-10z"/></symbol>
 </svg>
 
 <div id="app">
@@ -551,6 +552,10 @@
       <div class="grid2">
         <label class="field"><span>Trọng lực Y (px/s²)</span><input id="set-gravity" type="number" step="10"/></label>
         <label class="field"><span>Màu nền</span><input id="set-bg" type="color"/></label>
+      </div>
+      <div class="grid2">
+        <label class="field"><span>Độ tối ánh sáng (0–0.98)</span><input id="set-darkness" type="number" step="0.01" min="0" max="0.98"/></label>
+        <label class="field"><span>Vòng lặp solver vật lý (1–8)</span><input id="set-iterations" type="number" step="1" min="1" max="8"/></label>
       </div>
       <div class="hint">Hướng mặc định chỉ áp dụng khi build APK từ Home (vẫn đổi được trong lúc build).</div>
       <div class="modal-actions" style="justify-content:flex-end"><button id="set-save" class="btn primary">Lưu cài đặt</button></div>
