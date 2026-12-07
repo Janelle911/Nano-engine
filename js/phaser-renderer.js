@@ -312,6 +312,7 @@ function drawFrame() {
   const seen = new Set();
   for (const n of eng.ordered) {
     if (!n.world || n.screen || n.visible === false || n.template || (n._editorHidden && !eng.playing)) continue;
+    if (eng.playing && !eng.debugRun && (n.kind === "area" || n.kind === "shapeCollision" || n.kind === "circleCollision")) continue;
     if (n.bodyType !== "fixed") {
       const br = (eng._boundsRadius ? eng._boundsRadius(n) : 100) + 80;
       if (Math.abs(n.world.x - cx) > halfW + br || Math.abs(n.world.y - cy) > halfH + br) continue;

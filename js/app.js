@@ -899,21 +899,78 @@ function openScriptModal(name, attach) {
   refreshScriptList(name || editingScript);
   $("#script-code").value = (engine.scene.scripts || {})[name] || "";
   $("#script-error").textContent = "";
+  $("#script-error").style.color = "";
+  scriptErrorLine = -1;
   $("#script-modal").classList.remove("hidden");
   updateScriptGutter();
   updateScriptPos();
+  refreshScriptOutline();
+  requestAnimationFrame(() => drawScriptMinimap());
   $("#script-code").focus();
 }
 
 $("#script-save")?.addEventListener("click", saveScript);
+$("#script-test")?.addEventListener("click", () => {
+  const errBox = $("#script-error");
+  let fn;
+  try {
+    fn = new Function("n", "dt", "time", "api", "vars", "engine", '"use strict";\n' + $("#script-code").value);
+  } catch (e) {
+    errBox.style.color = "";
+    errBox.textContent = "Lỗi cú pháp: " + e.message;
+    markScriptErrorLine(e);
+    return;
+  }
+  const srcNode = engine.selected;
+  const fake = srcNode
+    ? { ...stripRuntime(srcNode), id: srcNode.id }
+    : { id: "test", name: "test", kind: "rect", x: 0, y: 0, vx: 0, vy: 0, rotation: 0, scale: 1 };
+  const fmt = (v) => { const n = Number(v); return Number.isFinite(n) ? String(Math.round(n * 10) / 10) : String(v); };
+  try {
+    const vars = {};
+    for (let i = 0; i < 60; i++) fn(fake, 1 / 60, i / 60, engine.scriptApi, vars, engine);
+    scriptErrorLine = -1;
+    updateScriptGutter();
+    errBox.style.color = "#7cf7c4";
+    errBox.textContent = `Test OK sau 60 frame: x=${fmt(fake.x)} y=${fmt(fake.y)} vx=${fmt(fake.vx || 0)} vy=${fmt(fake.vy || 0)} rotation=${fmt(fake.rotation || 0)}`;
+  } catch (e) {
+    errBox.style.color = "";
+    errBox.textContent = "Lỗi khi chạy: " + e.message;
+    markScriptErrorLine(e);
+  }
+});
 $("#script-delete")?.addEventListener("click", deleteScript);
 $("#status-script")?.addEventListener("click", (e) => openScriptModal(e.currentTarget.dataset.name || "", false));
 
-function saveScript() {
+async function findSyntaxErrorLine(code) {
+  // Nap script tam vao DOM de nhan ErrorEvent voi so dong that (stack cua new Function khong dang tin)
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (ln) => {
+      if (done) return;
+      done = true;
+      window.removeEventListener("error", onErr, true);
+      resolve(ln);
+    };
+    const onErr = (ev) => { if (ev.lineno) finish(Math.max(0, ev.lineno - 2)); };
+    window.addEventListener("error", onErr, true);
+    const s = document.createElement("script");
+    s.textContent = "(function(n,dt,time,api,vars,engine){\n" + code + "\n})";
+    try { document.head.appendChild(s); } catch {}
+    s.remove();
+    setTimeout(() => finish(-1), 80);
+  });
+}
+
+async function saveScript() {
+  const codeVal = $("#script-code").value;
   try {
-    new Function("n", "dt", "time", "api", "vars", "engine", '"use strict";\n' + $("#script-code").value);
+    new Function("n", "dt", "time", "api", "vars", "engine", '"use strict";\n' + codeVal);
   } catch (e) {
+    $("#script-error").style.color = "";
     $("#script-error").textContent = "Lỗi cú pháp: " + e.message + " — sửa rồi lưu lại.";
+    const ln = await findSyntaxErrorLine(codeVal);
+    if (ln >= 0) { scriptErrorLine = ln; updateScriptGutter(); }
     return;
   }
   $("#script-error").textContent = "";
@@ -1015,13 +1072,27 @@ function syncStatus() {
   $("#status-tool").textContent = "TOOL: " + currentTool;
   const pal = document.querySelector(".tool-palette");
   if (pal) pal.style.display = engine.playing ? "none" : "flex";
-  $("#zoom-readout").textContent = Math.round(engine.view.zoom * 100) + "%";
+  $("#btn-play-debug")?.classList.toggle("active", !!engine.debugRun && engine.playing);
+    $("#zoom-readout").textContent = Math.round(engine.view.zoom * 100) + "%";
   if (multiSel.size > 1) updateMultiOverlay();
 }
 
 /* ---------------- Toolbar ---------------- */
+function setDebugRun(on) {
+  engine.debugRun = on;
+  $("#btn-play-debug")?.classList.toggle("active", on && engine.playing);
+  if (!engine.playing) engine.render();
+}
+$("#btn-play-debug")?.addEventListener("click", () => {
+  if (!engine.playing) { setDebugRun(true); engine.play(); }
+  else if (engine.debugRun) { engine.pause(); setDebugRun(false); }
+  else setDebugRun(true);
+  syncStatus(); renderTree(); renderInspector();
+});
 $("#btn-play").addEventListener("click", () => {
+  const wasPlaying = engine.playing;
   engine.toggle();
+  if (!wasPlaying) setDebugRun(false);
   if (engine.playing) {
     exitChildMode();
     jointPick = null;
@@ -1030,7 +1101,7 @@ $("#btn-play").addEventListener("click", () => {
   syncStatus(); renderTree(); renderInspector();
 });
 $("#btn-step").addEventListener("click", () => { engine.pause(); engine.step(); syncStatus(); renderTree(); });
-$("#btn-reset").addEventListener("click", () => { engine.reset(); syncStatus(); renderTree(); renderInspector(); });
+$("#btn-reset").addEventListener("click", () => { setDebugRun(false); engine.reset(); syncStatus(); renderTree(); renderInspector(); });
 $("#btn-snap")?.addEventListener("click", (e) => {
   snapOn = !snapOn;
   e.currentTarget.classList.toggle("active", snapOn);
@@ -1924,7 +1995,15 @@ async function openProject(id) {
   if (typeof lastSavedSnapshot !== "undefined") { lastSavedSnapshot = projectSnapshot(); updateSaveState(); }
 }
 
-async function saveProject() {
+let saveChain = Promise.resolve();
+function saveProject() {
+  // Noi tiep cac lan luu: snapshot chup luc den luot chay, tranh ban cu ghi de ban moi
+  const run = saveChain.then(() => saveProjectNow()).catch((e) => { console.error(e); throw e; });
+  saveChain = run.catch(() => {});
+  return run;
+}
+
+async function saveProjectNow() {
   syncSceneIntoLibrary();
   const text = engine.serialize();
   if (bridgeOnline) {
@@ -2112,13 +2191,14 @@ $("#export-download").addEventListener("click", () => {
 /* ---------------- Scene library + UI library (lưu trong scene.json) ---------------- */
 let sceneLibrary = [];
 let activeSceneId = "";
+let mainSceneId = "";
 let uiLibrary = [];
 let activeUIId = "";
 const cloneData = (x) => JSON.parse(JSON.stringify(x));
 
 function sceneSnapshot() {
   const s = JSON.parse(engine.serialize());
-  delete s._scenes; delete s._activeScene;
+  delete s._scenes; delete s._activeScene; delete s._mainScene;
   return s;
 }
 
@@ -2143,8 +2223,10 @@ function syncSceneIntoLibrary() {
   syncUIIntoLibrary();
   const item = sceneLibrary.find((s) => s.id === activeSceneId);
   if (item) item.data = sceneSnapshot();
-  engine.scene._scenes = sceneLibrary.map((s) => ({ id: s.id, name: s.name, data: s.data }));
+  const mainId = mainSceneId && sceneLibrary.some((s) => s.id === mainSceneId) ? mainSceneId : activeSceneId;
+  engine.scene._scenes = sceneLibrary.map((s) => ({ id: s.id, name: s.name, data: s.data, main: s.id === mainId }));
   engine.scene._activeScene = activeSceneId;
+  engine.scene._mainScene = mainId;
   engine.scene._uis = uiLibrary.map((u) => ({ id: u.id, name: u.name, data: u.data }));
   engine.scene._activeUI = activeUIId;
 }
@@ -2152,9 +2234,14 @@ function syncSceneIntoLibrary() {
 function renderSceneMenu() {
   const box = $("#scene-menu-list");
   if (!box) return;
-  box.innerHTML = sceneLibrary.map((s) =>
-    `<button class="project-item ${s.id === activeSceneId ? "current" : ""}" data-scene="${esc(s.id)}">${icon("i-film")}<span>${esc(s.name)}</span></button>`
-  ).join("");
+  box.innerHTML = sceneLibrary.map((s) => {
+    const isMain = s.id === (mainSceneId || activeSceneId);
+    return `<div class="graph-row"><button class="project-item ${s.id === activeSceneId ? "current" : ""}" data-scene="${esc(s.id)}">${icon("i-film")}<span>${esc(s.name)}${isMain ? ' <span class="main-badge" title="Cảnh chính — game mở cảnh này đầu tiên">★ chính</span>' : ""}</span></button><button class="scene-main-btn ${isMain ? "active" : ""}" data-main-scene="${esc(s.id)}" title="${isMain ? "Đang là cảnh chính" : "Đặt làm cảnh chính"}">★</button></div>`;
+  }).join("");
+  box.querySelectorAll("[data-main-scene]").forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setMainScene(b.dataset.mainScene);
+  }));
   box.querySelectorAll("[data-scene]").forEach((b) => b.addEventListener("click", () => {
     applyScene(b.dataset.scene);
     loadProjectGraph().catch(console.error);
@@ -2185,6 +2272,17 @@ function initUILibrary() {
   renderUILayoutSelect();
 }
 
+function setMainScene(id) {
+  if (!sceneLibrary.some((s) => s.id === id)) return;
+  syncSceneIntoLibrary();
+  mainSceneId = id;
+  syncSceneIntoLibrary();
+  renderSceneMenu();
+  const item = sceneLibrary.find((s) => s.id === id);
+  console.log(`[scene] Đã đặt "${item?.name || id}" làm cảnh chính — game sẽ mở cảnh này đầu tiên`);
+  saveProject().catch(console.error);
+}
+
 function loadSceneByName(target) {
   if (!target) return false;
   if (target === "__reload__") { applyScene(activeSceneId); return true; }
@@ -2194,6 +2292,143 @@ function loadSceneByName(target) {
   return true;
 }
 
+/* ---------------- Import tu canh khac ---------------- */
+let importSourceId = "";
+
+function importSourceData() {
+  return sceneLibrary.find((s) => s.id === importSourceId)?.data || null;
+}
+
+function renderImportLists() {
+  const data = importSourceData();
+  const nodesBox = $("#import-nodes-list"), scriptsBox = $("#import-scripts-list"), graphsBox = $("#import-graphs-list");
+  if (!data || !nodesBox) return;
+  const nodes = (data.nodes || []).filter((n) => !n._runtime);
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const depthOf = (n) => {
+    let d = 0, p = n; const seen = new Set();
+    while (p?.parentId && byId.has(p.parentId) && !seen.has(p.id)) { seen.add(p.id); d++; p = byId.get(p.parentId); }
+    return d;
+  };
+  nodesBox.innerHTML = nodes.length
+    ? nodes.map((n) => `<label style="padding-left:${4 + depthOf(n) * 14}px"><input type="checkbox" data-import-node="${esc(n.id)}"/>${esc(n.name || n.kind)} <small style="color:var(--muted)">${esc(n.kind)}</small></label>`).join("")
+    : '<div class="hint">Cảnh nguồn không có node.</div>';
+  const scripts = Object.keys(data.scripts || {});
+  scriptsBox.innerHTML = scripts.length
+    ? scripts.map((nm) => `<label><input type="checkbox" data-import-script="${esc(nm)}"/>${esc(nm)}</label>`).join("")
+    : '<div class="hint">Cảnh nguồn không có script.</div>';
+  const graphs = Object.keys(data.graphs || {});
+  graphsBox.innerHTML = graphs.length
+    ? graphs.map((nm) => `<label><input type="checkbox" data-import-graph="${esc(nm)}"/>${esc(nm)}</label>`).join("")
+    : '<div class="hint">Cảnh nguồn không có graph.</div>';
+}
+
+function openImportSceneModal() {
+  syncSceneIntoLibrary();
+  const sel = $("#import-scene-select");
+  const others = sceneLibrary.filter((s) => s.id !== activeSceneId);
+  if (sel) sel.innerHTML = others.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
+  const err = $("#import-error");
+  if (err) err.textContent = others.length ? "" : "Project chỉ có một cảnh — chưa có gì để import.";
+  const confirmBtn = $("#import-confirm");
+  if (confirmBtn) confirmBtn.disabled = !others.length;
+  if (others.length) {
+    importSourceId = others[0].id;
+    if (sel) sel.value = importSourceId;
+    renderImportLists();
+  }
+  $("#import-scene-modal")?.classList.remove("hidden");
+  closeMenus();
+}
+
+$("#btn-import-scene")?.addEventListener("click", openImportSceneModal);
+$("#import-scene-select")?.addEventListener("change", (e) => {
+  importSourceId = e.target.value;
+  renderImportLists();
+});
+$("#import-confirm")?.addEventListener("click", () => {
+  const data = importSourceData();
+  if (!data) return;
+  pushUndo();
+  let scriptImported = 0, graphImported = 0, nodesImported = 0;
+  engine.scene.scripts = engine.scene.scripts || {};
+  document.querySelectorAll("[data-import-script]:checked").forEach((cb) => {
+    const nm = cb.dataset.importScript;
+    if (data.scripts && data.scripts[nm] !== undefined) { engine.scene.scripts[nm] = data.scripts[nm]; scriptImported++; }
+  });
+  document.querySelectorAll("[data-import-graph]:checked").forEach((cb) => {
+    const nm = cb.dataset.importGraph;
+    if (data.graphs && data.graphs[nm] !== undefined) {
+      engine.scene.graphs = engine.scene.graphs || {};
+      engine.scene.graphs[nm] = cloneData(data.graphs[nm]);
+      graphImported++;
+    }
+  });
+  const checkedNodeIds = new Set([...document.querySelectorAll("[data-import-node]:checked")].map((cb) => cb.dataset.importNode));
+  if (checkedNodeIds.size) {
+    const srcNodes = (data.nodes || []).filter((n) => !n._runtime);
+    const byId = new Map(srcNodes.map((n) => [n.id, n]));
+    const byParent = new Map();
+    for (const n of srcNodes) {
+      const pid = n.parentId || null;
+      if (!byParent.has(pid)) byParent.set(pid, []);
+      byParent.get(pid).push(n);
+    }
+    const collect = (root) => {
+      const out = [root];
+      const walk = (pid) => { for (const ch of byParent.get(pid) || []) { out.push(ch); walk(ch.id); } };
+      walk(root.id);
+      return out;
+    };
+    const hasCheckedAncestor = (n) => {
+      let p = n.parentId ? byId.get(n.parentId) : null;
+      const seen = new Set();
+      while (p && !seen.has(p.id)) { seen.add(p.id); if (checkedNodeIds.has(p.id)) return true; p = p.parentId ? byId.get(p.parentId) : null; }
+      return false;
+    };
+    const roots = srcNodes.filter((n) => checkedNodeIds.has(n.id) && !hasCheckedAncestor(n));
+    // Script ma cac node import dung toi (chi them khi chua co)
+    let addedScript = false;
+    for (const r of roots) {
+      for (const n of collect(r)) {
+        if (n.script && !(n.script in engine.scene.scripts) && data.scripts?.[n.script] !== undefined) {
+          engine.scene.scripts[n.script] = data.scripts[n.script];
+          addedScript = true;
+        }
+      }
+    }
+    if (addedScript) engine.reloadScripts?.();
+    engine._computeWorld();
+    const center = engine.screenToWorld(engine.w / 2, engine.h / 2);
+    for (const root of roots) {
+      const subtree = collect(root).map((n) => {
+        const c = cloneData(n);
+        delete c._runtime; delete c.world; delete c.parent;
+        return c;
+      });
+      const createdRoots = instantiateData(subtree, [{ id: root.id, parentId: null }], { offset: 0, select: false });
+      const first = createdRoots[0];
+      if (first) {
+        engine._computeWorld();
+        if (first.world) moveNodeWorldDelta(first, center.x - first.world.x, center.y - first.world.y);
+      }
+      nodesImported += subtree.length;
+    }
+  }
+  if (scriptImported) engine.reloadScripts?.();
+  if (graphImported) {
+    loadProjectGraph().catch(console.error);
+    if (typeof renderGraphMenu === "function") renderGraphMenu();
+  }
+  console.log(`[import] Đã import ${nodesImported} node, ${scriptImported} script, ${graphImported} graph từ cảnh nguồn`);
+  $("#import-scene-modal")?.classList.add("hidden");
+  renderTree();
+  renderInspector();
+  updateMultiOverlay();
+  if (!engine.playing) engine.render();
+  saveProject().catch(console.error);
+});
+
 function applyScene(id) {
   if (!engine.scene || !sceneLibrary.length) return;
   syncSceneIntoLibrary();
@@ -2202,8 +2437,9 @@ function applyScene(id) {
   activeSceneId = id;
   const full = {
     ...cloneData(item.data),
-    _scenes: sceneLibrary.map((s) => ({ id: s.id, name: s.name, data: s.data })),
+    _scenes: sceneLibrary.map((s) => ({ id: s.id, name: s.name, data: s.data, main: s.id === (mainSceneId || id) })),
     _activeScene: id,
+    _mainScene: mainSceneId || id,
     _uis: uiLibrary.map((u) => ({ id: u.id, name: u.name, data: u.data })),
     _activeUI: activeUIId,
   };
@@ -2223,9 +2459,13 @@ function loadSceneLibrary() {
   if (Array.isArray(root._scenes) && root._scenes.length) {
     sceneLibrary = root._scenes.map((s) => ({ id: s.id, name: s.name, data: s.data }));
     activeSceneId = root._activeScene || sceneLibrary[0].id;
+    mainSceneId = root._mainScene || sceneLibrary.find((s) => s.main)?.id
+      || root._scenes.find((s) => s.main)?.id || activeSceneId;
+    if (!sceneLibrary.some((s) => s.id === mainSceneId)) mainSceneId = activeSceneId;
   } else {
     sceneLibrary = [{ id: "main", name: root.name || "Main Scene", data: sceneSnapshot() }];
     activeSceneId = "main";
+    mainSceneId = "main";
   }
   applyScene(activeSceneId);
 }
@@ -2262,6 +2502,7 @@ $("#btn-dup-scene").addEventListener("click", () => {
 $("#btn-del-scene").addEventListener("click", () => {
   if (sceneLibrary.length <= 1) { closeMenus(); return; }
   sceneLibrary = sceneLibrary.filter((s) => s.id !== activeSceneId);
+  if (mainSceneId === activeSceneId) mainSceneId = sceneLibrary[0].id;
   activeSceneId = sceneLibrary[0].id;
   applyScene(activeSceneId);
   renderSceneMenu();
@@ -3438,10 +3679,23 @@ const SNIPPETS = {
   timer: "vars.t = (vars.t || 0) + dt;\nif (vars.t > 2) { vars.t = 0; n.rotation += 90; }",
   key: "if (engine.keys?.has?.('ArrowRight')) n.x += 120 * dt;",
 };
+let scriptErrorLine = -1;
+
+function markScriptErrorLine(err) {
+  const stack = String(err?.stack || "");
+  const m = stack.match(/<anonymous>:(\d+):\d+/);
+  if (m) {
+    // new Function coc them 2 dong (signature + "use strict") truoc code
+    scriptErrorLine = Math.max(0, parseInt(m[1], 10) - 3);
+  } else scriptErrorLine = -1;
+  updateScriptGutter();
+}
+
 function updateScriptGutter() {
   const code = $("#script-code");
   const lines = code.value.split("\n").length;
-  $("#script-gutter").textContent = Array.from({ length: lines }, (_, i) => i + 1).join("\n");
+  $("#script-gutter").innerHTML = Array.from({ length: lines }, (_, i) =>
+    `<span class="gutter-line${i === scriptErrorLine ? " gutter-err" : ""}">${i + 1}</span>`).join("");
   $("#script-count").textContent = `${lines} lines · ${code.value.length} chars`;
   $("#script-gutter").scrollTop = code.scrollTop;
 }
@@ -3451,6 +3705,158 @@ function updateScriptPos() {
   const parts = before.split("\n");
   $("#script-pos").textContent = `Ln ${parts.length}, Col ${parts[parts.length - 1].length + 1}`;
 }
+/* ---------- Tim kiem trong script ---------- */
+const findState = { q: "", idx: -1, matches: [] };
+
+function scriptFindRefresh() {
+  const code = $("#script-code");
+  const q = $("#script-find-input")?.value || "";
+  findState.q = q;
+  findState.matches = [];
+  if (q) {
+    const hay = code.value.toLowerCase();
+    const needle = q.toLowerCase();
+    let i = hay.indexOf(needle);
+    while (i >= 0 && findState.matches.length < 500) {
+      findState.matches.push(i);
+      i = hay.indexOf(needle, i + Math.max(1, needle.length));
+    }
+  }
+  const cur = code.selectionStart;
+  findState.idx = findState.matches.findIndex((m) => m >= cur);
+  if (findState.idx < 0) findState.idx = findState.matches.length ? 0 : -1;
+  const count = $("#script-find-count");
+  if (count) count.textContent = findState.matches.length ? `${findState.idx + 1}/${findState.matches.length}` : q ? "0/0" : "";
+}
+
+function scriptFindGo(dir) {
+  const code = $("#script-code");
+  if (!findState.matches.length) return;
+  let idx = findState.idx + dir;
+  if (idx >= findState.matches.length) idx = 0;
+  if (idx < 0) idx = findState.matches.length - 1;
+  findState.idx = idx;
+  const start = findState.matches[idx];
+  code.focus();
+  code.setSelectionRange(start, start + findState.q.length);
+  const lineIdx = code.value.slice(0, start).split("\n").length - 1;
+  const lh = parseFloat(getComputedStyle(code).lineHeight) || 20;
+  code.scrollTop = Math.max(0, lineIdx * lh - code.clientHeight / 2);
+  const count = $("#script-find-count");
+  if (count) count.textContent = `${idx + 1}/${findState.matches.length}`;
+  updateScriptPos();
+  drawScriptMinimap();
+}
+
+function openScriptFind() {
+  $("#script-findbar")?.classList.remove("hidden");
+  const input = $("#script-find-input");
+  scriptFindRefresh();
+  if (findState.matches.length) scriptFindGo(0);
+  input?.focus();
+  input?.select();
+}
+
+function closeScriptFind() {
+  $("#script-findbar")?.classList.add("hidden");
+  $("#script-code")?.focus();
+}
+
+$("#script-find-btn")?.addEventListener("click", () => {
+  const bar = $("#script-findbar");
+  if (bar?.classList.contains("hidden")) openScriptFind();
+  else closeScriptFind();
+});
+$("#script-find-input")?.addEventListener("input", scriptFindRefresh);
+$("#script-find-input")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); scriptFindRefresh(); scriptFindGo(e.shiftKey ? -1 : 1); }
+  else if (e.key === "Escape") { e.preventDefault(); closeScriptFind(); }
+});
+$("#script-find-next")?.addEventListener("click", () => scriptFindGo(1));
+$("#script-find-prev")?.addEventListener("click", () => scriptFindGo(-1));
+$("#script-find-close")?.addEventListener("click", closeScriptFind);
+
+/* ---------- Outline ham + danh sach API ---------- */
+function jumpToLine(lineIdx) {
+  const code = $("#script-code");
+  const lines = code.value.split("\n");
+  let pos = 0;
+  for (let i = 0; i < lineIdx && i < lines.length; i++) pos += lines[i].length + 1;
+  code.focus();
+  code.setSelectionRange(pos, pos);
+  const lh = parseFloat(getComputedStyle(code).lineHeight) || 20;
+  code.scrollTop = Math.max(0, lineIdx * lh - code.clientHeight / 2);
+  updateScriptPos();
+  drawScriptMinimap();
+}
+
+function refreshScriptOutline() {
+  const box = $("#script-outline");
+  if (!box) return;
+  const lines = $("#script-code").value.split("\n");
+  const items = [];
+  lines.forEach((ln, i) => {
+    const m = ln.match(/^\s*(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/)
+      || ln.match(/^\s*(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/);
+    if (m) items.push({ name: m[1], line: i });
+  });
+  box.innerHTML = items.length
+    ? items.map((it) => `<button data-outline-line="${it.line}">ƒ ${esc(it.name)} <small>L${it.line + 1}</small></button>`).join("")
+    : '<div class="hint" style="padding:2px 4px">Chưa có hàm nào</div>';
+  box.querySelectorAll("[data-outline-line]").forEach((b) => b.addEventListener("click", () => jumpToLine(Number(b.dataset.outlineLine))));
+}
+
+function refreshScriptApiList() {
+  const box = $("#script-api-list");
+  if (!box || !engine.scriptApi) return;
+  const keys = Object.keys(engine.scriptApi).sort();
+  box.innerHTML = keys.map((k) => `<button data-api-insert="${esc(k)}">api.${esc(k)}()</button>`).join("");
+  box.querySelectorAll("[data-api-insert]").forEach((b) => b.addEventListener("click", () => insertAtCursor("api." + b.dataset.apiInsert + "()")));
+}
+refreshScriptApiList();
+
+/* ---------- Minimap ---------- */
+function drawScriptMinimap() {
+  const cv = $("#script-minimap"), code = $("#script-code");
+  if (!cv || !code) return;
+  const ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "rgba(110,168,255,.06)";
+  ctx.fillRect(0, 0, W, H);
+  const lines = code.value.split("\n");
+  const lh = H / Math.max(1, lines.length);
+  lines.forEach((ln, i) => {
+    const t = ln.trim();
+    if (!t) return;
+    ctx.fillStyle = t.startsWith("//") ? "rgba(125,138,165,.55)"
+      : (/function|const|let|var/.test(t) ? "rgba(124,247,196,.85)" : "rgba(160,180,215,.5)");
+    ctx.fillRect(4, i * lh, Math.max(4, Math.min(W - 10, ln.length * 1.1)), Math.max(1, lh * 0.55));
+  });
+  const sh = code.scrollHeight || 1;
+  ctx.strokeStyle = "rgba(124,247,196,.8)";
+  ctx.lineWidth = 2;
+  const vy = (code.scrollTop / sh) * H;
+  const vh = Math.max(8, (code.clientHeight / sh) * H);
+  ctx.strokeRect(2, vy, W - 4, vh);
+}
+let minimapDrag = false;
+function minimapJump(e) {
+  const cv = $("#script-minimap"), code = $("#script-code");
+  if (!cv || !code) return;
+  const r = cv.getBoundingClientRect();
+  const ratio = Math.max(0, Math.min(1, (e.clientY - r.top) / Math.max(1, r.height)));
+  code.scrollTop = ratio * code.scrollHeight - code.clientHeight / 2;
+}
+$("#script-minimap")?.addEventListener("pointerdown", (e) => {
+  minimapDrag = true;
+  try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+  minimapJump(e);
+});
+$("#script-minimap")?.addEventListener("pointermove", (e) => { if (minimapDrag) minimapJump(e); });
+$("#script-minimap")?.addEventListener("pointerup", () => { minimapDrag = false; });
+$("#script-minimap")?.addEventListener("pointercancel", () => { minimapDrag = false; });
+
 function insertAtCursor(text) {
   const code = $("#script-code");
   const a = code.selectionStart, b = code.selectionEnd;
@@ -3523,8 +3929,12 @@ function applySuggest(item) {
   updateScriptGutter(); updateScriptPos();
 }
 
-$("#script-code").addEventListener("input", () => { updateScriptGutter(); updateScriptPos(); renderSuggest(); });
-$("#script-code").addEventListener("scroll", () => { $("#script-gutter").scrollTop = $("#script-code").scrollTop; });
+$("#script-code").addEventListener("input", () => {
+  if (scriptErrorLine >= 0) scriptErrorLine = -1;
+  updateScriptGutter(); updateScriptPos(); renderSuggest(); refreshScriptOutline(); drawScriptMinimap();
+  if (!$("#script-findbar")?.classList.contains("hidden")) scriptFindRefresh();
+});
+$("#script-code").addEventListener("scroll", () => { $("#script-gutter").scrollTop = $("#script-code").scrollTop; drawScriptMinimap(); });
 $("#script-code").addEventListener("click", () => { updateScriptPos(); hideSuggest(); });
 $("#script-code").addEventListener("blur", () => setTimeout(hideSuggest, 150));
 $("#script-code").addEventListener("keyup", (e) => {
@@ -3533,6 +3943,7 @@ $("#script-code").addEventListener("keyup", (e) => {
   renderSuggest();
 });
 $("#script-code").addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") { e.preventDefault(); openScriptFind(); return; }
   const box = $("#script-suggest");
   const open = suggestState?.list?.length && !box.classList.contains("hidden");
   if (open) {
@@ -3661,7 +4072,7 @@ window.addEventListener("keydown", (e) => {
     setSelection(engine.nodes.filter((n) => n.world && !n._runtime && !n.template && n.kind !== "screen").map((n) => n.id));
   }
   else if ((e.ctrlKey || e.metaKey) && k === "v") { e.preventDefault(); pasteClipboard(); }
-  else if (e.code === "Space") { e.preventDefault(); engine.toggle(); syncStatus(); }
+  else if (e.code === "Space") { e.preventDefault(); const wasPlaying = engine.playing; engine.toggle(); if (!wasPlaying) setDebugRun(false); syncStatus(); }
   else if (e.key === "Delete" || e.key === "Backspace") {
     if (multiSel.size > 1) deleteSelection();
     else if (engine.selectedId) { engine.removeNode(engine.selectedId); renderTree(); renderInspector(); }

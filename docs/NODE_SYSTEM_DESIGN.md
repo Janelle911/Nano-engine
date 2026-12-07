@@ -1424,3 +1424,47 @@ Kiem chung bang pixel probe:
   build web Native (4 file, khong phaser) vs Phaser (5 file, co
   vendor/) dung chuan; doi ten project tren Home hoat dong
   (API rename + render lai); npm test 92 passed.
+
+## 86. Canh chinh + settings theo canh + import tu canh khac (2026-12-07)
+
+- Canh chinh: nut sao o menu Scene dat _mainScene (luu o goc file
+  project kem _scenes/_activeScene). Game build (player.js) mo theo
+  thu tu _mainScene -> flag main -> _activeScene -> canh dau.
+  Home doc orientation tu settings cua canh chinh de build APK.
+  Cung sua: player truoc day thieu hook onLoadScene nen node
+  LoadScene khong hoat dong o ban build — nay da co (tai scene,
+  doi graph, gan/go Phaser theo mode cua canh dich).
+- Settings theo tung canh: gravityY/background/darkness/screenFx/
+  _meta.settings nam trong data cua tung canh trong _scenes (da
+  dung tu truoc, nay kiem chung: Scene2 gravity 0 khac canh goc).
+- Import tu canh khac (menu Scene -> Import tu canh khac...):
+  chon canh nguon, tick sprite/node (ke ca con chau, dat o tam
+  man hinh nhu prefab), script (ghi de trung ten), node graph
+  (ghi de). Node import tu dong mang theo script con thieu.
+- Sua race khi luu: nhieu saveProject song song co the de ban cu
+  ghi de ban moi -> noi tiep bang hang doi (snapshot chup luc den
+  luot chay).
+
+## 87. Run Debug + nang cap Script editor (2026-12-07)
+
+- Nut Run Debug (icon bug canh nut Play): bat overlay ve khung
+  collision that cua moi collider (xanh la, sensor vang dai dut),
+  mui ten van toc kem so px/s, cung van toc goc tim. Run thuong
+  tu dong tat debug va AN cac node helper area/shapeCollision/
+  circleCollision (ca Canvas2D lan Phaser). Bam Play thuong hoac
+  Space bat dau lai thi tat debug.
+- Script editor manh hon:
+  - Thanh tim kiem (Ctrl+F, Enter/Shift+Enter, dem ket qua).
+  - Outline ham (click de nhay dong) + danh sach API bam-de-chen.
+  - Nut Test: chay thu code 60 frame tren ban sao node dang chon,
+    bao cao x/y/vx/vy/rotation hoac loi.
+  - Danh dau dong loi cu phap do tren gutter: stack cua
+    new Function khong dang tin -> lay so dong tu ErrorEvent cua
+    script tam (appendChild) chinh xac theo dong.
+  - Minimap code ben phai (bam/keo de nhay dong, khung vung dang
+    nhin), an o man hep <=560px.
+- Kiem chung: pixel probe debug overlay (me p xanh (129,243,191)
+  khi debug, helper an khi run thuong); game build mo dung canh
+  chinh kem gravity rieng; import node+script tu canh goc giu
+  nguyen tren dia sau khi sua race luu; outline/find/test-run/
+  loi-dong-2 deu dung tren trinh duyet. npm test 98 passed.

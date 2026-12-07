@@ -46,7 +46,9 @@ async function loadProjects() {
       try {
         const scene = await (await fetch(`${BRIDGE}/api/projects/${encodeURIComponent(p.id)}`)).json();
         p.mode = scene?._meta?.mode || "native";
-        p.settings = scene?._meta?.settings || {};
+        const mainData = scene?._scenes?.find((x) => x.id === scene?._mainScene)?.data
+          || scene?._scenes?.find((x) => x.main)?.data;
+        p.settings = mainData?._meta?.settings || scene?._meta?.settings || {};
       } catch { p.mode = "native"; }
     }));
   } catch (err) {

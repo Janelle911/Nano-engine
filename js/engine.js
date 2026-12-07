@@ -373,6 +373,7 @@ export class Engine {
     this.view = { x: 0, y: 0, zoom: 1 };
     this.showGrid = true;
     this.showGameFrame = true;
+    this.debugRun = false;
     this.phaserActive = false;
     this.camFollowId = null;
     this._cloneGhosts = new Map();
@@ -1375,6 +1376,63 @@ export class Engine {
     ctx.moveTo(cx - s2, cy); ctx.lineTo(cx + s2, cy);
     ctx.moveTo(cx, cy - s2); ctx.lineTo(cx, cy + s2);
     ctx.stroke();
+    ctx.restore();
+  }
+
+  /** Debug run overlay: khung collision that + mui ten van toc (chi khi dang chay debug). */
+  _drawDebugOverlay(ctx) {
+    if (!this.playing || !this.debugRun) return;
+    this._computeWorld();
+    const z = this.view.zoom || 1;
+    ctx.save();
+    for (const n of this.nodes) {
+      if (!n.world || n.template || n.screen || n.visible === false) continue;
+      if (!this._hasCollider(n) || this._bodyTypeOf(n) === "none") continue;
+      const shape = this._colliderShape(n);
+      if (!shape) continue;
+      const sensor = this._isSensor(n);
+      ctx.strokeStyle = sensor ? "rgba(255,170,60,.95)" : "rgba(124,247,196,.95)";
+      ctx.lineWidth = 1.5 / z;
+      ctx.setLineDash(sensor ? [6 / z, 4 / z] : []);
+      ctx.beginPath();
+      if (shape.type === "circle") {
+        ctx.arc(shape.x, shape.y, shape.r, 0, Math.PI * 2);
+      } else {
+        const c = Math.cos(shape.rot), sn = Math.sin(shape.rot);
+        const corners = [[-shape.hw, -shape.hh], [shape.hw, -shape.hh], [shape.hw, shape.hh], [-shape.hw, shape.hh]];
+        corners.forEach(([lx, ly], i) => {
+          const wx = shape.x + lx * c - ly * sn, wy = shape.y + lx * sn + ly * c;
+          if (i === 0) ctx.moveTo(wx, wy); else ctx.lineTo(wx, wy);
+        });
+        ctx.closePath();
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const vx = n.vx || 0, vy = n.vy || 0;
+      const sp = Math.hypot(vx, vy);
+      if (sp > 1) {
+        const ux = vx / sp, uy = vy / sp;
+        const len = Math.max(16, Math.min(150, sp * 0.3));
+        const ex = n.world.x + ux * len, ey = n.world.y + uy * len;
+        const ang = Math.atan2(uy, ux);
+        ctx.strokeStyle = "#ffd166";
+        ctx.beginPath();
+        ctx.moveTo(n.world.x, n.world.y); ctx.lineTo(ex, ey);
+        ctx.moveTo(ex, ey); ctx.lineTo(ex - Math.cos(ang - 0.45) * 9, ey - Math.sin(ang - 0.45) * 9);
+        ctx.moveTo(ex, ey); ctx.lineTo(ex - Math.cos(ang + 0.45) * 9, ey - Math.sin(ang + 0.45) * 9);
+        ctx.stroke();
+        ctx.fillStyle = "#ffd166";
+        ctx.font = `${Math.round(10 / z)}px system-ui`;
+        ctx.fillText(String(Math.round(sp)), ex + 3, ey - 3);
+      }
+      if (n.av) {
+        const r = Math.max(10, this._boundsRadius(n) * 0.62);
+        ctx.strokeStyle = "#c792ea";
+        ctx.beginPath();
+        ctx.arc(n.world.x, n.world.y, r, -Math.PI / 2, -Math.PI / 2 + Math.sign(n.av) * 0.9, n.av < 0);
+        ctx.stroke();
+      }
+    }
     ctx.restore();
   }
 
@@ -3287,9 +3345,11 @@ export class Engine {
         const br = this._boundsRadius(n) + 80;
         if (Math.abs(wp.x - vcx) > vhw + br || Math.abs(wp.y - vcy) > vhh + br) continue;
       }
+      if (this.playing && !this.debugRun && (n.kind === "area" || n.kind === "shapeCollision" || n.kind === "circleCollision")) continue;
       this._drawNode(n);
     }
     if (!this.playing || this.scene?.showJoints) this._drawJoints(ctx);
+    this._drawDebugOverlay(ctx);
     if (this.selectedId && !this.playing) this._drawSelection(this.getNode(this.selectedId));
     if (!this.playing && this.dropTargetId && this.dropTargetId !== this.selectedId) this._drawSelection(this.getNode(this.dropTargetId), "#ffa94d");
     ctx.restore();
@@ -3321,6 +3381,7 @@ export class Engine {
     ctx.scale(this.view.zoom, this.view.zoom);
     if (this.showGrid) this._drawGrid();
     this._drawGameFrame();
+    this._drawDebugOverlay(ctx);
     if (!this.playing && this.selectedId) this._drawSelection(this.getNode(this.selectedId));
     if (!this.playing && this.dropTargetId && this.dropTargetId !== this.selectedId) this._drawSelection(this.getNode(this.dropTargetId), "#ffa94d");
     ctx.restore();

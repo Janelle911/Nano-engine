@@ -858,3 +858,33 @@ body.child-mode #game-canvas{cursor:crosshair}
 }
 .script-bar{flex-wrap:wrap}
 .script-bar #script-name{flex:1 1 140px;min-width:110px}
+.main-badge{color:#ffc766;font-size:10px;font-weight:700}
+.scene-main-btn{background:none;border:0;color:#5d6b85;font-size:15px;cursor:pointer;padding:4px 7px;border-radius:6px}
+.scene-main-btn.active{color:#ffc766}
+.scene-main-btn:hover{background:#202a3c}
+
+.import-list{max-height:132px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:5px;display:flex;flex-direction:column;gap:1px;background:#0d1320}
+.import-list label{display:flex;gap:7px;align-items:center;font-size:12px;padding:4px 6px;border-radius:5px;cursor:pointer;color:var(--text)}
+.import-list label:hover{background:#1a2436}
+.import-list label input{accent-color:#2b9c78;flex:none}
+.import-list .hint{padding:4px 6px}
+
+/* Script editor nang cap: find bar, API list, outline, minimap, gutter loi */
+.script-bar{flex-wrap:wrap}
+.script-findbar{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);background:#0d1320}
+.script-findbar.hidden{display:none}
+.script-findbar input{flex:1;min-width:0;background:#0a0f18;border:1px solid #26304a;border-radius:6px;color:var(--text);padding:6px 9px;font-size:12px;outline:none}
+.script-findbar input:focus{border-color:#3a6b95}
+.script-findbar span{font:11px ui-monospace,monospace;color:var(--muted);min-width:54px;text-align:center}
+.script-findbar button{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:4px 9px;cursor:pointer}
+.script-api-list{display:flex;flex-direction:column;gap:2px;max-height:170px;overflow:auto}
+.script-api-list button{text-align:left;background:none;border:0;color:#9fb0c8;font:11px ui-monospace,monospace;padding:3px 6px;border-radius:5px;cursor:pointer}
+.script-api-list button:hover{background:#1a2436;color:#cfe3ff}
+.script-outline{display:flex;flex-direction:column;gap:2px;max-height:150px;overflow:auto;margin-bottom:4px}
+.script-outline button{text-align:left;background:none;border:0;color:#9fd8c4;font:11px ui-monospace,monospace;padding:3px 6px;border-radius:5px;cursor:pointer}
+.script-outline button:hover{background:#1a2436}
+.script-outline button small{color:#5d6b85}
+.gutter-line{display:block}
+.gutter-line.gutter-err{background:rgba(255,90,90,.18);color:#ff8f9d;border-radius:3px}
+#script-minimap{flex:none;width:44px;align-self:stretch;background:#0a0f18;border-left:1px solid #1b2436;cursor:pointer}
+@media(max-width:560px){#script-minimap{display:none}}

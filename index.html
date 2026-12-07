@@ -62,6 +62,7 @@
   <symbol id="i-ui" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 9h18M9 9v10"/></symbol>
   <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v16h16M2 6h16v16"/></symbol>
   <symbol id="i-light" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10c.8.7 1 1.5 1 3h6c0-1.5.2-2.3 1-3a6 6 0 0 0-4-10z"/></symbol>
+  <symbol id="i-bug" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="14" rx="5" ry="6"/><path d="M12 8V4M8 10L5 7M16 10l3-3M7 13H3M7.5 18L4 20M17 13h4M16.5 18L20 20"/></g></symbol>
 </svg>
 
 <div id="app">
@@ -92,6 +93,7 @@
           <div class="menu-sep"></div>
           <button id="btn-new-scene" class="menu-item"><svg class="ico"><use href="#i-plus"/></svg><span>New scene…</span></button>
           <button id="btn-dup-scene" class="menu-item"><svg class="ico"><use href="#i-copy"/></svg><span>Duplicate scene</span></button>
+          <button id="btn-import-scene" class="menu-item"><svg class="ico"><use href="#i-file"/></svg><span>Import từ cảnh khác…</span></button>
           <button id="btn-del-scene" class="menu-item danger-item"><svg class="ico"><use href="#i-trash"/></svg><span>Delete scene</span></button>
         </div>
       </div>
@@ -157,6 +159,7 @@
 
     <div class="run-controls">
       <button id="btn-play" class="ibtn" title="Play / Pause (Space)"><svg class="ico"><use href="#i-play"/></svg></button>
+      <button id="btn-play-debug" class="ibtn" title="Run Debug — hiện khung collision + vector vận tốc"><svg class="ico"><use href="#i-bug"/></svg></button>
       <button id="btn-step" class="ibtn" title="Step 1 frame"><svg class="ico"><use href="#i-step"/></svg></button>
       <button id="btn-reset" class="ibtn" title="Reset"><svg class="ico"><use href="#i-reset"/></svg></button>
     </div>
@@ -516,8 +519,17 @@
     <div class="script-bar">
       <input id="script-name" placeholder="ten_script" spellcheck="false" />
       <select id="script-list" title="Thư viện script trong scene — chọn để mở"></select>
+      <button id="script-test" class="btn" title="Chạy thử code với node đang chọn (60 frame)">▶ Test</button>
+      <button id="script-find-btn" class="btn" title="Tìm trong code (Ctrl+F)">🔍 Tìm</button>
       <button id="script-save" class="btn primary">Save & run</button>
       <button id="script-delete" class="btn">Delete</button>
+    </div>
+    <div id="script-findbar" class="script-findbar hidden">
+      <input id="script-find-input" placeholder="Tìm trong code… (Enter: tiếp · Shift+Enter: trước · Esc: đóng)" spellcheck="false" />
+      <span id="script-find-count"></span>
+      <button id="script-find-prev" title="Kết quả trước">↑</button>
+      <button id="script-find-next" title="Kết quả tiếp">↓</button>
+      <button id="script-find-close" title="Đóng">×</button>
     </div>
     <div class="script-main">
       <div class="script-snippets">
@@ -527,12 +539,15 @@
         <button data-snippet="pulse">Pulse</button>
         <button data-snippet="timer">Timer</button>
         <button data-snippet="key">Key input</button>
-        <div class="snip-title">API</div>
-        <code>n · dt · time<br/>api.clamp/lerp<br/>rand/wrap/toward<br/>vars · engine</code>
+        <div class="snip-title">API (bấm để chèn)</div>
+        <div id="script-api-list" class="script-api-list"></div>
+        <div class="snip-title">Outline</div>
+        <div id="script-outline" class="script-outline"></div>
       </div>
       <div class="script-code-wrap">
         <div id="script-gutter" class="script-gutter"></div>
         <textarea id="script-code" spellcheck="false" placeholder="// chay moi frame&#10;// tham so: n, dt, time, api, vars, engine"></textarea>
+        <canvas id="script-minimap" width="88" height="600" title="Minimap — bấm để nhảy tới dòng"></canvas>
         <div id="script-suggest" class="script-suggest hidden"></div>
       </div>
     </div>
@@ -574,6 +589,23 @@
       </div>
       <div class="hint">Hướng mặc định chỉ áp dụng khi build APK từ Home (vẫn đổi được trong lúc build).</div>
       <div class="modal-actions" style="justify-content:flex-end"><button id="set-save" class="btn primary">Lưu cài đặt</button></div>
+    </div>
+  </div>
+</div>
+
+<div id="import-scene-modal" class="modal hidden">
+  <div class="modal-box small">
+    <div class="modal-head"><b>Import từ cảnh khác</b><button class="icon-close" data-close="import-scene-modal">×</button></div>
+    <div style="padding:12px;display:flex;flex-direction:column;gap:8px">
+      <label class="field"><span>Cảnh nguồn</span><select id="import-scene-select"></select></label>
+      <div class="menu-label">Sprite / Node</div>
+      <div id="import-nodes-list" class="import-list"></div>
+      <div class="menu-label">Script</div>
+      <div id="import-scripts-list" class="import-list"></div>
+      <div class="menu-label">Node graph</div>
+      <div id="import-graphs-list" class="import-list"></div>
+      <div id="import-error" class="script-error"></div>
+      <div class="modal-actions" style="justify-content:flex-end"><button id="import-confirm" class="btn primary">Import vào cảnh này</button></div>
     </div>
   </div>
 </div>
