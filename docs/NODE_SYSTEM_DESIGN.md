@@ -1310,3 +1310,39 @@ Kiem chung bang test-g34/test-g34ph (da xoa sau test):
   khoang cach (0.56 tai 266px).
 - Phaser: frames chay, spring keo vat (200->72 qua diem nghi du),
   particles 60 sau 1s, overlay khong loi.
+
+## 82. Phaser WebGL + test tu dong/CI (2026-12-07)
+
+Phaser WebGL:
+- Renderer chon tuong minh: do WebGL bang canvas probe (webgl2/
+  webgl) roi dung Phaser.WEBGL, khong co thi Phaser.CANVAS.
+  (Phaser.AUTO loi "Must set explicit renderType in custom
+  environment" tren WebView nay.)
+- Parity da kiem bang pixel probe doc tu Phaser canvas (anh chup
+  man hinh cua WebView khong bat duoc be mat WebGL nen phai doc
+  getImageData):
+  - nine-slice: dung mau tam/vien (60,160,255 o giua).
+  - blend add/multiply: dung.
+  - lighting: Graphics.fillPoints voi holes KHONG cat lo trong
+    ca Canvas lan WebGL cua Phaser 3.90 (da thu ca plain object
+    lan Vector2) -> chuyen sang RenderTexture: fill(0x000000,
+    darkness) roi eraseCircle(sx, sy, R); tat lighting thi
+    lightRT.clear() (texture RT van nam tren man hinh neu khong
+    xoa). Glow ADD giu nguyen bang Graphics.
+  - __phaserDebug co them renderer: "webgl"|"canvas".
+
+Test tu dong (tests/run.mjs, chay bang Node thuan):
+- Phan 1: node --check moi file JS (js/*.js + server/build scripts).
+- Phan 2: DOM stub toi thieu (window/canvas 2D proxy/localStorage/
+  RAF khong tu chay) roi import Engine that: tween (linear+yoyo),
+  save/load, body types (dynamic/none/fixed/kinematic), anti-tween
+  teleport, rolling (slip~0, vx=66.7), sleeping+wake, spring/
+  distance joints, joints/angular API, one-way, platformer
+  behavior, particles (vung phat rect + sizeEnd/colorEnd), audio
+  bus/crossfade, lighting, serialize sach runtime, chong hop.
+  Tong 73 assertions, exit code 1 neu fail.
+- Bat duoc loi that: particles gravity=0 bi `|| 80` doi thanh 80
+  -> doi sang `?? 80` ( cung lop voi spread/speed da sua truoc do).
+- CI: .github/workflows/ci.yml chay `node tests/run.mjs` tren
+  moi push/PR vao main (Node 20, khong can cai dependency).
+- Chay o may: cd game-engine-prototype && npm test

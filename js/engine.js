@@ -1701,7 +1701,7 @@ export class Engine {
       p.life += dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += (n.gravity || 80) * dt;
+      p.vy += (n.gravity ?? 80) * dt;
       if (n.drag) {
         const damp = Math.max(0, 1 - n.drag * dt);
         p.vx *= damp; p.vy *= damp;

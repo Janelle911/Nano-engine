@@ -1,0 +1,380 @@
+/**
+ * NanoEngine automated tests — chay bang Node thuan, khong can trinh duyet.
+ *   node tests/run.mjs        (hoac: npm test)
+ *
+ * Phan 1: kiem tra cu phap moi file JS cua engine.
+ * Phan 2: test logic engine bang DOM stub toi thieu (canvas/context/localStorage).
+ * Exit code != 0 neu co test that bai (de CI gate).
+ */
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+let passed = 0, failed = 0;
+const failures = [];
+
+function ok(cond, name, detail = "") {
+  if (cond) { passed++; console.log("  ok -", name); }
+  else { failed++; failures.push(name + (detail ? " " + detail : "")); console.log("  FAIL -", name, detail); }
+}
+function approx(a, b, tol, name) {
+  ok(Math.abs(a - b) <= tol, name, `(${a} vs ${b} ±${tol})`);
+}
+function test(name, fn) {
+  console.log("#", name);
+  try { fn(); }
+  catch (e) { failed++; failures.push(name + ": " + e.stack); console.log("  FAIL(exc)", e.message); }
+}
+
+/* ================= Phan 1: syntax check ================= */
+console.log("== Syntax check ==");
+try {
+  const files = [
+    ...fs.readdirSync(path.join(ROOT, "js")).filter((f) => f.endsWith(".js")).map((f) => path.join("js", f)),
+    "server.mjs", "build-apk.mjs", "build-web.mjs",
+  ].filter((f) => fs.existsSync(path.join(ROOT, f)));
+  for (const rel of files) {
+    const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    const tmp = path.join(os.tmpdir(), "nano-check-" + path.basename(rel).replace(/[^a-z0-9]/gi, "_") + ".mjs");
+    fs.writeFileSync(tmp, src);
+    execFileSync(process.execPath, ["--check", tmp], { stdio: "pipe" });
+    ok(true, "syntax " + rel);
+  }
+} catch (e) {
+  ok(false, "syntax check", String(e.stderr || e.message).slice(0, 300));
+}
+
+/* ================= DOM stubs toi thieu ================= */
+globalThis.window = globalThis;
+globalThis.devicePixelRatio = 1;
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+globalThis.requestAnimationFrame = () => 1; // khong chay loop that; test tu goi update()
+const storage = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+  setItem: (k, v) => storage.set(k, String(v)),
+  removeItem: (k) => storage.delete(k),
+};
+function makeCtx() {
+  const grad = { addColorStop() {} };
+  const base = {
+    measureText: () => ({ width: 10 }),
+    createRadialGradient: () => grad,
+    createLinearGradient: () => grad,
+    createPattern: () => ({}),
+    getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(Math.max(4, w * h * 4)) }),
+  };
+  return new Proxy(base, {
+    get(t, p) {
+      if (p in t) return t[p];
+      if (typeof p === "string") return () => undefined;
+      return undefined;
+    },
+    set(t, p, v) { t[p] = v; return true; },
+  });
+}
+function makeCanvasEl() {
+  return {
+    width: 800, height: 600, style: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    getContext: () => makeCtx(),
+    addEventListener() {}, removeEventListener() {},
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600, right: 800, bottom: 600 }),
+    clientWidth: 800, clientHeight: 600,
+    parentElement: { clientWidth: 800, clientHeight: 600, appendChild() {}, insertBefore() {} },
+    setPointerCapture() {}, releasePointerCapture() {}, focus() {},
+  };
+}
+globalThis.document = {
+  createElement: (tag) => (tag === "canvas" ? makeCanvasEl() : { style: {}, classList: { add() {}, remove() {}, contains: () => false }, appendChild() {}, addEventListener() {}, setAttribute() {} }),
+  querySelector: () => null,
+  querySelectorAll: () => [],
+  activeElement: null,
+  body: { appendChild() {} },
+};
+globalThis.Image = class {
+  constructor() { this.naturalWidth = 0; this.naturalHeight = 0; this.complete = false; }
+  set src(v) {}
+};
+
+const { Engine, hexToRgb, lerpColorCss } = await import("../js/engine.js");
+
+function N(id, name, extra = {}) {
+  return { id, name, rotation: 0, scale: 1, behaviors: [], ...extra };
+}
+function makeEngine(nodes, extraScene = {}, hooks = {}) {
+  storage.clear();
+  const eng = new Engine(makeCanvasEl(), hooks);
+  eng.loadScene({
+    name: "test-" + Math.random().toString(36).slice(2, 7),
+    background: "#0d1018", camera: { x: 0, y: 0, zoom: 1 }, gravityY: 800,
+    scripts: {}, nodes, ui: [], uiVisible: false, _meta: { mode: "native" },
+    ...extraScene,
+  });
+  return eng;
+}
+function step(eng, frames) {
+  for (let i = 0; i < frames; i++) eng.update(1 / 60);
+}
+
+/* ================= Phan 2: logic tests ================= */
+console.log("== Engine logic ==");
+
+test("color helpers", () => {
+  ok(JSON.stringify(hexToRgb("#ff8000")) === "[255,128,0]", "hexToRgb #rrggbb");
+  ok(JSON.stringify(hexToRgb("#f80")) === "[255,136,0]", "hexToRgb #rgb");
+  ok(hexToRgb("nope") === null, "hexToRgb invalid -> null");
+  ok(lerpColorCss("#000000", "#ffffff", 0.5) === "rgb(128,128,128)", "lerpColorCss mid");
+  ok(lerpColorCss("#ff0000", "#0000ff", 0) === "rgb(255,0,0)", "lerpColorCss t=0");
+});
+
+test("tween", () => {
+  const eng = makeEngine([N("b", "Ball", { kind: "circle", x: 0, y: 0, radius: 10, bodyType: "none" })]);
+  const ball = eng.getNode("b");
+  eng.tween(ball, { x: 200 }, { duration: 2, ease: "linear" });
+  eng.play(); step(eng, 60);
+  approx(ball.x, 100, 1, "tween mid x=100 at 1s/2s");
+  step(eng, 60);
+  approx(ball.x, 200, 0.01, "tween end x=200");
+  step(eng, 3);
+  ok(eng._tweens.length === 0, "tween removed after complete");
+});
+
+test("tween yoyo loop", () => {
+  const eng = makeEngine([N("b", "Ball", { kind: "circle", x: 0, y: 0, radius: 10, bodyType: "none" })]);
+  const ball = eng.getNode("b");
+  eng.tween(ball, { x: 100 }, { duration: 1, ease: "linear", loop: 1, yoyo: true });
+  eng.play(); step(eng, 60);
+  approx(ball.x, 100, 1, "yoyo reaches target at 1s");
+  step(eng, 60);
+  approx(ball.x, 0, 1, "yoyo returns to start at 2s");
+  ok(eng._tweens.length === 0, "yoyo tween finished");
+});
+
+test("save/load game", () => {
+  const eng = makeEngine([N("b", "Ball", { kind: "rect", x: 0, y: 0 })]);
+  ok(eng.saveGame("slot1", { score: 42, name: "abc" }) === true, "saveGame ok");
+  const loaded = eng.loadGame("slot1");
+  ok(loaded && loaded.score === 42 && loaded.name === "abc", "loadGame roundtrip");
+  ok(eng.loadGame("missing") === undefined, "loadGame missing -> undefined");
+  eng.deleteGame("slot1");
+  ok(eng.loadGame("slot1") === undefined, "deleteGame removes");
+});
+
+test("body types: dynamic stops at static wall (no collider flag needed)", () => {
+  const events = [];
+  const eng = makeEngine([
+    N("ball", "Ball", { kind: "circle", x: -150, y: 0, radius: 20, vx: 120, bodyType: "dynamic", mass: 1, restitution: 0, gravityScale: 0 }),
+    N("wall", "Wall", { kind: "shapeCollision", x: 100, y: 0, width: 40, height: 160, bodyType: "static", restitution: 0 }),
+  ], {}, { onCollision: (p, a, b) => events.push(p + ":" + a + "|" + b) });
+  eng.play(); step(eng, 200);
+  const ball = eng.getNode("ball");
+  approx(ball.x, 60, 2, "dynamic ball rests before wall (x=60)");
+  approx(ball.vx, 0, 1, "ball vx stopped");
+  ok(events.some((e) => e.startsWith("enter:")), "collision enter event fired");
+});
+
+test("body types: none passes through, fixed passes but fires event", () => {
+  const events = [];
+  const eng = makeEngine([
+    N("ghost", "Ghost", { kind: "circle", x: -150, y: -120, radius: 20, vx: 120, bodyType: "none", collider: true, gravityScale: 0 }),
+    N("ball2", "Ball2", { kind: "circle", x: -150, y: 120, radius: 20, vx: 120, bodyType: "dynamic", collider: true, gravityScale: 0 }),
+    N("fixwall", "FixedWall", { kind: "shapeCollision", x: 100, y: 120, width: 40, height: 120, bodyType: "fixed", restitution: 0 }),
+    N("wall", "Wall", { kind: "shapeCollision", x: 100, y: -120, width: 40, height: 120, bodyType: "static", restitution: 0 }),
+  ], {}, { onCollision: (p, a, b) => events.push(p + ":" + a + "|" + b) });
+  eng.play(); step(eng, 200);
+  ok(eng.getNode("ghost").x > 150, "none ghost passes through wall");
+  ok(!events.some((e) => e.includes("ghost")), "none ghost fires no events");
+  ok(eng.getNode("ball2").x > 150, "dynamic passes through fixed wall");
+  ok(events.some((e) => e.includes("fixwall")), "fixed wall still fires events");
+});
+
+test("kinematic pushes dynamic crate, ignores gravity", () => {
+  const eng = makeEngine([
+    N("kin", "Kin", { kind: "rect", x: -200, y: 220, width: 120, height: 20, vx: 100, bodyType: "kinematic", gravityScale: 0 }),
+    N("crate", "Crate", { kind: "rect", x: 0, y: 220, width: 40, height: 40, bodyType: "dynamic", collider: true, gravityScale: 0 }),
+  ]);
+  eng.play(); step(eng, 200);
+  ok(eng.getNode("crate").x > 150, "crate pushed by kinematic");
+  ok(eng.getNode("kin").vy === 0, "kinematic vy stays 0 (no gravity)");
+});
+
+test("anti-tunnel: teleport +30/frame stops at thin wall", () => {
+  const eng = makeEngine([
+    N("ball", "Ball", { kind: "circle", x: -150, y: 0, radius: 20, bodyType: "dynamic", collider: true, gravityScale: 0, script: "tele" }),
+    N("wall", "Wall", { kind: "shapeCollision", x: 100, y: 0, width: 10, height: 60, bodyType: "static", restitution: 0 }),
+  ], { scripts: { tele: "n.x += 30;" } });
+  eng.play(); step(eng, 60);
+  ok(eng.getNode("ball").x < 80, "teleporting ball blocked before wall (x<80), got " + eng.getNode("ball").x.toFixed(1));
+});
+
+test("rolling: friction spins ball, slip goes to zero", () => {
+  const eng = makeEngine([
+    N("floor", "Floor", { kind: "rect", x: 0, y: 150, width: 700, height: 20, bodyType: "static", friction: 0.9, restitution: 0 }),
+    N("ball", "Ball", { kind: "circle", x: -260, y: 100, radius: 20, vx: 100, bodyType: "dynamic", collider: true, friction: 0.9, restitution: 0, gravityScale: 1 }),
+  ]);
+  eng.play(); step(eng, 180);
+  const ball = eng.getNode("ball");
+  const slip = (ball.vx || 0) - (ball.av || 0) * 20;
+  approx(slip, 0, 4, "rolling slip ~ 0");
+  approx(ball.vx, 66.7, 7, "rolling vx ~66.7 (momentum split linear/angular)");
+  ok((ball.av || 0) > 2, "ball gained clockwise angular velocity");
+});
+
+test("sleeping: rests then wakes on kick", () => {
+  const eng = makeEngine([
+    N("floor", "Floor", { kind: "rect", x: 0, y: 150, width: 400, height: 20, bodyType: "static", restitution: 0 }),
+    N("ball", "Ball", { kind: "circle", x: 0, y: 110, radius: 18, bodyType: "dynamic", collider: true, gravityScale: 1, restitution: 0 }),
+  ]);
+  eng.play(); step(eng, 180);
+  const ball = eng.getNode("ball");
+  ok(ball._sleeping === true, "ball sleeps after resting");
+  const x0 = ball.x;
+  ball.vx = 180;
+  step(eng, 10);
+  ok(!ball._sleeping && ball.x > x0 + 5, "ball wakes and moves after vx set");
+});
+
+test("spring joint pulls toward rest length", () => {
+  const eng = makeEngine([
+    N("anchor", "Anchor", { kind: "shapeCollision", x: 0, y: -220, width: 20, height: 20, bodyType: "static" }),
+    N("ball", "Ball", { kind: "circle", x: 0, y: -20, radius: 16, bodyType: "dynamic", collider: true, gravityScale: 0 }),
+  ], {
+    joints: [{ id: "j1", type: "spring", a: "anchor", b: "ball", aOff: { x: 0, y: 0 }, bOff: { x: 0, y: 0 }, restLength: 100, stiffness: 6, damping: 0.4 }],
+  });
+  eng.play();
+  let min = Infinity;
+  for (let i = 0; i < 180; i++) {
+    eng.update(1 / 60);
+    min = Math.min(min, Math.hypot(eng.getNode("ball").y - eng.getNode("anchor").y));
+  }
+  ok(min < 140, "spring pulled ball from 200 toward rest 100 (min " + min.toFixed(1) + ")");
+});
+
+test("distance joint keeps pendulum length", () => {
+  const eng = makeEngine([
+    N("anchor", "Anchor", { kind: "shapeCollision", x: 250, y: -220, width: 20, height: 20, bodyType: "static" }),
+    N("bob", "Bob", { kind: "circle", x: 350, y: -220, radius: 16, bodyType: "dynamic", collider: true, gravityScale: 1 }),
+  ], {
+    joints: [{ id: "j1", type: "distance", a: "anchor", b: "bob", aOff: { x: 0, y: 0 }, bOff: { x: 0, y: 0 }, restLength: 100 }],
+  });
+  eng.play(); step(eng, 150);
+  const d = Math.hypot(eng.getNode("bob").x - 250, eng.getNode("bob").y - -220);
+  approx(d, 100, 6, "pendulum distance stays ~100");
+  ok(eng.getNode("bob").y > -220, "bob swung downward");
+});
+
+test("joints API create/remove + angular API", () => {
+  const eng = makeEngine([
+    N("a", "A", { kind: "rect", x: -100, y: 0, bodyType: "static" }),
+    N("b", "B", { kind: "circle", x: 100, y: 0, radius: 20, bodyType: "dynamic", collider: true, gravityScale: 0 }),
+  ]);
+  const id = eng.createJoint({ type: "spring", a: "a", b: "b" });
+  ok(!!id && eng.scene.joints.length === 1, "createJoint returns id");
+  ok(eng.removeJoint(id) === true && eng.scene.joints.length === 0, "removeJoint works");
+  eng.scriptApi.setAngularVelocity("b", 180);
+  approx(eng.getNode("b").av, Math.PI, 0.01, "setAngularVelocity converts deg->rad");
+  approx(eng.scriptApi.getAngularVelocity("b"), 180, 0.5, "getAngularVelocity roundtrip");
+});
+
+test("one-way platform: land from above, pass from below", () => {
+  const eng = makeEngine([
+    N("plat", "Plat", { kind: "rect", x: 0, y: 80, width: 320, height: 16, bodyType: "static", oneWay: true, restitution: 0 }),
+    N("hero", "Hero", { kind: "circle", x: -120, y: -40, radius: 20, bodyType: "dynamic", collider: true, gravityScale: 1, restitution: 0 }),
+    N("riser", "Riser", { kind: "circle", x: 120, y: 150, radius: 20, vy: -400, bodyType: "dynamic", collider: true, gravityScale: 0 }),
+  ]);
+  eng.play(); step(eng, 120);
+  approx(eng.getNode("hero").y, 52, 2, "hero rests on one-way top (y=52)");
+  ok(eng.getNode("riser").y < 0, "riser passed upward through platform");
+});
+
+test("platformer behavior: walk right + jump", () => {
+  const eng = makeEngine([
+    N("plat", "Plat", { kind: "rect", x: 0, y: 80, width: 320, height: 16, bodyType: "static", oneWay: true, restitution: 0 }),
+    N("hero", "Hero", { kind: "circle", x: -120, y: 52, radius: 20, bodyType: "dynamic", collider: true, gravityScale: 1, restitution: 0, behaviors: ["platformer"], moveSpeed: 280, jumpForce: 620 }),
+  ]);
+  eng.play(); step(eng, 30);
+  const hero = eng.getNode("hero");
+  const x0 = hero.x;
+  eng.input.keysDown.add("ArrowRight");
+  step(eng, 30);
+  eng.input.keysDown.delete("ArrowRight");
+  ok(hero.x > x0 + 100, "hero walked right (" + (hero.x - x0).toFixed(0) + "px in 0.5s)");
+  eng.input.keysPressed.add(" ");
+  eng.update(1 / 60);
+  ok(hero.vy < -500, "jump sets vy ~ -620 (got " + hero.vy.toFixed(0) + ")");
+});
+
+test("particles: rect emitter bounds + lifecycle fields", () => {
+  const eng = makeEngine([
+    N("emit", "Emit", { kind: "particles", x: 0, y: 0, rate: 80, life: 2, speed: 0, spread: 0, gravity: 0, size: 3, sizeEnd: 9, color: "#ff0000", colorEnd: "#0000ff", emitShape: "rect", emitW: 120, emitH: 40 }),
+  ]);
+  eng.play(); step(eng, 30);
+  const parts = eng.getNode("emit")._parts || [];
+  ok(parts.length > 20, "particles spawned (" + parts.length + ")");
+  ok(parts.every((p) => Math.abs(p.x) <= 60.5 && Math.abs(p.y) <= 20.5), "all particles inside emit rect");
+  ok(parts.some((p) => p.size1 === 9), "particle carries sizeEnd");
+  ok(parts.some((p) => p.color1 === "#0000ff"), "particle carries colorEnd");
+});
+
+test("audio bus volume + crossfade plumbing", () => {
+  const eng = makeEngine([N("b", "Ball", { kind: "rect", x: 0, y: 0 })]);
+  eng.setBusVolume("music", 0.5);
+  approx(eng.getBusVolume("music"), 0.5, 0.001, "getBusVolume after set");
+  ok(eng.scene.audioMix?.music === 0.5, "bus volume stored in scene.audioMix");
+  ok(eng.crossfadeMusic("data:audio/wav;base64,AAAA", 200) === true, "crossfadeMusic starts");
+  eng.play(); step(eng, 30);
+  ok((eng._fades || []).length === 0, "fade completes without crash (no AudioContext in Node)");
+});
+
+test("lighting: lights found, radius positive, draw does not throw", () => {
+  const eng = makeEngine([
+    N("lamp", "Lamp", { kind: "light", x: 0, y: 0, radius: 220, intensity: 1, flicker: 0.1, color: "#ffd9a0" }),
+    N("b", "Ball", { kind: "rect", x: 0, y: 0 }),
+  ]);
+  eng._computeWorld();
+  ok(eng._lights().length === 1, "one light found");
+  ok(eng._lightRadiusPx(eng.getNode("lamp")) > 0, "light radius px > 0");
+  eng._drawLighting(eng.ctx);
+  ok(true, "_drawLighting runs on stub ctx");
+});
+
+test("serialize excludes runtime/sleep fields", () => {
+  const eng = makeEngine([
+    N("floor", "Floor", { kind: "rect", x: 0, y: 150, width: 400, height: 20, bodyType: "static", restitution: 0 }),
+    N("ball", "Ball", { kind: "circle", x: 0, y: 110, radius: 18, bodyType: "dynamic", collider: true, gravityScale: 1, restitution: 0 }),
+  ]);
+  eng.play(); step(eng, 180);
+  ok(eng.getNode("ball")._sleeping === true, "ball sleeping before serialize");
+  const json = eng.serialize();
+  ok(!json.includes("_sleeping") && !json.includes("_runtime"), "serialized JSON clean");
+  const parsed = JSON.parse(json);
+  ok(Array.isArray(parsed.nodes) && parsed.nodes.length === 2, "serialized nodes intact");
+});
+
+test("stack of boxes settles (iterations)", () => {
+  const eng = makeEngine([
+    N("floor", "Floor", { kind: "rect", x: 0, y: 150, width: 400, height: 20, bodyType: "static", restitution: 0 }),
+    N("b1", "B1", { kind: "rect", x: 0, y: 90, width: 50, height: 50, bodyType: "dynamic", collider: true, gravityScale: 1, restitution: 0 }),
+    N("b2", "B2", { kind: "rect", x: 2, y: 30, width: 50, height: 50, bodyType: "dynamic", collider: true, gravityScale: 1, restitution: 0 }),
+    N("b3", "B3", { kind: "rect", x: -2, y: -30, width: 50, height: 50, bodyType: "dynamic", collider: true, gravityScale: 1, restitution: 0 }),
+  ]);
+  eng.play(); step(eng, 240);
+  for (const id of ["b1", "b2", "b3"]) {
+    const b = eng.getNode(id);
+    ok(Number.isFinite(b.x) && Number.isFinite(b.y) && b.y < 140, id + " settled on stack, y=" + b.y.toFixed(1));
+    ok(Math.hypot(b.vx || 0, b.vy || 0) < 60, id + " speed low after settle");
+  }
+});
+
+console.log(`\n== Result: ${passed} passed, ${failed} failed ==`);
+if (failures.length) {
+  console.log("Failures:");
+  for (const f of failures) console.log(" -", f);
+}
+process.exit(failed ? 1 : 0);

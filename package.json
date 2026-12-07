@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "bridge": "node server.mjs"
+    "bridge": "node server.mjs",
+    "test": "node tests/run.mjs"
   },
   "dependencies": {
     "rete": "1.5.2"

@@ -15,6 +15,7 @@ let uiLayer = null;
 let fxGfx = null;
 let lightGfx = null;
 let glowGfx = null;
+let lightRT = null;
 let jointGfx = null;
 const BLENDS = { normal: "NORMAL", add: "ADD", multiply: "MULTIPLY", screen: "SCREEN", overlay: "OVERLAY" };
 let engineRef = null;
@@ -31,6 +32,16 @@ const DEG = Math.PI / 180;
 
 export function isPhaserAttached() {
   return !!game;
+}
+
+function hasWebGL() {
+  try {
+    const c = document.createElement("canvas");
+    const gl = c.getContext("webgl2") || c.getContext("webgl");
+    if (!gl) return false;
+    try { gl.getExtension("WEBGL_lose_context")?.loseContext(); } catch {}
+    return true;
+  } catch { return false; }
 }
 
 function loadPhaser() {
@@ -194,7 +205,7 @@ function drawNode(g, n) {
 
 function drawLightingAndJoints() {
   const eng = engineRef;
-  if (!eng || !lightGfx) return;
+  if (!eng) return;
   // Joints (world space, ve trong worldLayer)
   if (jointGfx) {
     jointGfx.clear();
@@ -212,34 +223,32 @@ function drawLightingAndJoints() {
       }
     }
   }
-  // Lighting overlay (screen space)
-  lightGfx.clear();
+  // Lighting overlay (screen space) bang RenderTexture: dien toi roi xoa vong sang.
   glowGfx.clear();
-  if (eng.scene?.lighting === false) return;
+  if (!lightRT) return;
+  if (eng.scene?.lighting === false) { lightRT.clear(); return; }
   const lights = (eng.nodes || []).filter((n) => n.kind === "light" && n.world && !n.template && n.visible !== false);
-  if (!lights.length) return;
   const w = eng.w, h = eng.h;
+  if (lightRT.width !== w || lightRT.height !== h) {
+    if (lightRT.resize) lightRT.resize(w, h);
+    else { lightRT.destroy(); lightRT = phScene.add.renderTexture(0, 0, w, h).setScrollFactor(0).setDepth(9500); }
+  }
+  lightRT.clear();
+  if (!lights.length) return;
   const darkness = Math.max(0, Math.min(0.98, eng.scene?.darkness ?? 0.82));
-  const holes = [];
+  if (lightRT.fill) lightRT.fill(0x000000, darkness);
   for (const n of lights) {
     const sx = w / 2 + eng.view.x + n.world.x * (eng.view.zoom || 1);
     const sy = h / 2 + eng.view.y + n.world.y * (eng.view.zoom || 1);
     const R = eng._lightRadiusPx ? eng._lightRadiusPx(n) : (n.radius || 180) * (eng.view.zoom || 1);
     const inten = Math.max(0, Math.min(1, n.intensity ?? 1));
-    void inten;
-    const pts = [];
-    for (let i = 0; i < 28; i++) {
-      const a = (i / 28) * Math.PI * 2;
-      pts.push({ x: sx + Math.cos(a) * R, y: sy + Math.sin(a) * R });
-    }
-    holes.push(pts);
+    if (lightRT.eraseCircle) lightRT.eraseCircle(sx, sy, R);
+    else lightRT.erase(phScene.make.graphics({ x: sx, y: sy }, false), 0, 0);
     const col = colorNum(n.color || "#ffd9a0");
     glowGfx.fillStyle(col, 0.05 * Math.max(0.2, inten)); glowGfx.fillCircle(sx, sy, R);
     glowGfx.fillStyle(col, 0.06 * Math.max(0.2, inten)); glowGfx.fillCircle(sx, sy, R * 0.6);
     glowGfx.fillStyle(col, 0.07 * Math.max(0.2, inten)); glowGfx.fillCircle(sx, sy, R * 0.32);
   }
-  lightGfx.fillStyle(0x000000, darkness);
-  lightGfx.fillPoints([{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }], true, holes);
 }
 
 function drawFrame() {
@@ -537,14 +546,14 @@ function onCreate() {
   fxGfx = phScene.add.graphics().setDepth(10000);
   jointGfx = phScene.add.graphics().setDepth(9000);
   worldLayer.add(jointGfx);
-  lightGfx = phScene.add.graphics().setDepth(9500).setScrollFactor(0);
+  lightRT = phScene.add.renderTexture(0, 0, engineRef?.w || 800, engineRef?.h || 600).setScrollFactor(0).setDepth(9500);
   glowGfx = phScene.add.graphics().setDepth(9600).setScrollFactor(0).setBlendMode("ADD");
 
   phScene.cameras.main.ignore(uiLayer);
   phScene.cameras.main.ignore(fxGfx);
   uiCam = phScene.cameras.add(0, 0, engineRef?.w || 800, engineRef?.h || 600);
   uiCam.ignore(worldLayer);
-  uiCam.ignore([lightGfx, glowGfx]);
+  uiCam.ignore([glowGfx, lightRT]);
   uiCam.setScroll(0, 0);
   try { uiCam.setBackgroundColor("rgba(0,0,0,0)"); } catch {}
   if (readyResolve) { readyResolve(); readyResolve = null; }
@@ -569,7 +578,9 @@ export async function attachPhaser(engine) {
 
   const readyPromise = new Promise((res) => { readyResolve = res; });
   game = new Phaser.Game({
-    type: Phaser.CANVAS,
+    // WebGL uu tien (nine-slice/lighting/blend da co parity), Canvas chi la du phong
+    // khi thiet bi khong co WebGL. (AUTO khong dung duoc trong custom environment.)
+    type: hasWebGL() ? Phaser.WEBGL : Phaser.CANVAS,
     canvas: phCanvas,
     width, height,
     banner: false,
@@ -592,6 +603,7 @@ export async function attachPhaser(engine) {
     worldChildren: worldLayer?.list?.length ?? -1,
     sceneActive: phScene?.sys?.isActive?.() ?? null,
     loopRunning: game?.loop?.running ?? null,
+    renderer: game?.renderer ? (game.renderer.gl ? "webgl" : "canvas") : null,
     hidden: document.hidden,
     cam: phScene ? { zoom: phScene.cameras.main.zoom, sx: phScene.cameras.main.scrollX, sy: phScene.cameras.main.scrollY } : null,
     canvas: phCanvas ? { w: phCanvas.width, h: phCanvas.height } : null,
@@ -617,7 +629,7 @@ export function detachPhaser() {
   nineTexCache.clear();
   if (game) { try { game.destroy(true); } catch {} }
   game = null; phScene = null; uiCam = null; worldLayer = null; uiLayer = null; fxGfx = null;
-  lightGfx = null; glowGfx = null; jointGfx = null;
+  lightGfx = null; glowGfx = null; jointGfx = null; lightRT = null;
   if (phCanvas) { phCanvas.remove(); phCanvas = null; }
   if (engineRef) {
     engineRef.phaserActive = false;
