@@ -372,6 +372,7 @@ export class Engine {
     this.fps = 0;
     this.view = { x: 0, y: 0, zoom: 1 };
     this.showGrid = true;
+    this.showGameFrame = true;
     this.phaserActive = false;
     this.camFollowId = null;
     this._cloneGhosts = new Map();
@@ -1323,6 +1324,28 @@ export class Engine {
         sy: nsy,
       };
     }
+  }
+
+  /** Khung man hinh game: vung nhin thay cua camera tai zoom game (chi o editor). */
+  _drawGameFrame() {
+    if (this.playing || this.showGameFrame === false) return;
+    const { ctx } = this;
+    this._computeWorld();
+    const cam = this.nodes.find((n) => n.kind === "camera2d" && !n.template && n.world);
+    const cx = cam ? cam.world.x : 0, cy = cam ? cam.world.y : 0;
+    const cz = cam ? (cam.zoom || 1) : 1;
+    const w = this.w / cz, h = this.h / cz;
+    const z = this.view.zoom || 1;
+    ctx.save();
+    ctx.strokeStyle = "rgba(215,232,255,.8)";
+    ctx.lineWidth = 1.75 / z;
+    ctx.strokeRect(cx - w / 2, cy - h / 2, w, h);
+    const s2 = Math.max(3, 7 / z);
+    ctx.beginPath();
+    ctx.moveTo(cx - s2, cy); ctx.lineTo(cx + s2, cy);
+    ctx.moveTo(cx, cy - s2); ctx.lineTo(cx, cy + s2);
+    ctx.stroke();
+    ctx.restore();
   }
 
   _drawGrid() {
@@ -3141,6 +3164,7 @@ export class Engine {
     ctx.translate(this.w / 2 + this.view.x + (this.camFx?.shakeX || 0), this.h / 2 + this.view.y + (this.camFx?.shakeY || 0));
     ctx.scale(this.view.zoom, this.view.zoom);
     if (this.showGrid) this._drawGrid();
+    this._drawGameFrame();
     const drawList = [...this.ordered].sort((a, b) => (a.z || 0) - (b.z || 0));
     // Culling: bo qua node ngoai khung nhin (tru node fixed vi ve theo toa do man hinh)
     const vz = this.view.zoom || 1;
@@ -3184,6 +3208,7 @@ export class Engine {
     ctx.translate(this.w / 2 + this.view.x + (this.camFx?.shakeX || 0), this.h / 2 + this.view.y + (this.camFx?.shakeY || 0));
     ctx.scale(this.view.zoom, this.view.zoom);
     if (this.showGrid) this._drawGrid();
+    this._drawGameFrame();
     if (!this.playing && this.selectedId) this._drawSelection(this.getNode(this.selectedId));
     if (!this.playing && this.dropTargetId && this.dropTargetId !== this.selectedId) this._drawSelection(this.getNode(this.dropTargetId), "#ffa94d");
     ctx.restore();

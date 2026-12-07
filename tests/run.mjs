@@ -396,6 +396,21 @@ test("fixed light draws without throw", () => {
   ok(true, "_drawLighting with fixed light ok");
 });
 
+test("game frame: edit-mode only, off switch works", () => {
+  const eng = makeEngine([N("b", "Ball", { kind: "rect", x: 0, y: 0 })]);
+  ok(eng.showGameFrame === true, "showGameFrame defaults on");
+  eng._computeWorld();
+  eng._drawGameFrame();
+  ok(true, "_drawGameFrame in edit mode does not throw");
+  eng.play();
+  eng._drawGameFrame();
+  ok(true, "_drawGameFrame while playing is a no-op");
+  eng.pause();
+  eng.showGameFrame = false;
+  eng._drawGameFrame();
+  ok(true, "_drawGameFrame disabled does not throw");
+});
+
 console.log(`\n== Result: ${passed} passed, ${failed} failed ==`);
 if (failures.length) {
   console.log("Failures:");

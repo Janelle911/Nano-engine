@@ -978,6 +978,12 @@ $("#btn-grid").addEventListener("click", (e) => {
   engine.showGrid = !engine.showGrid;
   e.currentTarget.classList.toggle("active", engine.showGrid);
 });
+$("#btn-gameframe")?.addEventListener("click", (e) => {
+  engine.showGameFrame = !(engine.showGameFrame !== false);
+  e.currentTarget.classList.toggle("active", engine.showGameFrame);
+  closeMenus();
+  if (!engine.playing) engine.render();
+});
 $("#btn-delete").addEventListener("click", () => {
   if (multiSel.size > 1) { deleteSelection(); return; }
   if (!engine.selectedId) return;
