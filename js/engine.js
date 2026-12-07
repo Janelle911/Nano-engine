@@ -776,6 +776,9 @@ export class Engine {
       }
     }
     this.scene.nodes = this.nodes.filter((n) => !doomed.has(n.id));
+    if (Array.isArray(this.scene.joints)) {
+      this.scene.joints = this.scene.joints.filter((j) => !doomed.has(j.a) && !doomed.has(j.b));
+    }
     for (const u of this.scene.ui || []) {
       if (u.anchorNode && doomed.has(u.anchorNode)) {
         delete u.anchorNode;
@@ -1752,8 +1755,9 @@ export class Engine {
     ctx.fillRect(0, 0, this.w, this.h);
     ctx.globalCompositeOperation = "destination-out";
     for (const n of lights) {
-      const sx = this.w / 2 + this.view.x + n.world.x * (this.view.zoom || 1);
-      const sy = this.h / 2 + this.view.y + n.world.y * (this.view.zoom || 1);
+      const fixedL = n.bodyType === "fixed";
+      const sx = fixedL ? (n.x || 0) : this.w / 2 + this.view.x + n.world.x * (this.view.zoom || 1);
+      const sy = fixedL ? (n.y || 0) : this.h / 2 + this.view.y + n.world.y * (this.view.zoom || 1);
       const R = this._lightRadiusPx(n);
       const inten = Math.max(0, Math.min(1, n.intensity ?? 1));
       const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, R);
@@ -1765,8 +1769,9 @@ export class Engine {
     }
     ctx.globalCompositeOperation = "lighter";
     for (const n of lights) {
-      const sx = this.w / 2 + this.view.x + n.world.x * (this.view.zoom || 1);
-      const sy = this.h / 2 + this.view.y + n.world.y * (this.view.zoom || 1);
+      const fixedL = n.bodyType === "fixed";
+      const sx = fixedL ? (n.x || 0) : this.w / 2 + this.view.x + n.world.x * (this.view.zoom || 1);
+      const sy = fixedL ? (n.y || 0) : this.h / 2 + this.view.y + n.world.y * (this.view.zoom || 1);
       const R = this._lightRadiusPx(n);
       const rgb = hexToRgb(n.color || "#ffd9a0") || [255, 217, 160];
       const inten = Math.max(0, Math.min(1, n.intensity ?? 1));

@@ -25,7 +25,14 @@ public class LocalServer {
     public LocalServer(AssetManager assets, File storageRoot) throws IOException {
         this.assets = assets;
         this.storageRoot = storageRoot;
-        this.socket = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"));
+        // Port co dinh de origin (http://127.0.0.1:<port>) on dinh giua cac lan mo app:
+        // localStorage (save game, cache editor, node LocalGet/Set) duoc tinh theo origin.
+        ServerSocket bound = null;
+        for (int port = 18080; port <= 18089 && bound == null; port++) {
+            try { bound = new ServerSocket(port, 8, InetAddress.getByName("127.0.0.1")); }
+            catch (IOException ignored) {}
+        }
+        this.socket = bound != null ? bound : new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"));
     }
 
     public int getPort() { return socket.getLocalPort(); }

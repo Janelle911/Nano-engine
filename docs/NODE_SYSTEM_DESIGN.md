@@ -1346,3 +1346,34 @@ Test tu dong (tests/run.mjs, chay bang Node thuan):
 - CI: .github/workflows/ci.yml chay `node tests/run.mjs` tren
   moi push/PR vao main (Node 20, khong can cai dependency).
 - Chay o may: cd game-engine-prototype && npm test
+
+## 83. Big update: ra soat toan dien + sua loi sau cac nhom 1-5 (2026-12-07)
+
+Loi tim duoc va da sua:
+- LocalServer dung port ngau nhien (ServerSocket(0)) moi lan mo
+  app -> origin thay doi -> localStorage mat sau moi lan tat app
+  (mat save-game cua game, cache editor, bien LocalGet/Set).
+  Sua: port co dinh 18080-18089 (fallback ephemeral neu deu ban).
+- pushUndo chup snapshot ca luc dang chay game -> khoa khi playing.
+- jointPick va child-mode (gan cha) van nhan cham luc dang chay
+  (jointPick nam truoc play-lock) -> guard !engine.playing ca hai;
+  bam Play se huy cac mode dang do.
+- removeNode khong don joints tham chieu node da xoa -> loc bo
+  (them test hoi quy).
+- Den fixed (bodyType fixed) truoc day dung toa do world trong
+  lop lighting -> dung toa do man hinh (n.x/n.y) o ca Canvas2D
+  lan Phaser.
+- Overlay multi-select lech vi tri sau pan/zoom vi chi ve lai khi
+  doi vung chon -> syncStatus ve lai khi dang chon nhieu.
+- Copy node khong mang theo script -> clipboard luu kem cac script
+  duoc tham chieu, paste nhap script con thieu vao scene dich.
+
+Kiem chung:
+- npm test: 78 passed (them test joints-cleanup + fixed light).
+- Browser: tao node qua Create + Ctrl+Z undo dung; node editor
+  them TweenTo/SaveGame duoc, panel bien hien; Home hien du
+  project; project mau choi binh thuong khong loi console.
+- Phaser WebGL multiply/add dung tung pixel tinh toan:
+  multiply (16,23,46) tren nen (32,36,46); add (96,100,110).
+- Build lai NanoEngine-debug.apk + template.apk (cod Java
+  LocalServer doi), apksigner OK ca hai.

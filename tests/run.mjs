@@ -372,6 +372,30 @@ test("stack of boxes settles (iterations)", () => {
   }
 });
 
+test("removeNode cleans joints referencing deleted node", () => {
+  const eng = makeEngine([
+    N("a", "A", { kind: "rect", x: -100, y: 0, bodyType: "static" }),
+    N("b", "B", { kind: "circle", x: 100, y: 0, radius: 20, bodyType: "dynamic", collider: true, gravityScale: 0 }),
+  ]);
+  const id = eng.createJoint({ type: "spring", a: "a", b: "b" });
+  ok(!!id && eng.scene.joints.length === 1, "joint created");
+  eng._index();
+  eng.removeNode("b");
+  ok((eng.scene.joints || []).length === 0, "joint removed with its node");
+  step(eng, 5);
+  ok(true, "update after joint cleanup does not throw");
+});
+
+test("fixed light draws without throw", () => {
+  const eng = makeEngine([
+    N("lamp", "Lamp", { kind: "light", x: 120, y: 90, radius: 200, intensity: 1, color: "#ffd9a0", bodyType: "fixed" }),
+  ]);
+  eng._computeWorld();
+  ok(eng._lights().length === 1, "fixed light found");
+  eng._drawLighting(eng.ctx);
+  ok(true, "_drawLighting with fixed light ok");
+});
+
 console.log(`\n== Result: ${passed} passed, ${failed} failed ==`);
 if (failures.length) {
   console.log("Failures:");

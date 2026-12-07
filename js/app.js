@@ -955,10 +955,19 @@ function syncStatus() {
   const pal = document.querySelector(".tool-palette");
   if (pal) pal.style.display = engine.playing ? "none" : "flex";
   $("#zoom-readout").textContent = Math.round(engine.view.zoom * 100) + "%";
+  if (multiSel.size > 1) updateMultiOverlay();
 }
 
 /* ---------------- Toolbar ---------------- */
-$("#btn-play").addEventListener("click", () => { engine.toggle(); syncStatus(); renderTree(); renderInspector(); });
+$("#btn-play").addEventListener("click", () => {
+  engine.toggle();
+  if (engine.playing) {
+    exitChildMode();
+    jointPick = null;
+    document.body.classList.remove("child-mode");
+  }
+  syncStatus(); renderTree(); renderInspector();
+});
 $("#btn-step").addEventListener("click", () => { engine.pause(); engine.step(); syncStatus(); renderTree(); });
 $("#btn-reset").addEventListener("click", () => { engine.reset(); syncStatus(); renderTree(); renderInspector(); });
 $("#btn-snap")?.addEventListener("click", (e) => {
@@ -1165,6 +1174,7 @@ $("#btn-open-script").addEventListener("click", () => {
 
 /* ---------------- Node clipboard + reparent helpers ---------------- */
 let clipboardData = null;
+let clipboardScripts = null;
 let clipboardRootParent = null;
 let clipboardRoots = [];
 
@@ -1218,6 +1228,10 @@ function collectSubtreeData(roots) {
 function copyRootsToClipboard(roots) {
   if (!roots?.length) return;
   clipboardData = collectSubtreeData(roots);
+  clipboardScripts = {};
+  for (const d of clipboardData) {
+    if (d.script && engine.scene.scripts?.[d.script]) clipboardScripts[d.script] = engine.scene.scripts[d.script];
+  }
   clipboardRoots = roots.map((r) => ({ id: r.id, parentId: r.parentId || null }));
   clipboardRootParent = roots[0].parentId || null;
 }
@@ -1263,6 +1277,14 @@ function instantiateData(data, rootsInfo, { offset = 28, select = true } = {}) {
 function pasteClipboard() {
   if (!clipboardData?.length) return null;
   pushUndo();
+  if (clipboardScripts && Object.keys(clipboardScripts).length) {
+    engine.scene.scripts = engine.scene.scripts || {};
+    let added = false;
+    for (const [nm, code] of Object.entries(clipboardScripts)) {
+      if (!(nm in engine.scene.scripts)) { engine.scene.scripts[nm] = code; added = true; }
+    }
+    if (added) engine.reloadScripts?.();
+  }
   const roots = clipboardRoots?.length ? clipboardRoots : [{ id: clipboardData[0].id, parentId: clipboardRootParent }];
   return instantiateData(clipboardData, roots, { offset: 28 })[0] || null;
 }
@@ -1488,7 +1510,7 @@ canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("pointerdown", (e) => {
   if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return;
   const p = localPoint(e);
-  if (jointPick) {
+  if (jointPick && !engine.playing) {
     pointers.set(e.pointerId, p);
     try { canvas.setPointerCapture(e.pointerId); } catch {}
     const hitJ = engine.pick(p.x, p.y);
@@ -1507,7 +1529,7 @@ canvas.addEventListener("pointerdown", (e) => {
     if (!engine.playing) engine.render();
     return;
   }
-  if (childModeSourceId) {
+  if (childModeSourceId && !engine.playing) {
     pointers.set(e.pointerId, p);
     try { canvas.setPointerCapture(e.pointerId); } catch {}
     childStart = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
@@ -3611,7 +3633,7 @@ const redoStack = [];
 let undoing = false;
 
 function pushUndo() {
-  if (undoing) return;
+  if (undoing || engine.playing) return;
   const snap = projectSnapshot();
   if (undoStack[undoStack.length - 1] === snap) return;
   undoStack.push(snap);

@@ -238,8 +238,9 @@ function drawLightingAndJoints() {
   const darkness = Math.max(0, Math.min(0.98, eng.scene?.darkness ?? 0.82));
   if (lightRT.fill) lightRT.fill(0x000000, darkness);
   for (const n of lights) {
-    const sx = w / 2 + eng.view.x + n.world.x * (eng.view.zoom || 1);
-    const sy = h / 2 + eng.view.y + n.world.y * (eng.view.zoom || 1);
+    const fixedL = n.bodyType === "fixed";
+    const sx = fixedL ? (n.x || 0) : w / 2 + eng.view.x + n.world.x * (eng.view.zoom || 1);
+    const sy = fixedL ? (n.y || 0) : h / 2 + eng.view.y + n.world.y * (eng.view.zoom || 1);
     const R = eng._lightRadiusPx ? eng._lightRadiusPx(n) : (n.radius || 180) * (eng.view.zoom || 1);
     const inten = Math.max(0, Math.min(1, n.intensity ?? 1));
     if (lightRT.eraseCircle) lightRT.eraseCircle(sx, sy, R);
