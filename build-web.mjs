@@ -80,8 +80,12 @@ function transformModule(src, modName) {
   return `__def("${modName}", function (exports, require) {\n${code}\n${tail}\n});`;
 }
 
-export function bundleRuntime(root) {
+export function bundleRuntime(root, includePhaser = true) {
   const defs = MODULES.map(([name, rel]) => {
+    if (name === "phaser-renderer" && !includePhaser) {
+      // Ban Native thuan Canvas: stub rong thay cho Phaser renderer that.
+      return '__def("phaser-renderer", function (exports, require) { exports.attachPhaser = async function () {}; exports.detachPhaser = function () {}; exports.isPhaserAttached = function () { return false; }; });';
+    }
     const file = path.join(root, rel);
     if (!fs.existsSync(file)) throw new Error("Thiếu runtime: " + rel);
     return transformModule(fs.readFileSync(file, "utf8"), name);
@@ -125,7 +129,9 @@ export async function buildWebGame({ root, projectId, onProgress = () => {} }) {
 
   const out = path.join(projectDir, "Game");
   fs.rmSync(out, { recursive: true, force: true });
-  fs.mkdirSync(path.join(out, "js", "vendor"), { recursive: true });
+  const isPhaser = scene?._meta?.mode === "phaser";
+  fs.mkdirSync(path.join(out, "js"), { recursive: true });
+  if (isPhaser) fs.mkdirSync(path.join(out, "js", "vendor"), { recursive: true });
   fs.mkdirSync(path.join(out, "assets"), { recursive: true });
   log("Đã tạo thư mục Game…", 10);
 
@@ -137,9 +143,11 @@ export async function buildWebGame({ root, projectId, onProgress = () => {} }) {
   log("Đã đóng gói scene…", 25);
 
   // Player shell + runtime bundle
-  fs.copyFileSync(path.join(root, "web-player", "index.html"), path.join(out, "index.html"));
-  fs.copyFileSync(path.join(root, "js", "vendor", "phaser.min.js"), path.join(out, "js", "vendor", "phaser.min.js"));
-  fs.writeFileSync(path.join(out, "js", "runtime.js"), bundleRuntime(root));
+  let indexText = fs.readFileSync(path.join(root, "web-player", "index.html"), "utf8");
+  if (!isPhaser) indexText = indexText.replace('<script src="./js/vendor/phaser.min.js"></script>\n', "");
+  fs.writeFileSync(path.join(out, "index.html"), indexText);
+  if (isPhaser) fs.copyFileSync(path.join(root, "js", "vendor", "phaser.min.js"), path.join(out, "js", "vendor", "phaser.min.js"));
+  fs.writeFileSync(path.join(out, "js", "runtime.js"), bundleRuntime(root, isPhaser));
   log("Đã bundle runtime…", 55);
 
   const assetsSrc = path.join(projectDir, "assets");

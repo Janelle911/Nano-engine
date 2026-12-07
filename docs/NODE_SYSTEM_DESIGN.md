@@ -1106,3 +1106,18 @@ from the original press point; starting a pinch cancels the long-press timer.
     bo qua phan tu co parentUI/anchorNode.
 - Kiem chung: TouchDown/Move/End ghi dung toa do + pointer id;
   keo/resize/can giua/phim mui ten dung trong UI editor.
+
+## 74. Web/APK theo mode: Native = Canvas, Phaser = Phaser (2026-12-07)
+
+- Build web: project native xuat Game/ Canvas thuan (runtime-native.js
+  voi stub Phaser rong, khong kem phaser.min.js, index.html khong load
+  Phaser); project phaser xuat ban day du Phaser nhu truoc.
+- bundleRuntime(root, includePhaser) trong build-web.mjs; tool
+  make-web-runtime.mjs sinh ca hai bundle; APK dong goi ca hai trong
+  assets/web-player.
+- Build web trong app (NativeBridge.buildWebJob) chon bundle + co ghi
+  phaser.min.js theo _meta.mode.
+- Build APK khong con chan mode nao (server/NativeBridge/Home deu mo).
+- Kiem chung: Game native 4 file khong Phaser, chay Canvas2D (pixel do
+  dung tam); Game phaser 5 file co Phaser, ve bang Phaser; APK build
+  thanh cong gom ca hai runtime.

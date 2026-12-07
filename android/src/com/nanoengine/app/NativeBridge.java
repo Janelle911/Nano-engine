@@ -431,6 +431,8 @@ public class NativeBridge {
 
         String text = new String(LocalServer.readAll(new FileInputStream(sceneFile)), "UTF-8");
         JSONObject scene = new JSONObject(text);
+        JSONObject meta = scene.optJSONObject("_meta");
+        boolean isPhaser = meta != null && "phaser".equals(meta.optString("mode"));
 
         webProgress(job, 10, "Chuẩn bị…");
 
@@ -441,9 +443,11 @@ public class NativeBridge {
         if (!assetsOut.mkdirs() && !assetsOut.isDirectory()) throw new IOException("Không tạo được thư mục Game");
         jsOut.mkdirs();
 
-        copyAsset("web-player/index.html", new File(out, "index.html"));
-        copyAsset("web-player/runtime.js", new File(new File(out, "js"), "runtime.js"));
-        copyAsset("js/vendor/phaser.min.js", new File(jsOut, "phaser.min.js"));
+        String indexHtml = new String(LocalServer.readAll(ctx.getAssets().open("web-player/index.html")), "UTF-8");
+        if (!isPhaser) indexHtml = indexHtml.replace("<script src=\"./js/vendor/phaser.min.js\"></script>\n", "");
+        writeText(new File(out, "index.html"), indexHtml);
+        copyAsset(isPhaser ? "web-player/runtime.js" : "web-player/runtime-native.js", new File(new File(out, "js"), "runtime.js"));
+        if (isPhaser) copyAsset("js/vendor/phaser.min.js", new File(jsOut, "phaser.min.js"));
         webProgress(job, 35, "Đã copy runtime");
 
         String rewritten = text.replace("/api/assets/" + projectId + "/", "./assets/");

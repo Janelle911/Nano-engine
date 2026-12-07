@@ -28,7 +28,7 @@ if command -v node >/dev/null 2>&1; then
 fi
 [ -f ../web-player/runtime.js ] || { echo "Thiếu web-player/runtime.js (cần Node để tạo)"; exit 1; }
 mkdir -p "$OUT/assets/web-player"
-cp ../web-player/index.html ../web-player/runtime.js "$OUT/assets/web-player/"
+cp ../web-player/index.html ../web-player/runtime.js ../web-player/runtime-native.js "$OUT/assets/web-player/"
 
 # 1b) Project mau -> assets (lan dau mo app se chep vao bo nho)
 for d in ../projects/sample-*/; do
