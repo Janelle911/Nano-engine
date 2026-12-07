@@ -2016,6 +2016,7 @@ export class Engine {
       const p = pLocal(e);
       const hit = this._uiHit(p.x, p.y);
       if (hit?.type !== "joystick") return;
+      this._panOverride = false; // cham lai joystick: camera tiep tuc follow
       this._joyPointers.set(e.pointerId, hit.id);
       this._joyUpdate(hit, p.x, p.y);
     });

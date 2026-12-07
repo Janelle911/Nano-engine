@@ -1121,3 +1121,14 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Kiem chung: Game native 4 file khong Phaser, chay Canvas2D (pixel do
   dung tam); Game phaser 5 file co Phaser, ve bang Phaser; APK build
   thanh cong gom ca hai runtime.
+
+## 75. Camera follow khong bi tat boi cham nhe ra ngoai joystick (2026-12-07)
+
+- Nguyen nhan: nhanh pan cua editor dat _panOverride=true o MOI su kien
+  pointermove khi dang Play, ke ca cham nhe 1-2px ra ngoai joystick.
+- Sua: chi dat override khi drag da vuot nguong moved (>3px); cham nhe
+  khong tat follow. Cham lai vao joystick (engine) tu dong xoa
+  _panOverride de follow tiep tuc. Keo pan co chu dich van tat follow
+  cho den lan cham joystick ke tiep (hoac Play/Pause).
+- Kiem chung: follow dang chay -> tap nhe ngoai joystick van follow;
+  keo pan 60px thi dung yen; cham lai joystick thi follow tiep.

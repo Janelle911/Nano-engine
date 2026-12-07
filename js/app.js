@@ -1119,7 +1119,7 @@ canvas.addEventListener("pointermove", (e) => {
     engine.render();
   } else {
     if (engine._camPreview) engine._camPreview = null;
-    if (engine.playing) engine._panOverride = true;
+    if (engine.playing && drag.moved) engine._panOverride = true;
     if (!(engine.playing && viewLocked)) {
       engine.view.x = drag.vx + dx;
       engine.view.y = drag.vy + dy;
