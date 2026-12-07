@@ -1183,3 +1183,19 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Kiem chung: bong dynamic khong tick Collider dung truoc tuong static
   x=60; body none di xuyen khong su kien; fixed van phat su kien nhung
   bong di xuyen; kinematic day thung den dung mep cua no (213.3).
+
+## 79. Chong xuyen tuong khi dich chuyen lien tuc (2026-12-07)
+
+- Nguyen nhan con sot: solver chi day ra khoi vung chong lan; neu moi
+  frame dich chuyen (SetX/SetPosition/Translate/script cong don) nhay
+  qua mep ben kia cua tuong mong thi khong con tiep xuc de day ra.
+- Sua: moi frame chup _prevWorld luc bat dau update; trong
+  _detectCollisions, voi node movable (dynamic ke ca qua ancestor,
+  hoac kinematic), quet raycast doan prev->current (bo qua sensor/fixed
+  theo dung nghia di xuyen cua chung). Neu da vuot qua be mat trong
+  frame nay thi keo node lai dung diem tiep xuc (hit + normal*extent).
+- _invMass nhan ke thua dynamic tu node cha (collider con cua parent
+  dynamic van duoc solver day).
+- Kiem chung: bong vx=3000 dung truoc tuong mong; script n.x += 30/frame
+  dung tai x=75 truoc tuong day 10px; none/fixed van di xuyen dung y nghia;
+  kinematic day thung khong doi.

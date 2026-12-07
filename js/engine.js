@@ -547,6 +547,7 @@ export class Engine {
       delete n._animTime;
       delete n._animPaused;
       delete n._burstDone;
+      delete n._prevWorld;
       n._parts = [];
       n._emit = 0;
     }
@@ -988,7 +989,7 @@ export class Engine {
   step(dt = 1 / 60) { this.update(dt); this.render(); }
 
   serialize() {
-    const clean = ({ _base, _init, parent, world, _vars, _animTime, _animPaused, _parts, _emit, _runtime, _tileCache, _editorHidden, _editorLocked, _burstDone, ...rest }) => rest;
+    const clean = ({ _base, _init, parent, world, _vars, _animTime, _animPaused, _parts, _emit, _runtime, _tileCache, _editorHidden, _editorLocked, _burstDone, _prevWorld, ...rest }) => rest;
     const cleanUI = ({ _runtime, ...rest }) => rest;
     return JSON.stringify({
       ...this.scene,
@@ -1026,6 +1027,9 @@ export class Engine {
 
   update(dt) {
     this.time += dt;
+    for (const n of this.nodes) {
+      if (n.world) n._prevWorld = { x: n.world.x, y: n.world.y };
+    }
     if (this.playing && !this._zoomOverride) this.view.zoom = this.getGameCameraZoom();
     const ctxObj = { dt, time: this.time, engine: this };
 
@@ -1063,7 +1067,7 @@ export class Engine {
         const len = Math.hypot(wdx, wdy);
         let f = 1, hit = null;
         if (len > 2 && n.bodyType !== "none") {
-          hit = this.raycast(w.x, w.y, w.x + wdx, w.y + wdy, { ignore: this._subtreeIds(n), mask: n.mask ?? 0xffff, skipSensors: true });
+          hit = this.raycast(w.x, w.y, w.x + wdx, w.y + wdy, { ignore: this._subtreeIds(n), mask: n.mask ?? 0xffff, skipSensors: true, skipFixed: true });
           if (hit) {
             const shape = this._colliderShape(n);
             const ext = shape ? this._shapeRadiusAlong(shape, wdx / len, wdy / len) : this._boundsRadius(n);
@@ -1816,7 +1820,23 @@ export class Engine {
   }
 
   _invMass(n) {
-    return this._bodyTypeOf(n) === "dynamic" ? 1 / (n.mass || 1) : 0;
+    if (this._bodyTypeOf(n) === "dynamic") return 1 / (n.mass || 1);
+    let p = n.parent;
+    while (p) {
+      if (this._bodyTypeOf(p) === "dynamic") return 1 / (n.mass || 1);
+      p = p.parent;
+    }
+    return 0;
+  }
+
+  _isMovable(n) {
+    if (this._invMass(n) > 0) return true;
+    let cur = n;
+    while (cur) {
+      if (this._bodyTypeOf(cur) === "kinematic") return true;
+      cur = cur.parent;
+    }
+    return false;
   }
 
   _colliderShape(n) {
@@ -1993,6 +2013,21 @@ export class Engine {
       if (n._base) { n._base.x += lx; n._base.y += ly; }
       if (n.world) { n.world.x += mx; n.world.y += my; }
     };
+    // Chong xuyen: neu node da vuot qua be mat trong frame nay (SetX/Translate/van toc lon),
+    // keo lai dung tai diem tiep xuc thay vi de solver day ra mep ben kia.
+    for (const n of cols) {
+      if (!n._prevWorld || !n.world || !this._isMovable(n)) continue;
+      const dx = n.world.x - n._prevWorld.x, dy = n.world.y - n._prevWorld.y;
+      const len = Math.hypot(dx, dy);
+      if (!(len > 0.5)) continue;
+      const hit = this.raycast(n._prevWorld.x, n._prevWorld.y, n.world.x, n.world.y, {
+        ignore: this._subtreeIds(n), mask: n.mask ?? 0xffff, skipSensors: true, skipFixed: true,
+      });
+      if (!hit || hit.node === n || hit.distance <= 0.001 || hit.distance >= len - 0.001) continue;
+      const shape = this._colliderShape(n);
+      const ext = shape ? this._shapeRadiusAlong(shape, dx / len, dy / len) : 0;
+      moveBy(n, (hit.x + hit.nx * ext) - n.world.x, (hit.y + hit.ny * ext) - n.world.y);
+    }
     for (const [key, pair] of cur) {
       const [aId, bId] = pair;
       const tile = tilePairs.get(key) || null;
@@ -2171,6 +2206,7 @@ export class Engine {
       const layer = n.layer ?? 0;
       if (opts.mask !== undefined && !((opts.mask >> layer) & 1)) continue;
       if (opts.skipSensors && this._isSensor(n)) continue;
+      if (opts.skipFixed && this._bodyTypeOf(n) === "fixed") continue;
       if (n.kind === "tilemap") {
         const sz = this._tilemapSize(n);
         if (!sz.cols || !sz.rows || !n.world || this._bodyTypeOf(n) === "none") continue;
