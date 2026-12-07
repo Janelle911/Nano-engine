@@ -427,6 +427,29 @@ test("screen fx: filter string + vignette/glow draw paths", () => {
   ok(true, "render with glow node no-throw");
 });
 
+test("sleeping wakes when its support is removed", () => {
+  const eng = makeEngine([
+    N("floor", "Floor", { kind: "rect", x: 0, y: 150, width: 400, height: 20, bodyType: "static", restitution: 0 }),
+    N("ball", "Ball", { kind: "circle", x: 0, y: 110, radius: 18, bodyType: "dynamic", collider: true, gravityScale: 1, restitution: 0 }),
+  ]);
+  eng.play(); step(eng, 180);
+  const ball = eng.getNode("ball");
+  ok(ball._sleeping === true, "ball asleep on floor");
+  const restY = ball.y;
+  eng.removeNode("floor");
+  step(eng, 30);
+  ok(ball._sleeping !== true, "ball woke after floor removed");
+  ok(ball.y > restY + 10, "ball falls after waking (y " + restY.toFixed(0) + " -> " + ball.y.toFixed(0) + ")");
+});
+
+test("screenfx values 0 are preserved", () => {
+  const eng = makeEngine([N("b", "Ball", { kind: "rect", x: 0, y: 0 })]);
+  eng.scene.screenFx = { brightness: 0, contrast: 0, saturate: 0 };
+  const fx = eng._screenFx();
+  ok(fx.brightness === 0 && fx.contrast === 0 && fx.saturate === 0, "zero fx values kept (not defaulted to 1)");
+  ok(eng._screenFxFilter().includes("brightness(0)"), "filter includes brightness(0)");
+});
+
 console.log(`\n== Result: ${passed} passed, ${failed} failed ==`);
 if (failures.length) {
   console.log("Failures:");

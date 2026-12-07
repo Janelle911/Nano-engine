@@ -941,6 +941,7 @@ function deleteScript() {
   delete engine.scene.scripts[name];
   for (const n of engine.nodes) if (n.script === name) delete n.script;
   engine.reloadScripts();
+  refreshScriptList("");
   $("#script-modal").classList.add("hidden");
   renderInspector();
   syncStatus();
@@ -978,13 +979,14 @@ $("#set-save")?.addEventListener("click", () => {
   sc.gravityY = parseFloat($("#set-gravity").value) || 0;
   const dk = parseFloat($("#set-darkness").value);
   sc.darkness = Number.isFinite(dk) ? Math.max(0, Math.min(0.98, dk)) : 0.82;
+  const numOr = (v, d) => { const n = parseFloat(v); return Number.isFinite(n) ? n : d; };
   const sfx = {
-    vignette: Math.max(0, Math.min(1, parseFloat($("#set-vignette").value) || 0)),
-    grayscale: Math.max(0, Math.min(1, parseFloat($("#set-gray").value) || 0)),
-    sepia: Math.max(0, Math.min(1, parseFloat($("#set-sepia").value) || 0)),
-    brightness: Math.max(0, Math.min(2, parseFloat($("#set-bright").value) || 1)),
-    contrast: Math.max(0, Math.min(2, parseFloat($("#set-contrast").value) || 1)),
-    saturate: Math.max(0, Math.min(2, parseFloat($("#set-saturate").value) || 1)),
+    vignette: Math.max(0, Math.min(1, numOr($("#set-vignette").value, 0))),
+    grayscale: Math.max(0, Math.min(1, numOr($("#set-gray").value, 0))),
+    sepia: Math.max(0, Math.min(1, numOr($("#set-sepia").value, 0))),
+    brightness: Math.max(0, Math.min(2, numOr($("#set-bright").value, 1))),
+    contrast: Math.max(0, Math.min(2, numOr($("#set-contrast").value, 1))),
+    saturate: Math.max(0, Math.min(2, numOr($("#set-saturate").value, 1))),
   };
   const sfxDefault = sfx.vignette === 0 && sfx.grayscale === 0 && sfx.sepia === 0 && sfx.brightness === 1 && sfx.contrast === 1 && sfx.saturate === 1;
   if (sfxDefault) delete sc.screenFx; else sc.screenFx = sfx;
@@ -3656,7 +3658,7 @@ window.addEventListener("keydown", (e) => {
   else if ((e.ctrlKey || e.metaKey) && k === "c") { if (engine.selected) copyNodeToClipboard(engine.selected); }
   else if ((e.ctrlKey || e.metaKey) && k === "a" && !e.shiftKey) {
     e.preventDefault();
-    setSelection(engine.nodes.filter((n) => n.world && !n._runtime && n.kind !== "screen").map((n) => n.id));
+    setSelection(engine.nodes.filter((n) => n.world && !n._runtime && !n.template && n.kind !== "screen").map((n) => n.id));
   }
   else if ((e.ctrlKey || e.metaKey) && k === "v") { e.preventDefault(); pasteClipboard(); }
   else if (e.code === "Space") { e.preventDefault(); engine.toggle(); syncStatus(); }

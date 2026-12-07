@@ -2294,7 +2294,11 @@ export class Engine {
   _updateSleeping(dt) {
     const contacts = this._contactIds || new Set();
     for (const n of this.nodes) {
-      if (n._runtime || n.template || n._sleeping || n.allowSleep === false) continue;
+      if (n._sleeping) {
+        if (!contacts.has(n.id)) this._wake(n); // mat diem tua (san bi xoa/truot ra) -> tinh day
+        continue;
+      }
+      if (n._runtime || n.template || n.allowSleep === false) continue;
       if (this._bodyTypeOf(n) !== "dynamic" && !n.dynamic) continue;
       if (n._dragging) continue;
       const speed = Math.hypot(n.vx || 0, n.vy || 0);

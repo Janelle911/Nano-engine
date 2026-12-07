@@ -1409,3 +1409,18 @@ Kiem chung bang pixel probe:
   brightness 0.25 -> (64,32,16); vignette goc (32,36,46)->(10,12,15);
   glow: sat ngoai mep (255,255,133) so voi nen (32,36,46) khi tat.
 - npm test: 87 passed (them test _screenFxFilter/vignette/glow).
+
+## 85. Tu debug: sua cac loi tim duoc khi ra soat (2026-12-07)
+
+- Settings FX: brightness/contrast/saturate = 0 bi `|| 1` doi thanh
+  1 khi luu -> dung numOr() giu nguyen 0 (test + kiem tren trinh duyet).
+- Vat dang ngu (sleeping) khong day khi san bi xoa/truot khoi duoi
+  chan -> _updateSleeping danh thuc ngay khi mat tiep xuc (test:
+  xoa san, bong roi xuong thay vi treo giua khong trung).
+- Ctrl+A chon ca node Template -> loai template khoi vung chon.
+- Xoa script khong lam moi thu vien trong Script editor -> goi
+  refreshScriptList() sau khi xoa.
+- Kiem chung pham vi rong: sample-ui-buttons chay khong loi console;
+  build web Native (4 file, khong phaser) vs Phaser (5 file, co
+  vendor/) dung chuan; doi ten project tren Home hoat dong
+  (API rename + render lai); npm test 92 passed.
