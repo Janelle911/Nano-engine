@@ -200,6 +200,24 @@ if (player) {
 
 Script thuộc về scene nên được lưu cùng project (Export JSON/ZIP cũng mang theo).
 
+## Tilemap
+
+Tilemap là node lưới ô: `tileset` (ảnh sheet), `tileW/tileH`, `cols/rows`, và
+`tiles` (mảng phẳng `rows*cols`: `0` = trống, số `>=1` = frame tileset bắt đầu
+từ 1, chuỗi = asset URL của ô đó). Gốc của tilemap là góc trên-trái.
+
+| Hàm | Kết quả |
+|---|---|
+| `api.getTile(mapId, cx, cy)` | Giá trị ô (0 nếu trống/ngoài vùng) |
+| `api.setTile(mapId, cx, cy, v)` | Đặt ô, trả `true` nếu thay đổi |
+| `api.isTileSolid(mapId, cx, cy)` | Ô có đặc hay không |
+
+Va chạm: đặt `solidTiles` (danh sách frame đặc, ví dụ `1,2`) hoặc tick
+`Solid all` trong Inspector. `OnCollisionEnter/Stay/Exit` vẫn chạy với
+target là node tilemap. `api.raycast` trúng tile đặc sẽ trả thêm
+`tile: {x, y}`. Trong biểu thức node input cũng có `tile(id, x, y)` và
+`solidTile(id, x, y)`.
+
 ## Touch cho sprite
 
 `OnTouchStart/OnTouchMove/OnTouchEnd` áp dụng cho **mọi node** bấm được (sprite,

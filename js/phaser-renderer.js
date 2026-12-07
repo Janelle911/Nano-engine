@@ -226,7 +226,23 @@ function drawFrame() {
     }
     const img = url ? eng._loadImage(url) : null;
     const key = img && img.complete && img.naturalWidth ? textureFor(url) : null;
-    if (key) {
+    if (n.kind === "tilemap") {
+      const cnv = eng._renderTilemapCanvas(n);
+      if (cnv) {
+        const tkey = "tilemap:" + n.id + ":" + eng._tileHash(n._tileCache?.key || "");
+        if (e._tileCnv !== cnv) {
+          if (e._tileTexKey && phScene.textures.exists(e._tileTexKey)) phScene.textures.remove(e._tileTexKey);
+          const tex = phScene.textures.createCanvas(tkey, cnv.width, cnv.height);
+          tex.getContext().drawImage(cnv, 0, 0);
+          tex.refresh();
+          e._tileTexKey = tkey;
+          e._tileCnv = cnv;
+        }
+        e.img.setVisible(true).setOrigin(0, 0).setTexture(tkey).setPosition(0, 0).setDisplaySize(cnv.width, cnv.height).setFlip(false, false);
+        if (e.nineImgs) for (const im of e.nineImgs) im.setVisible(false);
+      } else e.img.setVisible(false);
+    }
+    else if (key) {
       const dw = n.width || img.naturalWidth || 64;
       const dh = n.height || img.naturalHeight || 64;
       let usedNine = false;
@@ -270,6 +286,7 @@ function drawFrame() {
   }
   for (const [id, e] of nodeEntries) {
     if (seen.has(id)) continue;
+    if (e._tileTexKey && phScene.textures.exists(e._tileTexKey)) phScene.textures.remove(e._tileTexKey);
     e.container.destroy(); nodeEntries.delete(id);
   }
 

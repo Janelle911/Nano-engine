@@ -109,6 +109,18 @@ function paramFields(n) {
 /* ---------------- Scene tree ---------------- */
 const collapsedTree = new Set();
 
+const tilePaint = { active: false, erase: false, frame: 1, src: "" };
+let tilePainting = false;
+
+function paintTileAt(mapNode, e) {
+  const p = localPoint(e);
+  const w = engine.screenToWorld(p.x, p.y);
+  const cell = engine.cellFromWorld(mapNode, w.x, w.y);
+  if (!cell) return;
+  const v = tilePaint.erase ? 0 : (tilePaint.src ? tilePaint.src : tilePaint.frame);
+  if (engine.setTile(mapNode, cell.cx, cell.cy, v)) engine.render();
+}
+
 function renderTree() {
   const rows = [];
   const walk = (parentId, depth, hidden) => {
@@ -251,6 +263,19 @@ function renderInspector() {
       <div class="section">Geometry</div>
       ${field("Points (x,y;…)", "pointsText", (n.points || []).map((pt) => pt.join(",")).join("; "), "text")}
       ${field("Thickness", "thickness", n.thickness || 3, "number")}` : ""}
+    ${n.kind === "tilemap" ? `
+      <div class="section">Tilemap</div>
+      ${field("Tileset URL", "tileset", n.tileset || "", "text")}
+      <div class="grid2">${field("Tile W", "tileW", n.tileW || 32, "number")}${field("Tile H", "tileH", n.tileH || 32, "number")}</div>
+      <div class="grid2">${field("Cols", "cols", n.cols || 16, "number")}${field("Rows", "rows", n.rows || 12, "number")}</div>
+      ${field("Sheet cols (0 = tu dong)", "sheetCols", n.sheetCols || 0, "number")}
+      ${field("Solid all", "solidAll", !!n.solidAll, "checkbox")}
+      ${field("Solid tiles (phay)", "solidTilesText", (n.solidTiles || []).join(", "), "text")}
+      <div class="section">Son tile</div>
+      <button class="mini-btn" id="tm-paint-toggle">${tilePaint.active ? "■ Dang son — bam de tat" : "✎ Son tile"}</button>
+      <div class="grid2"><label class="field"><span>Brush frame</span><input id="tm-brush" type="number" value="${tilePaint.frame}"></label><label class="field check"><input type="checkbox" id="tm-erase" ${tilePaint.erase ? "checked" : ""}><span>Eraser</span></label></div>
+      <label class="field"><span>Brush asset URL</span><input id="tm-src" type="text" placeholder="trong = dung frame tileset" value="${esc(tilePaint.src || "")}"></label>
+      <div class="hint">Frame 1 = tile dau tien trong tileset. Bat Son tile roi keo tren viewport.</div>` : ""}
     ${n.kind === "particles" ? `
       <div class="section">Particles</div>
       <div class="grid2">
@@ -303,6 +328,9 @@ function renderInspector() {
         n.behaviors = n.behaviors || [];
         if (input.checked && !n.behaviors.includes(b)) n.behaviors.push(b);
         if (!input.checked) n.behaviors = n.behaviors.filter((x) => x !== b);
+      } else if (key === "solidTilesText") {
+        n.solidTiles = input.value.split(",").map((x) => x.trim()).filter(Boolean)
+          .map((x) => /^-?\d+$/.test(x) ? parseInt(x, 10) : x);
       } else if (key === "framesText") {
         n.frames = input.value.split(",").map((s) => s.trim()).filter(Boolean);
       } else if (key === "pointsText") {
@@ -322,6 +350,18 @@ function renderInspector() {
     input.addEventListener("input", applyField);
     input.addEventListener("change", applyField);
   });
+
+  const tmToggle = $("#tm-paint-toggle");
+  if (tmToggle) tmToggle.addEventListener("click", () => { tilePaint.active = !tilePaint.active; renderInspector(); });
+  const tmBrush = $("#tm-brush");
+  if (tmBrush) tmBrush.addEventListener("input", () => { tilePaint.frame = parseInt(tmBrush.value, 10) || 1; });
+  const tmErase = $("#tm-erase");
+  if (tmErase) tmErase.addEventListener("change", () => { tilePaint.erase = tmErase.checked; });
+  const tmSrc = $("#tm-src");
+  if (tmSrc) tmSrc.addEventListener("input", () => { tilePaint.src = tmSrc.value.trim(); });
+  const tmResize = () => { engine.resizeTilemap(n, n.cols, n.rows); engine.render(); };
+  document.querySelector('[data-key="cols"]')?.addEventListener("change", tmResize);
+  document.querySelector('[data-key="rows"]')?.addEventListener("change", tmResize);
 
   const pick = $("#pick-asset");
   if (pick) pick.addEventListener("click", () => {
@@ -530,6 +570,7 @@ const NODE_TYPES = [
   { id: "polygon", name: "Polygon2D", cat: "visual", icon: "i-polygon", desc: "Da giac tuy bien diem", defaults: { name: "Polygon2D", points: [[-30, 20], [0, -30], [30, 20]], color: "#6ee7ff" } },
   { id: "line", name: "Line2D", cat: "visual", icon: "i-line", desc: "Duong noi cac diem", defaults: { name: "Line2D", points: [[-40, 20], [0, -20], [40, 20]], thickness: 3, color: "#ffc766" } },
   { id: "particles", name: "Particles2D", cat: "visual", icon: "i-particles", desc: "Emitter hat co gravity", defaults: { name: "Particles2D", rate: 24, life: 1.4, speed: 70, spread: 70, gravity: 90, size: 3, color: "#ffd166" } },
+  { id: "tilemap", name: "Tilemap", cat: "visual", icon: "i-group", desc: "Luoi tile tu tileset hoac asset theo o", defaults: { name: "Tilemap", x: 0, y: 0, cols: 16, rows: 12, tileW: 32, tileH: 32, tileset: "", tiles: [], solidTiles: [] } },
   { id: "area", name: "Area2D", cat: "physics", icon: "i-area", desc: "Vung va cham (debug outline)", defaults: { name: "Area2D", shape: "rect", width: 80, height: 50, radius: 40, color: "#ffc766", opacity: 0.12 } },
   { id: "shapeCollision", name: "ShapeCollision", cat: "physics", icon: "i-area", desc: "Collider hinh hop (debug)", defaults: { name: "ShapeCollision", shape: "rect", width: 80, height: 50, color: "#ffc766", opacity: 0.12 } },
   { id: "circleCollision", name: "CircleCollision", cat: "physics", icon: "i-circle", desc: "Collider hinh tron (debug)", defaults: { name: "CircleCollision", shape: "circle", radius: 40, color: "#ffc766", opacity: 0.12 } },
@@ -870,6 +911,17 @@ canvas.addEventListener("pointerdown", (e) => {
     childStart = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
     return;
   }
+  if (tilePaint.active && !engine.playing) {
+    const sel = engine.selected;
+    if (sel?.kind === "tilemap") {
+      pushUndo();
+      pointers.set(e.pointerId, p);
+      try { canvas.setPointerCapture(e.pointerId); } catch {}
+      tilePainting = true;
+      paintTileAt(sel, e);
+      return;
+    }
+  }
   if (!engine.playing) pushUndo();
   if (engine._uiHit?.(p.x, p.y)?.type === "joystick") {
     pointers.set(e.pointerId, p);
@@ -938,6 +990,10 @@ canvas.addEventListener("pointermove", (e) => {
   if (!pointers.has(e.pointerId)) return;
   const p = localPoint(e);
   pointers.set(e.pointerId, p);
+  if (tilePainting && tilePaint.active && !engine.playing) {
+    const sel = engine.selected;
+    if (sel?.kind === "tilemap") { paintTileAt(sel, e); return; }
+  }
   if (pinch) { applyPinch(); return; }
   if (!drag) return;
 
@@ -985,6 +1041,7 @@ canvas.addEventListener("pointermove", (e) => {
 });
 
 function endPointer(e) {
+  tilePainting = false;
   clearLongPress();
   if (!pointers.has(e.pointerId)) return;
   pointers.delete(e.pointerId);

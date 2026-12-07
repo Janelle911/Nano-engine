@@ -1042,3 +1042,23 @@ from the original press point; starting a pinch cancels the long-press timer.
   bong roi dung tren san y=60; 2 thanh song song cach nhau 40px khong bi
   day va khong bao collision (truoc day vong bao bao cham gia);
   raycast vao tuong dist=280 nx=-1 dung.
+
+## 70. Tilemap editor + node/API doc tile (2026-12-06)
+
+- Node kind "tilemap" (Create Node > Tilemap): cols/rows, tileW/tileH,
+  tileset (sheet, sheetCols tu dong), tiles phang (0 trong, >=1 frame,
+  string = asset theo o), solidTiles / solidAll.
+- Render: canvas off argument cache theo tiles (Canvas2D ve thang; Phaser
+  dung lam CanvasTexture). Chua tai anh xong thi khong cache.
+  Map qua lon (>4096px mot chieu) ve truc tiep tung o trong khung nhin.
+  Edit mode ve luoi o.
+- Editor son tile: chon Tilemap -> Inspector > Son tile (brush frame /
+  eraser / brush asset URL) roi keo tren viewport; cellFromWorld chiu ca
+  rotation/scale/parent.
+- Va cham: cac o dac tham gia _detectCollisions (cap dynamic-tile, solver
+  nhu node tinh), raycast (tra tile {x,y}) va overlapCircle.
+- Node editor: GetTile / SetTile / GetTileSolid (nhom Tilemap); script API
+  getTile/setTile/isTileSolid; bieu thuc co tile()/solidTile().
+- Kiem chung: bong roi dung tren hang tile dac y=144; raycast trung tile
+  (0,2) dist dung; SetTile/GetTile qua graph; son/xoa bang chuot dung;
+  Phaser ve dung vi tri va bong dap dung tren tile.

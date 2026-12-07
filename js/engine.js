@@ -133,6 +133,9 @@ export function makeScriptApi(engine) {
       n.restitution = value;
       return true;
     },
+    getTile: (mapId, cx, cy) => engine?.getTile(api.getSprite(mapId), cx, cy) ?? 0,
+    setTile: (mapId, cx, cy, v) => engine?.setTile(api.getSprite(mapId), cx, cy, v) || false,
+    isTileSolid: (mapId, cx, cy) => engine?.isTileSolid(api.getSprite(mapId), cx, cy) || false,
     raycast: (x1, y1, x2, y2, opts) => engine?.raycast(x1, y1, x2, y2, opts) || null,
     overlap: (x, y, r) => engine?.overlapCircle(x, y, r) || [],
 
@@ -944,7 +947,7 @@ export class Engine {
   step(dt = 1 / 60) { this.update(dt); this.render(); }
 
   serialize() {
-    const clean = ({ _base, _init, parent, world, _vars, _animTime, _animPaused, _parts, _emit, _runtime, ...rest }) => rest;
+    const clean = ({ _base, _init, parent, world, _vars, _animTime, _animPaused, _parts, _emit, _runtime, _tileCache, ...rest }) => rest;
     const cleanUI = ({ _runtime, ...rest }) => rest;
     return JSON.stringify({
       ...this.scene,
@@ -972,6 +975,7 @@ export class Engine {
       let hit = false;
       if (n.kind === "circle" || n.kind === "ring") hit = Math.abs(Math.hypot(lx, ly) - (n.kind === "ring" ? n.radius || 40 : 0)) <= (n.kind === "ring" ? 12 : (n.radius || 40));
       else if (n.kind === "text") hit = Math.abs(lx) < (n.text || "").length * (n.fontSize || 22) * 0.3 && Math.abs(ly) < (n.fontSize || 22);
+      else if (n.kind === "tilemap") hit = lx >= 0 && ly >= 0 && lx <= (n.cols || 0) * (n.tileW || 32) && ly <= (n.rows || 0) * (n.tileH || 32);
       else if (n.kind === "ship") hit = Math.abs(lx) < 18 && Math.abs(ly) < 22;
       else hit = Math.abs(lx) <= (n.width || 80) / 2 && Math.abs(ly) <= (n.height || 80) / 2;
       if (hit) return n;
@@ -1233,6 +1237,32 @@ export class Engine {
       case "camera2d":
       case "audio":
         break;
+      case "tilemap": {
+        const cnv = this._renderTilemapCanvas(n);
+        if (cnv) {
+          ctx.drawImage(cnv, 0, 0);
+        } else {
+          const { cols, rows, csx, csy } = this._tilemapSize(n);
+          const z = this.view.zoom || 1;
+          for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) {
+            const v = (n.tiles || [])[cy * cols + cx];
+            if (!v) continue;
+            const c = this._tileWorldCenter(n, cx, cy);
+            if (Math.abs(c.x + this.view.x / z) > this.w / 2 / z + csx || Math.abs(c.y + this.view.y / z) > this.h / 2 / z + csy) continue;
+            this._drawTileCell(ctx, n, cx, cy, v);
+          }
+        }
+        if (!this.playing) {
+          const { cols, rows, csx, csy } = this._tilemapSize(n);
+          ctx.strokeStyle = "rgba(255,255,255,.10)";
+          ctx.lineWidth = 1 / (Math.abs(n.world?.s) || 1);
+          ctx.beginPath();
+          for (let cx = 1; cx < cols; cx++) { ctx.moveTo(cx * csx, 0); ctx.lineTo(cx * csx, rows * csy); }
+          for (let cy = 1; cy < rows; cy++) { ctx.moveTo(0, cy * csy); ctx.lineTo(cols * csx, cy * csy); }
+          ctx.stroke();
+        }
+        break;
+      }
       case "ship":
         drawShip(ctx, color, n);
         break;
@@ -1458,6 +1488,7 @@ export class Engine {
       case "sprite": case "animated": case "rect": return Math.hypot(n.width || 64, n.height || 64) / 2 * (n.world?.s || 1);
       case "ring": return r;
       case "ship": return 22 * (n.size || 1) * (n.world?.s || 1);
+      case "tilemap": return Math.hypot((n.cols || 0) * (n.tileW || 32), (n.rows || 0) * (n.tileH || 32)) * (n.world?.s || 1);
       case "polygon": return Math.max(10, ...(n.points || [[0, 30]]).map((pt) => Math.hypot(pt[0], pt[1]))) * (n.world?.s || 1);
       case "text": return (n.fontSize || 22) * 2 * (n.world?.s || 1);
       default: return 30 * (n.world?.s || 1);
@@ -1483,6 +1514,203 @@ export class Engine {
       cur = cur.parentId ? this.getNode(cur.parentId) : null;
     }
     return false;
+  }
+
+  _tilemapSize(n) {
+    return {
+      cols: Math.max(0, Math.floor(n?.cols || 0)),
+      rows: Math.max(0, Math.floor(n?.rows || 0)),
+      csx: Math.max(1, n?.tileW || 32),
+      csy: Math.max(1, n?.tileH || 32),
+    };
+  }
+
+  _ensureTiles(n) {
+    const { cols, rows } = this._tilemapSize(n);
+    if (!Array.isArray(n.tiles)) n.tiles = [];
+    while (n.tiles.length < cols * rows) n.tiles.push(0);
+    return n.tiles;
+  }
+
+  _resolveTilemap(ref) {
+    const n = (ref && typeof ref === "object")
+      ? ref
+      : this.getNode(ref) || (this.nodes || []).find((x) => x.name === ref);
+    return n && n.kind === "tilemap" ? n : null;
+  }
+
+  getTile(ref, cx, cy) {
+    const n = this._resolveTilemap(ref);
+    if (!n) return 0;
+    const { cols, rows } = this._tilemapSize(n);
+    cx = Math.floor(cx); cy = Math.floor(cy);
+    if (!(cx >= 0 && cy >= 0 && cx < cols && cy < rows)) return 0;
+    return (n.tiles || [])[cy * cols + cx] ?? 0;
+  }
+
+  setTile(ref, cx, cy, v) {
+    const n = this._resolveTilemap(ref);
+    if (!n) return false;
+    const { cols, rows } = this._tilemapSize(n);
+    cx = Math.floor(cx); cy = Math.floor(cy);
+    if (!(cx >= 0 && cy >= 0 && cx < cols && cy < rows)) return false;
+    this._ensureTiles(n);
+    const i = cy * cols + cx;
+    if (n.tiles[i] === v) return false;
+    n.tiles[i] = v;
+    delete n._tileCache;
+    return true;
+  }
+
+  isTileSolid(ref, cx, cy) {
+    const n = this._resolveTilemap(ref);
+    if (!n) return false;
+    const v = this.getTile(n, cx, cy);
+    if (v === 0 || v === null || v === undefined || v === "") return false;
+    if (n.solidAll) return true;
+    const list = n.solidTiles || [];
+    return list.some((x) => String(x) === String(v));
+  }
+
+  resizeTilemap(ref, cols, rows) {
+    const n = this._resolveTilemap(ref);
+    if (!n) return null;
+    cols = Math.max(1, Math.floor(cols) || 1);
+    rows = Math.max(1, Math.floor(rows) || 1);
+    const old = n.tiles || [];
+    const oc = this._tilemapSize(n).cols;
+    const next = new Array(cols * rows).fill(0);
+    for (let y = 0; y < Math.min(rows, this._tilemapSize(n).rows); y++) {
+      for (let x = 0; x < Math.min(cols, oc); x++) next[y * cols + x] = old[y * oc + x] ?? 0;
+    }
+    n.cols = cols; n.rows = rows; n.tiles = next;
+    delete n._tileCache;
+    return n;
+  }
+
+  toTilemapLocal(n, wx, wy) {
+    const w = n?.world;
+    if (!w) return null;
+    const r = (w.r || 0) * DEG, c = Math.cos(r), sn = Math.sin(r);
+    const sx = w.sx ?? w.s ?? 1, sy = w.sy ?? w.s ?? 1;
+    const dx = wx - w.x, dy = wy - w.y;
+    return { lx: (dx * c + dy * sn) / (sx || 1), ly: (-dx * sn + dy * c) / (sy || 1) };
+  }
+
+  _tileLocalToWorld(n, lx, ly) {
+    const w = n.world;
+    const r = (w.r || 0) * DEG, c = Math.cos(r), sn = Math.sin(r);
+    const sx = w.sx ?? w.s ?? 1, sy = w.sy ?? w.s ?? 1;
+    return { x: w.x + (lx * c - ly * sn) * sx, y: w.y + (lx * sn + ly * c) * sy };
+  }
+
+  cellFromWorld(ref, wx, wy) {
+    const n = this._resolveTilemap(ref);
+    if (!n) return null;
+    const loc = this.toTilemapLocal(n, wx, wy);
+    if (!loc) return null;
+    const { cols, rows, csx, csy } = this._tilemapSize(n);
+    const cx = Math.floor(loc.lx / csx), cy = Math.floor(loc.ly / csy);
+    return (cx >= 0 && cy >= 0 && cx < cols && cy < rows) ? { cx, cy } : null;
+  }
+
+  _tileWorldCenter(n, cx, cy) {
+    const { csx, csy } = this._tilemapSize(n);
+    return this._tileLocalToWorld(n, (cx + 0.5) * csx, (cy + 0.5) * csy);
+  }
+
+  _tileShape(n, cx, cy) {
+    const { csx, csy } = this._tilemapSize(n);
+    const c = this._tileWorldCenter(n, cx, cy);
+    const w = n.world;
+    return {
+      type: "obb", x: c.x, y: c.y, rot: (w.r || 0) * DEG,
+      hw: csx / 2 * Math.abs(w.sx ?? w.s ?? 1), hh: csy / 2 * Math.abs(w.sy ?? w.s ?? 1),
+    };
+  }
+
+  _tileHash(str) {
+    let h = 2166136261;
+    const s = String(str || "");
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0).toString(36);
+  }
+
+  _drawTileCell(ctx, n, cx, cy, v) {
+    const { csx, csy } = this._tilemapSize(n);
+    const dx = cx * csx, dy = cy * csy;
+    if (typeof v === "string") {
+      const img = this._loadImage(v);
+      if (img?.complete && img.naturalWidth) { ctx.drawImage(img, dx, dy, csx, csy); return; }
+      let h = 0;
+      for (const ch of v) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+      ctx.fillStyle = `hsl(${h % 360},45%,38%)`;
+      ctx.fillRect(dx, dy, csx, csy);
+      return;
+    }
+    const img = n.tileset ? this._loadImage(n.tileset) : null;
+    if (img?.complete && img.naturalWidth) {
+      const sheetCols = n.sheetCols > 0 ? n.sheetCols : Math.max(1, Math.floor(img.naturalWidth / csx));
+      const frame = Math.max(0, (v | 0) - 1);
+      const sx = (frame % sheetCols) * csx, sy = Math.floor(frame / sheetCols) * csy;
+      if (sx < img.naturalWidth && sy < img.naturalHeight) { ctx.drawImage(img, sx, sy, csx, csy, dx, dy, csx, csy); return; }
+    }
+    let h = ((v | 0) * 47) % 360;
+    if (h < 0) h += 360;
+    ctx.fillStyle = `hsl(${h},40%,32%)`;
+    ctx.fillRect(dx, dy, csx, csy);
+  }
+
+  _renderTilemapCanvas(n) {
+    const { cols, rows, csx, csy } = this._tilemapSize(n);
+    const W = cols * csx, H = rows * csy;
+    if (!W || !H || W > 4096 || H > 4096) return null;
+    this._ensureTiles(n);
+    const key = JSON.stringify([n.tileset || "", csx, csy, cols, rows, n.sheetCols || 0, n.tiles]);
+    if (n._tileCache && n._tileCache.key === key) return n._tileCache.canvas;
+    const cnv = document.createElement("canvas");
+    cnv.width = W; cnv.height = H;
+    const ctx = cnv.getContext("2d");
+    // Chua tai xong anh thi khong cache (tranh ket placeholder)
+    let cacheable = true;
+    if (n.tileset) {
+      const timg = this._loadImage(n.tileset);
+      if (!(timg?.complete && timg.naturalWidth)) cacheable = false;
+    }
+    for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) {
+      const v = n.tiles[cy * cols + cx];
+      if (!v) continue;
+      if (typeof v === "string") {
+        const ci = this._loadImage(v);
+        if (!(ci?.complete && ci.naturalWidth)) cacheable = false;
+      }
+      this._drawTileCell(ctx, n, cx, cy, v);
+    }
+    if (cacheable) n._tileCache = { key, canvas: cnv };
+    return cnv;
+  }
+
+  _rayVsObb(shape, ox, oy, dx, dy) {
+    const c = Math.cos(-shape.rot), sn = Math.sin(-shape.rot);
+    const rx = ox - shape.x, ry = oy - shape.y;
+    const lox = rx * c - ry * sn, loy = rx * sn + ry * c;
+    const ldx = dx * c - dy * sn, ldy = dx * sn + dy * c;
+    let tmin = -Infinity, tmax = Infinity, enterAxis = 0, enterSign = 1;
+    for (const [o, d, half, axis] of [[lox, ldx, shape.hw, 0], [loy, ldy, shape.hh, 1]]) {
+      if (Math.abs(d) < 1e-9) { if (o < -half || o > half) return null; continue; }
+      let t1 = (-half - o) / d, t2 = (half - o) / d;
+      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+      if (t1 > tmin) { tmin = t1; enterAxis = axis; enterSign = d > 0 ? -1 : 1; }
+      tmax = Math.min(tmax, t2);
+      if (tmin > tmax) return null;
+    }
+    if (tmax < 0) return null;
+    const dist = tmin >= 0 ? tmin : 0;
+    let lnx = 0, lny = 0;
+    if (dist > 0) { if (enterAxis === 0) lnx = enterSign; else lny = enterSign; }
+    else { lnx = -ldx; lny = -ldy; const ll = Math.hypot(lnx, lny) || 1; lnx /= ll; lny /= ll; }
+    const cc = Math.cos(shape.rot), ss = Math.sin(shape.rot);
+    return { dist, nx: lnx * cc - lny * ss, ny: lnx * ss + lny * cc };
   }
 
   _colliderShape(n) {
@@ -1616,6 +1844,40 @@ export class Engine {
       if ((order.get(a.id) ?? 0) > (order.get(b.id) ?? 0)) { const t = a; a = b; b = t; }
       cur.set(a.id + "|" + b.id, [a.id, b.id]);
     }
+    // Cap va cham voi tile dac cua tilemap
+    const tilePairs = new Map();
+    for (const mapNode of this.nodes) {
+      if (mapNode.kind !== "tilemap" || mapNode.template || !mapNode.world) continue;
+      const sz = this._tilemapSize(mapNode);
+      if (!sz.cols || !sz.rows) continue;
+      const corners = [[0, 0], [sz.cols * sz.csx, 0], [0, sz.rows * sz.csy], [sz.cols * sz.csx, sz.rows * sz.csy]]
+        .map(([lx, ly]) => this._tileLocalToWorld(mapNode, lx, ly));
+      const bb = {
+        minX: Math.min(...corners.map((c) => c.x)), minY: Math.min(...corners.map((c) => c.y)),
+        maxX: Math.max(...corners.map((c) => c.x)), maxY: Math.max(...corners.map((c) => c.y)),
+      };
+      for (const a of cols) {
+        if (a === mapNode || this._isAncestorOf(a, mapNode) || this._isAncestorOf(mapNode, a)) continue;
+        const la = a.layer ?? 0, lm = mapNode.layer ?? 0;
+        if (!(((a.mask ?? 0xffff) >> lm) & 1) || !(((mapNode.mask ?? 0xffff) >> la) & 1)) continue;
+        const ab = this._shapeAABB(shapes.get(a.id));
+        if (!ab || ab.maxX < bb.minX || ab.minX > bb.maxX || ab.maxY < bb.minY || ab.minY > bb.maxY) continue;
+        const lc = [[ab.minX, ab.minY], [ab.maxX, ab.minY], [ab.minX, ab.maxY], [ab.maxX, ab.maxY]]
+          .map(([x, y]) => this.toTilemapLocal(mapNode, x, y)).filter(Boolean);
+        if (!lc.length) continue;
+        const x0 = Math.max(0, Math.floor(Math.min(...lc.map((q) => q.lx)) / sz.csx));
+        const x1 = Math.min(sz.cols - 1, Math.floor(Math.max(...lc.map((q) => q.lx)) / sz.csx));
+        const y0 = Math.max(0, Math.floor(Math.min(...lc.map((q) => q.ly)) / sz.csy));
+        const y1 = Math.min(sz.rows - 1, Math.floor(Math.max(...lc.map((q) => q.ly)) / sz.csy));
+        for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+          if (!this.isTileSolid(mapNode, cx, cy)) continue;
+          if (!this._contactShape(shapes.get(a.id), this._tileShape(mapNode, cx, cy))) continue;
+          const key = a.id + "|" + mapNode.id + "#" + cx + "," + cy;
+          tilePairs.set(key, { map: mapNode, cx, cy });
+          cur.set(key, [a.id, mapNode.id]);
+        }
+      }
+    }
     // Solver: day tach theo khoi luong dao nguoc + impulse restitution/friction.
     const moveBy = (n, mx, my) => {
       const pw = n.parent?.world || { r: 0, s: 1 };
@@ -1625,15 +1887,17 @@ export class Engine {
       if (n._base) { n._base.x += lx; n._base.y += ly; }
       if (n.world) { n.world.x += mx; n.world.y += my; }
     };
-    for (const [aId, bId] of cur.values()) {
+    for (const [key, pair] of cur) {
+      const [aId, bId] = pair;
+      const tile = tilePairs.get(key) || null;
       const a = this.getNode(aId), b = this.getNode(bId);
       if (!a?.world || !b?.world) continue;
-      const contact = this._contactShape(this._colliderShape(a), this._colliderShape(b));
+      const contact = this._contactShape(this._colliderShape(a), tile ? this._tileShape(tile.map, tile.cx, tile.cy) : this._colliderShape(b));
       if (!contact) continue;
       const { nx, ny } = contact;
       const pen = Math.max(0, contact.depth - 0.01);
       const invA = (a.bodyType === "dynamic" || a.dynamic) ? 1 / (a.mass || 1) : 0;
-      const invB = (b.bodyType === "dynamic" || b.dynamic) ? 1 / (b.mass || 1) : 0;
+      const invB = tile ? 0 : (b.bodyType === "dynamic" || b.dynamic) ? 1 / (b.mass || 1) : 0;
       const invSum = invA + invB;
       if (!invSum) continue;
       moveBy(a, -nx * pen * (invA / invSum), -ny * pen * (invA / invSum));
@@ -1765,12 +2029,34 @@ export class Engine {
     const dirX = dx / len, dirY = dy / len;
     this._computeWorld();
     let best = null;
+    const consider = (hit) => {
+      if (!hit || hit.distance > len) return;
+      if (!best || hit.distance < best.distance) best = hit;
+    };
     for (const n of this.nodes) {
       if (n.template) continue;
-      if (!(n.kind === "area" || n.kind === "shapeCollision" || n.kind === "circleCollision" || n.collider === true)) continue;
       if (opts.ignore?.has?.(n.id)) continue;
       const layer = n.layer ?? 0;
       if (opts.mask !== undefined && !((opts.mask >> layer) & 1)) continue;
+      if (n.kind === "tilemap") {
+        const sz = this._tilemapSize(n);
+        if (!sz.cols || !sz.rows || !n.world) continue;
+        const l1 = this.toTilemapLocal(n, x1, y1), l2 = this.toTilemapLocal(n, x2, y2);
+        if (!l1 || !l2) continue;
+        const x0 = Math.max(0, Math.floor(Math.min(l1.lx, l2.lx) / sz.csx));
+        const x1c = Math.min(sz.cols - 1, Math.floor(Math.max(l1.lx, l2.lx) / sz.csx));
+        const y0 = Math.max(0, Math.floor(Math.min(l1.ly, l2.ly) / sz.csy));
+        const y1c = Math.min(sz.rows - 1, Math.floor(Math.max(l1.ly, l2.ly) / sz.csy));
+        for (let cy = y0; cy <= y1c; cy++) for (let cx = x0; cx <= x1c; cx++) {
+          if (!this.isTileSolid(n, cx, cy)) continue;
+          const hit = this._rayVsObb(this._tileShape(n, cx, cy), x1, y1, dirX, dirY);
+          if (hit && hit.dist <= len) {
+            consider({ node: n, tile: { x: cx, y: cy }, distance: hit.dist, x: x1 + dirX * hit.dist, y: y1 + dirY * hit.dist, nx: hit.nx, ny: hit.ny, normal: { x: hit.nx, y: hit.ny } });
+          }
+        }
+        continue;
+      }
+      if (!(n.kind === "area" || n.kind === "shapeCollision" || n.kind === "circleCollision" || n.collider === true)) continue;
       const shape = this._colliderShape(n);
       if (!shape) continue;
       let dist = null, hitNx = -dirX, hitNy = -dirY;
@@ -1790,32 +2076,11 @@ export class Engine {
           }
         }
       } else {
-        const c = Math.cos(-shape.rot), sn = Math.sin(-shape.rot);
-        const ox = x1 - shape.x, oy = y1 - shape.y;
-        const lox = ox * c - oy * sn, loy = ox * sn + oy * c;
-        const ldx = dirX * c - dirY * sn, ldy = dirX * sn + dirY * c;
-        let tmin = -Infinity, tmax = Infinity, enterAxis = 0, enterSign = 1, ok = true;
-        for (const [o, d, half, axis] of [[lox, ldx, shape.hw, 0], [loy, ldy, shape.hh, 1]]) {
-          if (Math.abs(d) < 1e-9) { if (o < -half || o > half) ok = false; continue; }
-          let t1 = (-half - o) / d, t2 = (half - o) / d;
-          if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
-          if (t1 > tmin) { tmin = t1; enterAxis = axis; enterSign = d > 0 ? -1 : 1; }
-          tmax = Math.min(tmax, t2);
-          if (tmin > tmax) ok = false;
-        }
-        if (ok && tmax >= 0) {
-          dist = tmin >= 0 ? tmin : 0;
-          let lnx = 0, lny = 0;
-          if (dist > 0) { if (enterAxis === 0) lnx = enterSign; else lny = enterSign; }
-          else { lnx = -ldx; lny = -ldy; const ll = Math.hypot(lnx, lny) || 1; lnx /= ll; lny /= ll; }
-          const cc = Math.cos(shape.rot), ss = Math.sin(shape.rot);
-          hitNx = lnx * cc - lny * ss; hitNy = lnx * ss + lny * cc;
-        }
+        const hit = this._rayVsObb(shape, x1, y1, dirX, dirY);
+        if (hit) { dist = hit.dist; hitNx = hit.nx; hitNy = hit.ny; }
       }
       if (dist === null || dist > len) continue;
-      if (!best || dist < best.distance) {
-        best = { node: n, distance: dist, x: x1 + dirX * dist, y: y1 + dirY * dist, nx: hitNx, ny: hitNy, normal: { x: hitNx, y: hitNy } };
-      }
+      consider({ node: n, distance: dist, x: x1 + dirX * dist, y: y1 + dirY * dist, nx: hitNx, ny: hitNy, normal: { x: hitNx, y: hitNy } });
     }
     return best;
   }
@@ -1823,11 +2088,25 @@ export class Engine {
   overlapCircle(x, y, radius, opts = {}) {
     this._computeWorld();
     return this.nodes.filter((n) => {
-      if (!(n.kind === "area" || n.kind === "shapeCollision" || n.kind === "circleCollision" || n.collider === true)) return false;
-      if (opts.ignore?.has?.(n.id) || !n.world) return false;
+      if (n.template || opts.ignore?.has?.(n.id) || !n.world) return false;
       const layer = n.layer ?? 0;
       if (opts.mask !== undefined && !((opts.mask >> layer) & 1)) return false;
-      if (n.template) return false;
+      if (n.kind === "tilemap") {
+        const sz = this._tilemapSize(n);
+        if (!sz.cols || !sz.rows) return false;
+        const lc = [[x - radius, y - radius], [x + radius, y - radius], [x - radius, y + radius], [x + radius, y + radius]]
+          .map(([wx, wy]) => this.toTilemapLocal(n, wx, wy)).filter(Boolean);
+        if (!lc.length) return false;
+        const x0 = Math.max(0, Math.floor(Math.min(...lc.map((q) => q.lx)) / sz.csx));
+        const x1 = Math.min(sz.cols - 1, Math.floor(Math.max(...lc.map((q) => q.lx)) / sz.csx));
+        const y0 = Math.max(0, Math.floor(Math.min(...lc.map((q) => q.ly)) / sz.csy));
+        const y1 = Math.min(sz.rows - 1, Math.floor(Math.max(...lc.map((q) => q.ly)) / sz.csy));
+        for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+          if (this.isTileSolid(n, cx, cy) && this._pointShapeDist(this._tileShape(n, cx, cy), x, y) <= radius) return true;
+        }
+        return false;
+      }
+      if (!(n.kind === "area" || n.kind === "shapeCollision" || n.kind === "circleCollision" || n.collider === true)) return false;
       const shape = this._colliderShape(n);
       return shape ? this._pointShapeDist(shape, x, y) <= radius : Math.hypot(n.world.x - x, n.world.y - y) <= radius + this._boundsRadius(n);
     });

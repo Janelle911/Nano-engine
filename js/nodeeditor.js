@@ -570,6 +570,7 @@ const NODE_LIBRARY = [
   { id: "async", name: "Async", color: "#ffa94d", nodes: ["FetchData", "TryCatch", "Then", "Assert", "GetFetchResult"] },
   { id: "spawn", name: "Spawn", color: "#ff8fa3", nodes: ["CloneSprite", "CloneSpriteTo", "DeleteSprite", "Follow"] },
   { id: "files", name: "Files (native)", color: "#8b9ab5", nodes: ["FileRead", "FileWrite", "FileExists", "FileDelete", "FileList"] },
+  { id: "tilemap", name: "Tilemap", color: "#8be9a9", nodes: ["GetTile", "SetTile", "GetTileSolid"] },
   { id: "debug", name: "Debug", color: "#7cf7c4", nodes: ["Output", "Print"] },
 ];
 const CATEGORY_OF = Object.fromEntries(NODE_LIBRARY.flatMap((g) => g.nodes.map((n) => [n, g.id])));
@@ -1049,6 +1050,34 @@ class GetVelocityComponent extends Component {
     node.addOutput(new Output("x", "X", socket));
     node.addOutput(new Output("y", "Y", socket));
     ensureInputState(node, "target", "gameobject");
+    return node;
+  }
+}
+
+class GetTileComponent extends Component {
+  constructor() { super("GetTile"); }
+  builder(node) {
+    node.addInput(new Input("target", "Tilemap", goSocket));
+    node.addInput(new Input("x", "X", socket));
+    node.addInput(new Input("y", "Y", socket));
+    ensureInputState(node, "target", "gameobject");
+    ensureInputState(node, "x", "number");
+    ensureInputState(node, "y", "number");
+    node.addOutput(new Output("out", "Value", anySocket));
+    return node;
+  }
+}
+
+class GetTileSolidComponent extends Component {
+  constructor() { super("GetTileSolid"); }
+  builder(node) {
+    node.addInput(new Input("target", "Tilemap", goSocket));
+    node.addInput(new Input("x", "X", socket));
+    node.addInput(new Input("y", "Y", socket));
+    ensureInputState(node, "target", "gameobject");
+    ensureInputState(node, "x", "number");
+    ensureInputState(node, "y", "number");
+    node.addOutput(new Output("out", "Solid", boolSocket));
     return node;
   }
 }
@@ -1982,6 +2011,8 @@ export function initNodeEditor(engine) {
   regComp(new (setAxisComponent("SetRotation", "value", "Rotation"))());
   regComp(new GetJoystickComponent());
   regComp(new GetJoystickAngleComponent());
+  regComp(new GetTileComponent());
+  regComp(new GetTileSolidComponent());
   regComp(new OnJoystickChangeComponent());
   regComp(new (audioExecComponent("PlaySound", (n) => {
     n.addInput(new Input("asset", "Asset", getSocket("string")));
@@ -1998,6 +2029,7 @@ export function initNodeEditor(engine) {
   regComp(new (audioExecComponent("SetPitch", (n) => { n.addInput(new Input("value", "Pitch", socket)); ensureInputState(n, "value", "number"); }))());
   regComp(new (physicsExecComponent("SetGravityScale", (n) => { n.addInput(new Input("scale", "Scale", socket)); ensureInputState(n, "scale", "number"); }))());
   regComp(new (physicsExecComponent("SetFriction", (n) => { n.addInput(new Input("friction", "Friction", socket)); ensureInputState(n, "friction", "number"); }))());
+  regComp(new (physicsExecComponent("SetTile", (n) => { n.addInput(new Input("x", "X", socket)); n.addInput(new Input("y", "Y", socket)); n.addInput(new Input("value", "Value", anySocket)); ensureInputState(n, "x", "number"); ensureInputState(n, "y", "number"); ensureInputState(n, "value", "any"); }))());
   regComp(new (physicsExecComponent("SetRestitution", (n) => { n.addInput(new Input("restitution", "Restitution", socket)); ensureInputState(n, "restitution", "number"); }))());
 }
 
@@ -2887,6 +2919,8 @@ function exprScope(node) {
     uiText: (id) => api?.uiText(id) ?? "",
     ui: (id) => api?.ui(id) || null,
     getUI: (name) => engineRef?.getUI(name) || null,
+    tile: (id, x, y) => engineRef?.getTile(engineRef?.nodes?.find((n) => n.id === id || n.name === id), x, y) ?? 0,
+    solidTile: (id, x, y) => (engineRef?.isTileSolid(engineRef?.nodes?.find((n) => n.id === id || n.name === id), x, y) ? 1 : 0),
     JoyX: jx,
     JoyY: jy,
     JoyDistance: Math.min(1, Math.hypot(jx, jy)),
@@ -3046,6 +3080,14 @@ function valueOf(node, outKey = "out", seen = new Set()) {
     const t = resolveInputOpt(node, "target", seen);
     const o = t && typeof t === "object" ? t : null;
     return o ? (o.name || o.id || "") : "";
+  }
+  if (node.name === "GetTile" || node.name === "GetTileSolid") {
+    const t = resolveInputOpt(node, "target", seen);
+    const o = t && typeof t === "object" ? t : graphOwner();
+    const cx = Math.floor(resolveInputOpt(node, "x", seen) ?? 0);
+    const cy = Math.floor(resolveInputOpt(node, "y", seen) ?? 0);
+    if (node.name === "GetTileSolid") return engineRef?.isTileSolid(o, cx, cy) || false;
+    return engineRef?.getTile(o, cx, cy) ?? 0;
   }
   if (node.name === "GetJoystick") {
     const u = uiById(node.data.uiId);
@@ -3577,6 +3619,7 @@ function executeExecNode(node, depth) {
     case "SetPitch": { const t = targetOf(node); const v = resolveInputOpt(node, "value", new Set()); if (t && v !== undefined) engineRef?.setAudioParam(t, { pitch: v }); runExecFrom(node, "execOut", depth); break; }
     case "SetGravityScale": { const t = targetOf(node); const v = resolveInputOpt(node, "scale", new Set()); if (t && v !== undefined) t.gravityScale = v; runExecFrom(node, "execOut", depth); break; }
     case "SetFriction": { const t = targetOf(node); const v = resolveInputOpt(node, "friction", new Set()); if (t && v !== undefined) t.friction = v; runExecFrom(node, "execOut", depth); break; }
+    case "SetTile": { const t = targetOf(node); if (t) engineRef?.setTile(t, Math.floor(resolveInputOpt(node, "x", new Set()) ?? 0), Math.floor(resolveInputOpt(node, "y", new Set()) ?? 0), resolveInputOpt(node, "value", new Set()) ?? 0); runExecFrom(node, "execOut", depth); break; }
     case "SetRestitution": { const t = targetOf(node); const v = resolveInputOpt(node, "restitution", new Set()); if (t && v !== undefined) t.restitution = v; runExecFrom(node, "execOut", depth); break; }
     case "If":
     case "ElseIf": {

@@ -23,7 +23,11 @@
       "thickness": 1.5,
       "color": "#2b3b5c",
       "opacity": 0.9,
-      "behaviors": []
+      "behaviors": [],
+      "scaleX": 1,
+      "scaleY": 1,
+      "vx": 0,
+      "vy": 0
     },
     {
       "id": "ring-2",
@@ -38,7 +42,11 @@
       "thickness": 1.5,
       "color": "#22304a",
       "opacity": 0.9,
-      "behaviors": []
+      "behaviors": [],
+      "scaleX": 1,
+      "scaleY": 1,
+      "vx": 0,
+      "vy": 0
     },
     {
       "id": "sun",
@@ -55,7 +63,11 @@
         "pulse"
       ],
       "pulseSpeed": 2,
-      "pulseAmount": 0.06
+      "pulseAmount": 0.06,
+      "scaleX": 1,
+      "scaleY": 1,
+      "vx": 0,
+      "vy": 0
     },
     {
       "id": "planet-a",
@@ -73,7 +85,11 @@
       ],
       "orbitRadius": 170,
       "orbitSpeed": 0.55,
-      "phase": 0.4
+      "phase": 0.4,
+      "scaleX": 1,
+      "scaleY": 1,
+      "vx": 0,
+      "vy": 0
     },
     {
       "id": "moon",
@@ -92,7 +108,11 @@
       ],
       "bobSpeed": 3,
       "bobAmount": 10,
-      "phase": 0
+      "phase": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "vx": 0,
+      "vy": 0
     },
     {
       "id": "planet-b",
@@ -110,7 +130,11 @@
       ],
       "orbitRadius": 260,
       "orbitSpeed": -0.34,
-      "phase": 1.8
+      "phase": 1.8,
+      "scaleX": 1,
+      "scaleY": 1,
+      "vx": 0,
+      "vy": 0
     },
     {
       "id": "ast-1",
@@ -129,7 +153,11 @@
         "drift"
       ],
       "driftSpeed": 34,
-      "driftMax": 560
+      "driftMax": 560,
+      "scaleX": 1,
+      "scaleY": 1,
+      "vx": 0,
+      "vy": 0
     },
     {
       "id": "ast-2",
@@ -148,7 +176,11 @@
         "drift"
       ],
       "driftSpeed": 52,
-      "driftMax": 560
+      "driftMax": 560,
+      "scaleX": 0.8,
+      "scaleY": 0.8,
+      "vx": 0,
+      "vy": 0
     },
     {
       "id": "ast-3",
@@ -169,7 +201,11 @@
       ],
       "driftSpeed": 22,
       "driftMax": 560,
-      "spinSpeed": 12
+      "spinSpeed": 12,
+      "scaleX": 1.1,
+      "scaleY": 1.1,
+      "vx": 0,
+      "vy": 0
     },
     {
       "id": "player",
@@ -188,7 +224,11 @@
       ],
       "bobSpeed": 2.4,
       "bobAmount": 7,
-      "phase": 0
+      "phase": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "vx": 0,
+      "vy": 0
     },
     {
       "id": "drone",
@@ -202,7 +242,11 @@
       "size": 0.9,
       "color": "#ffd166",
       "script": "wander",
-      "behaviors": []
+      "behaviors": [],
+      "scaleX": 1,
+      "scaleY": 1,
+      "vx": 0,
+      "vy": 0
     },
     {
       "id": "sprite-demo",
@@ -222,7 +266,11 @@
       ],
       "bobSpeed": 1.6,
       "bobAmount": 12,
-      "phase": 1
+      "phase": 1,
+      "scaleX": 1,
+      "scaleY": 1,
+      "vx": 0,
+      "vy": 0
     },
     {
       "id": "anim-demo",
@@ -241,7 +289,11 @@
       "behaviors": [
         "spin"
       ],
-      "spinSpeed": 18
+      "spinSpeed": 18,
+      "scaleX": 1,
+      "scaleY": 1,
+      "vx": 0,
+      "vy": 0
     },
     {
       "id": "trail",
@@ -259,7 +311,11 @@
       "gravity": 25,
       "size": 3,
       "color": "#ffd166",
-      "behaviors": []
+      "behaviors": [],
+      "scaleX": 1,
+      "scaleY": 1,
+      "vx": 0,
+      "vy": 0
     },
     {
       "id": "hud-title",
@@ -272,7 +328,12 @@
       "text": "NANOENGINE  //  ORBIT DEMO",
       "fontSize": 13,
       "color": "#7cf7c4",
-      "behaviors": []
+      "behaviors": [],
+      "scaleX": 1,
+      "scaleY": 1,
+      "rotation": 0,
+      "vx": 0,
+      "vy": 0
     },
     {
       "id": "hud-help",
@@ -288,7 +349,12 @@
       "fontSize": 12,
       "color": "#6b7893",
       "opacity": 0.9,
-      "behaviors": []
+      "behaviors": [],
+      "scaleX": 1,
+      "scaleY": 1,
+      "rotation": 0,
+      "vx": 0,
+      "vy": 0
     }
   ],
   "_uis": [
@@ -331,7 +397,11 @@
             "thickness": 1.5,
             "color": "#2b3b5c",
             "opacity": 0.9,
-            "behaviors": []
+            "behaviors": [],
+            "scaleX": 1,
+            "scaleY": 1,
+            "vx": 0,
+            "vy": 0
           },
           {
             "id": "ring-2",
@@ -346,7 +416,11 @@
             "thickness": 1.5,
             "color": "#22304a",
             "opacity": 0.9,
-            "behaviors": []
+            "behaviors": [],
+            "scaleX": 1,
+            "scaleY": 1,
+            "vx": 0,
+            "vy": 0
           },
           {
             "id": "sun",
@@ -363,7 +437,11 @@
               "pulse"
             ],
             "pulseSpeed": 2,
-            "pulseAmount": 0.06
+            "pulseAmount": 0.06,
+            "scaleX": 1,
+            "scaleY": 1,
+            "vx": 0,
+            "vy": 0
           },
           {
             "id": "planet-a",
@@ -381,7 +459,11 @@
             ],
             "orbitRadius": 170,
             "orbitSpeed": 0.55,
-            "phase": 0.4
+            "phase": 0.4,
+            "scaleX": 1,
+            "scaleY": 1,
+            "vx": 0,
+            "vy": 0
           },
           {
             "id": "moon",
@@ -400,7 +482,11 @@
             ],
             "bobSpeed": 3,
             "bobAmount": 10,
-            "phase": 0
+            "phase": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "vx": 0,
+            "vy": 0
           },
           {
             "id": "planet-b",
@@ -418,7 +504,11 @@
             ],
             "orbitRadius": 260,
             "orbitSpeed": -0.34,
-            "phase": 1.8
+            "phase": 1.8,
+            "scaleX": 1,
+            "scaleY": 1,
+            "vx": 0,
+            "vy": 0
           },
           {
             "id": "ast-1",
@@ -437,7 +527,11 @@
               "drift"
             ],
             "driftSpeed": 34,
-            "driftMax": 560
+            "driftMax": 560,
+            "scaleX": 1,
+            "scaleY": 1,
+            "vx": 0,
+            "vy": 0
           },
           {
             "id": "ast-2",
@@ -456,7 +550,11 @@
               "drift"
             ],
             "driftSpeed": 52,
-            "driftMax": 560
+            "driftMax": 560,
+            "scaleX": 0.8,
+            "scaleY": 0.8,
+            "vx": 0,
+            "vy": 0
           },
           {
             "id": "ast-3",
@@ -477,7 +575,11 @@
             ],
             "driftSpeed": 22,
             "driftMax": 560,
-            "spinSpeed": 12
+            "spinSpeed": 12,
+            "scaleX": 1.1,
+            "scaleY": 1.1,
+            "vx": 0,
+            "vy": 0
           },
           {
             "id": "player",
@@ -496,7 +598,11 @@
             ],
             "bobSpeed": 2.4,
             "bobAmount": 7,
-            "phase": 0
+            "phase": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "vx": 0,
+            "vy": 0
           },
           {
             "id": "drone",
@@ -510,7 +616,11 @@
             "size": 0.9,
             "color": "#ffd166",
             "script": "wander",
-            "behaviors": []
+            "behaviors": [],
+            "scaleX": 1,
+            "scaleY": 1,
+            "vx": 0,
+            "vy": 0
           },
           {
             "id": "sprite-demo",
@@ -530,7 +640,11 @@
             ],
             "bobSpeed": 1.6,
             "bobAmount": 12,
-            "phase": 1
+            "phase": 1,
+            "scaleX": 1,
+            "scaleY": 1,
+            "vx": 0,
+            "vy": 0
           },
           {
             "id": "anim-demo",
@@ -549,7 +663,11 @@
             "behaviors": [
               "spin"
             ],
-            "spinSpeed": 18
+            "spinSpeed": 18,
+            "scaleX": 1,
+            "scaleY": 1,
+            "vx": 0,
+            "vy": 0
           },
           {
             "id": "trail",
@@ -567,7 +685,11 @@
             "gravity": 25,
             "size": 3,
             "color": "#ffd166",
-            "behaviors": []
+            "behaviors": [],
+            "scaleX": 1,
+            "scaleY": 1,
+            "vx": 0,
+            "vy": 0
           },
           {
             "id": "hud-title",
@@ -580,7 +702,12 @@
             "text": "NANOENGINE  //  ORBIT DEMO",
             "fontSize": 13,
             "color": "#7cf7c4",
-            "behaviors": []
+            "behaviors": [],
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "vx": 0,
+            "vy": 0
           },
           {
             "id": "hud-help",
@@ -596,7 +723,12 @@
             "fontSize": 12,
             "color": "#6b7893",
             "opacity": 0.9,
-            "behaviors": []
+            "behaviors": [],
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "vx": 0,
+            "vy": 0
           }
         ],
         "_uis": [
