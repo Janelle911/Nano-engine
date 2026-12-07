@@ -230,7 +230,7 @@ button,input,textarea,select{font:inherit;color:inherit}
 .fullscreen-game .viewport-tip,.fullscreen-game .zoom-readout,.fullscreen-game .view-frame,
 .ui-mode .topbar,.ui-mode .panel,.ui-mode .bottom-bars,.ui-mode .statusbar,
 .ui-mode .viewport-tip,.ui-mode .zoom-readout,.ui-mode .view-frame{display:none!important}
-.fullscreen-game .workspace,.ui-mode .workspace{padding:0;gap:0}
+.fullscreen-game .workspace,.ui-mode .workspace{padding:0;gap:0;top:0;bottom:0;left:0;right:0}
 .fullscreen-game .viewport,.ui-mode .viewport{border:0;border-radius:0}
 .fullscreen-game #float-exit,.ui-mode #float-ui{display:grid!important}
 #float-ui{bottom:130px}
