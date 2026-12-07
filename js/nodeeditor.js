@@ -526,6 +526,14 @@ export function joystickEvent(id, x, y) {
 
 export function resetGraphRuntime() {
   runnersSynced = false;
+  for (const n of editor?.nodes || []) {
+    if (n.name === "StartRepeat") { delete n._loopActive; delete n._loopJump; delete n._lastPass; }
+  }
+  for (const r of extraRunners.values()) {
+    for (const n of r.editor.nodes) {
+      if (n.name === "StartRepeat") { delete n._loopActive; delete n._loopJump; delete n._lastPass; }
+    }
+  }
   for (const r of extraRunners.values()) {
     r.state.startedIds.clear(); r.state.pendingExec.length = 0; r.state.animLastFrame.clear();
   }
@@ -563,7 +571,7 @@ function resolveObjectRef(ref) {
 /** Thu muc node theo group — chi liet ke node da co component that */
 const NODE_LIBRARY = [
   { id: "events", name: "Events", color: "#e8edf7", nodes: ["OnStart", "OnUpdate"] },
-  { id: "flow", name: "Flow", color: "#ffffff", nodes: ["Branch", "If", "ElseIf", "Sequence", "Delay", "Timer", "ForLoop", "WhileLoop", "ForEach", "ForIn", "Break", "Continue", "GetLoopIndex"] },
+  { id: "flow", name: "Flow", color: "#ffffff", nodes: ["Branch", "If", "ElseIf", "Sequence", "Delay", "Timer", "StartRepeat", "EndRepeat", "ForLoop", "WhileLoop", "ForEach", "ForIn", "Break", "Continue", "GetLoopIndex"] },
   { id: "logic", name: "Logic", color: "#ffc766", nodes: ["And", "Or", "Not", "Equals", "NotEqual", "GreaterThan", "LessThan"] },
   { id: "data", name: "Data", color: "#ffc766", nodes: ["Number", "Boolean"] },
   { id: "variables", name: "Variables", color: "#ffd166", nodes: ["GetVariable", "SetVariable"] },
@@ -778,6 +786,30 @@ class DelayComponent extends Component {
     node.addInput(new Input("seconds", "Seconds", socket));
     node.addOutput(new Output("execOut", "", execSocket));
     ensureInputState(node, "seconds", "number");
+    return node;
+  }
+}
+
+class StartRepeatComponent extends Component {
+  constructor() { super("StartRepeat"); }
+  builder(node) {
+    node.data.loopName = node.data.loopName ?? "loop1";
+    node.addInput(new Input("execIn", "", execSocket));
+    node.addInput(new Input("timer", "Timer (ms)", socket));
+    ensureInputState(node, "timer", "number");
+    node.addOutput(new Output("execOut", "", execSocket));
+    return node;
+  }
+}
+
+class EndRepeatComponent extends Component {
+  constructor() { super("EndRepeat"); }
+  builder(node) {
+    node.data.loopName = node.data.loopName ?? "loop1";
+    node.addInput(new Input("execIn", "", execSocket));
+    node.addInput(new Input("timer", "Timer (ms)", socket));
+    ensureInputState(node, "timer", "number");
+    node.addOutput(new Output("execOut", "", execSocket));
     return node;
   }
 }
@@ -1867,6 +1899,8 @@ export function initNodeEditor(engine) {
   regComp(new SequenceComponent());
   regComp(new DelayComponent());
   regComp(new TimerComponent());
+  regComp(new StartRepeatComponent());
+  regComp(new EndRepeatComponent());
   regComp(new SetPositionComponent());
   regComp(new TranslateComponent());
   regComp(new DeltaTimeComponent());
@@ -2668,6 +2702,7 @@ function render() {
       IsKeyDown: ["keyName"], IsKeyPressed: ["keyName"], IsKeyReleased: ["keyName"],
       GetAxis: ["negKey", "posKey"],
       GetInputVector: ["negX", "posX", "negY", "posY"],
+      StartRepeat: ["loopName"], EndRepeat: ["loopName"],
     };
     if (node.name === "Operator") {
       const oSel = document.createElement("select");
@@ -3488,6 +3523,38 @@ function executeExecNode(node, depth) {
       pendingExec.push({ nodeId: node.id, at: timeState.time + sec });
       break;
     }
+    case "StartRepeat": {
+      if (node._loopJump) {
+        node._loopJump = false;
+        node._loopActive = true;
+        node._lastPass = timeState.time;
+        runExecFrom(node, "execOut", depth);
+        break;
+      }
+      if (node._loopActive) break;
+      const rawMs = resolveInputOpt(node, "timer", new Set());
+      const throttle = rawMs === undefined ? 0 : Math.max(0, Number(rawMs) || 0) / 1000;
+      if (node._lastPass !== undefined && timeState.time - node._lastPass < throttle) break;
+      node._loopActive = true;
+      node._lastPass = timeState.time;
+      runExecFrom(node, "execOut", depth);
+      break;
+    }
+    case "EndRepeat": {
+      const loopName = node.data.loopName || "";
+      const startNode = loopName
+        ? editor.nodes.find((x) => x.name === "StartRepeat" && (x.data.loopName || "") === loopName)
+        : null;
+      if (startNode) {
+        const rawWait = resolveInputOpt(node, "timer", new Set());
+        const wait = rawWait === undefined ? 0 : Math.max(0, Number(rawWait) || 0) / 1000;
+        pendingExec.push({ nodeId: node.id, at: timeState.time + wait, jump: startNode.id });
+      } else if (loopName) {
+        console.warn("[graph] EndRepeat: không thấy StartRepeat tên", loopName);
+      }
+      runExecFrom(node, "execOut", depth);
+      break;
+    }
     case "Timer": {
       const rawMs = resolveInputOpt(node, "duration", new Set());
       const ms = rawMs === undefined ? 1000 : Math.max(0, Number(rawMs) || 0);
@@ -3990,10 +4057,21 @@ function tickExec(dtRaw, advance = true) {
       const p = pendingExec.splice(i, 1)[0];
       const n = editor.nodes.find((x) => x.id === p.nodeId);
       if (n) {
-        runExecFrom(n, "execOut", 0);
-        if (n.name === "Timer" && n._timer && n._timer.loop) {
-          n._timer.start = timeState.time;
-          pendingExec.push({ nodeId: n.id, at: timeState.time + n._timer.duration });
+        if (p.jump) {
+          const start = editor.nodes.find((x) => x.id === p.jump);
+          if (start) {
+            start._loopJump = true;
+            const pred = start.inputs.get("execIn")?.connections?.[0]?.output?.node;
+            if (pred) executeExecNode(pred, 0);
+            else runExecFrom(start, "execOut", 0);
+            if (start._loopJump) { start._loopJump = false; start._loopActive = false; }
+          }
+        } else {
+          runExecFrom(n, "execOut", 0);
+          if (n.name === "Timer" && n._timer && n._timer.loop) {
+            n._timer.start = timeState.time;
+            pendingExec.push({ nodeId: n.id, at: timeState.time + n._timer.duration });
+          }
         }
       }
     }

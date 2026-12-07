@@ -1149,3 +1149,17 @@ from the original press point; starting a pinch cancels the long-press timer.
   Node editor them StopAllSounds.
 - Kiem chung: mock NanoNative nhan dung tham so (play/vol/rate/stop/preview);
   WebAudio fallback phat/dung that; APK build chua playSound trong dex.
+
+## 77. Node StartRepeat / EndRepeat (2026-12-07)
+
+- Cap node loop theo ten (loopName, mac dinh "loop1"):
+  - StartRepeat:execIn, timer (ms, nhip toi thieu giua cac lan vao tu
+    ngoai), execOut. Dang co loop chay thi lan vao tu ngoai bi bo qua.
+  - EndRepeat: execIn, timer (ms cho truoc vong lap moi), execOut
+    (chay moi vong khi toi endRe). Het timer se nhay lai: thuc thi lai
+    node dung truoc StartRepeat (vi du node If) de danh gia lai dieu
+    kien; neu node do khong di qua StartRepeat nua thi vong lap ket thuc.
+  - Neu StartRepeat khong co execIn, nhay thang vao execOut cua no.
+- Vi du: OnUpdate -> If(count<3) -> StartRepeat -> tang count ->
+  CloneSpriteTo -> EndRepeat: lap dung 3 lan roi dung (else).
+- State loop duoc reset cung resetGraphRuntime.
