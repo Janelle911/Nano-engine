@@ -43,6 +43,7 @@ async function loadProjects() {
       try {
         const scene = await (await fetch(`${BRIDGE}/api/projects/${encodeURIComponent(p.id)}`)).json();
         p.mode = scene?._meta?.mode || "native";
+        p.settings = scene?._meta?.settings || {};
       } catch { p.mode = "native"; }
     }));
   } catch (err) {
@@ -156,6 +157,7 @@ $("#build-orient-portrait").addEventListener("click", () => setBuildOrientation(
 
 function openBuildModal(target) {
   buildTarget = target;
+  if (target.settings?.orientation) setBuildOrientation(target.settings.orientation);
   $("#build-project-name").textContent = target.id;
   $("#build-progress-wrap").classList.add("hidden");
   $("#build-progress").style.width = "0%";

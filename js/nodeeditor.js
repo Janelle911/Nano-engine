@@ -571,9 +571,9 @@ function resolveObjectRef(ref) {
 /** Thu muc node theo group — chi liet ke node da co component that */
 const NODE_LIBRARY = [
   { id: "events", name: "Events", color: "#e8edf7", nodes: ["OnStart", "OnUpdate"] },
-  { id: "flow", name: "Flow", color: "#ffffff", nodes: ["Branch", "If", "ElseIf", "Sequence", "Delay", "Timer", "StartRepeat", "EndRepeat", "ForLoop", "WhileLoop", "ForEach", "ForIn", "Break", "Continue", "GetLoopIndex"] },
+  { id: "flow", name: "Flow", color: "#ffffff", nodes: ["Branch", "If", "ElseIf", "Sequence", "Delay", "Timer", "StartRepeat", "EndRepeat", "TweenTo", "TweenStop", "Note", "ForLoop", "WhileLoop", "ForEach", "ForIn", "Break", "Continue", "GetLoopIndex"] },
   { id: "logic", name: "Logic", color: "#ffc766", nodes: ["And", "Or", "Not", "Equals", "NotEqual", "GreaterThan", "LessThan"] },
-  { id: "data", name: "Data", color: "#ffc766", nodes: ["Number", "Boolean"] },
+  { id: "data", name: "Data", color: "#ffc766", nodes: ["Number", "Boolean", "SaveGame", "LoadGame"] },
   { id: "variables", name: "Variables", color: "#ffd166", nodes: ["GetVariable", "SetVariable"] },
   { id: "storage", name: "Storage · localStorage", color: "#a9e6d0", nodes: ["LocalGet", "LocalSet", "LocalDelete", "LocalHas"] },
   { id: "objects", name: "Objects", color: "#ffa94d", nodes: ["Self", "FindObject", "GetPosition", "HideSprite", "ShowSprite"] },
@@ -1117,6 +1117,16 @@ function screenTouchComponent(name) {
       return node;
     }
   };
+}
+
+class LoadGameComponent extends Component {
+  constructor() { super("LoadGame"); }
+  builder(node) {
+    node.addInput(new Input("slot", "Slot", getSocket("string")));
+    ensureInputState(node, "slot", "string");
+    node.addOutput(new Output("out", "Value", anySocket));
+    return node;
+  }
 }
 
 class GetTileComponent extends Component {
@@ -2080,6 +2090,18 @@ export function initNodeEditor(engine) {
   regComp(new GetJoystickAngleComponent());
   regComp(new GetTileComponent());
   regComp(new GetTileSolidComponent());
+  regComp(new LoadGameComponent());
+  regComp(new (cameraExecComponent("Note", (n) => {
+    n.data.noteText = n.data.noteText ?? "Ghi chú…";
+    n.addInput(new Input("text", "Text", anySocket));
+    ensureInputState(n, "text", "any");
+  }))());
+  regComp(new (cameraExecComponent("SaveGame", (n) => {
+    n.addInput(new Input("slot", "Slot", getSocket("string")));
+    n.addInput(new Input("data", "Data", anySocket));
+    ensureInputState(n, "slot", "string");
+    ensureInputState(n, "data", "any");
+  }))());
   regComp(new (screenTouchComponent("TouchDown"))());
   regComp(new (screenTouchComponent("TouchMove"))());
   regComp(new (screenTouchComponent("TouchEnd"))());
@@ -2101,6 +2123,18 @@ export function initNodeEditor(engine) {
   regComp(new (physicsExecComponent("SetGravityScale", (n) => { n.addInput(new Input("scale", "Scale", socket)); ensureInputState(n, "scale", "number"); }))());
   regComp(new (physicsExecComponent("SetFriction", (n) => { n.addInput(new Input("friction", "Friction", socket)); ensureInputState(n, "friction", "number"); }))());
   regComp(new (physicsExecComponent("SetTile", (n) => { n.addInput(new Input("x", "X", socket)); n.addInput(new Input("y", "Y", socket)); n.addInput(new Input("value", "Value", anySocket)); ensureInputState(n, "x", "number"); ensureInputState(n, "y", "number"); ensureInputState(n, "value", "any"); }))());
+  regComp(new (physicsExecComponent("TweenTo", (n) => {
+    n.data.propName = n.data.propName ?? "x";
+    n.addInput(new Input("to", "To", socket));
+    n.addInput(new Input("duration", "Duration (ms)", socket));
+    n.addInput(new Input("ease", "Ease", getSocket("string")));
+    n.addInput(new Input("delay", "Delay (ms)", socket));
+    ensureInputState(n, "to", "number");
+    ensureInputState(n, "duration", "number");
+    ensureInputState(n, "ease", "string");
+    ensureInputState(n, "delay", "number");
+  }))());
+  regComp(new (physicsExecComponent("TweenStop"))());
   regComp(new (physicsExecComponent("SetRestitution", (n) => { n.addInput(new Input("restitution", "Restitution", socket)); ensureInputState(n, "restitution", "number"); }))());
 }
 
@@ -2703,6 +2737,8 @@ function render() {
       GetAxis: ["negKey", "posKey"],
       GetInputVector: ["negX", "posX", "negY", "posY"],
       StartRepeat: ["loopName"], EndRepeat: ["loopName"],
+      TweenTo: ["propName"],
+      Note: ["noteText"],
     };
     if (node.name === "Operator") {
       const oSel = document.createElement("select");
@@ -3155,6 +3191,11 @@ function valueOf(node, outKey = "out", seen = new Set()) {
   }
   if (node.name === "TouchDown" || node.name === "TouchMove" || node.name === "TouchEnd") {
     return lastScreenTouch[outKey] ?? 0;
+  }
+  if (node.name === "LoadGame") {
+    const slot = String(resolveInputOpt(node, "slot", seen) ?? "slot1");
+    const v = engineRef?.loadGame(slot);
+    return v === undefined ? 0 : v;
   }
   if (node.name === "GetTile" || node.name === "GetTileSolid") {
     const t = resolveInputOpt(node, "target", seen);
@@ -3728,6 +3769,28 @@ function executeExecNode(node, depth) {
     case "SetGravityScale": { const t = targetOf(node); const v = resolveInputOpt(node, "scale", new Set()); if (t && v !== undefined) t.gravityScale = v; runExecFrom(node, "execOut", depth); break; }
     case "SetFriction": { const t = targetOf(node); const v = resolveInputOpt(node, "friction", new Set()); if (t && v !== undefined) t.friction = v; runExecFrom(node, "execOut", depth); break; }
     case "SetTile": { const t = targetOf(node); if (t) engineRef?.setTile(t, Math.floor(resolveInputOpt(node, "x", new Set()) ?? 0), Math.floor(resolveInputOpt(node, "y", new Set()) ?? 0), resolveInputOpt(node, "value", new Set()) ?? 0); runExecFrom(node, "execOut", depth); break; }
+    case "TweenTo": {
+      const t = targetOf(node);
+      const prop = node.data.propName || "x";
+      const to = resolveInputOpt(node, "to", new Set());
+      if (t && to !== undefined) {
+        engineRef?.tween(t, { [prop]: to }, {
+          duration: (resolveInputOpt(node, "duration", new Set()) ?? 500) / 1000,
+          ease: String(resolveInputOpt(node, "ease", new Set()) ?? "easeInOut"),
+          delay: (resolveInputOpt(node, "delay", new Set()) || 0) / 1000,
+        });
+      }
+      runExecFrom(node, "execOut", depth);
+      break;
+    }
+    case "TweenStop": { const t = targetOf(node); if (t) engineRef?.stopTweens(t); runExecFrom(node, "execOut", depth); break; }
+    case "SaveGame": {
+      const slot = String(resolveInputOpt(node, "slot", new Set()) ?? "slot1");
+      const data = resolveInputOpt(node, "data", new Set());
+      engineRef?.saveGame(slot, data === undefined ? null : data);
+      runExecFrom(node, "execOut", depth);
+      break;
+    }
     case "SetRestitution": { const t = targetOf(node); const v = resolveInputOpt(node, "restitution", new Set()); if (t && v !== undefined) t.restitution = v; runExecFrom(node, "execOut", depth); break; }
     case "If":
     case "ElseIf": {
@@ -4445,6 +4508,14 @@ export function bindNodeEditorUI(onSave) {
   bindCanvasGestures();
   document.querySelectorAll("[data-ne-add]").forEach((b) => b.addEventListener("click", () => { addNodeFromUI(b.dataset.neAdd); }));
   window.__graphDump = () => editor.toJSON();
+  window.__graphPanTo = (x, y) => {
+    const c = document.querySelector("#node-editor-canvas");
+    if (!c) return;
+    view.x = c.clientWidth / 2 - x * view.z;
+    view.y = c.clientHeight / 2 - y * view.z;
+    applyView();
+    drawWires();
+  };
   window.__graphBB = () => ({ global: [...blackboard.global.entries()], local: [...blackboard.local.entries()] });
   window.__graphDebug = () => ({
     time: +timeState.time.toFixed(3),

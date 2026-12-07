@@ -93,6 +93,7 @@ const BEHAVIOR_PARAMS = {
   drift: [{ key: "driftSpeed", label: "Tốc độ", def: 60 }, { key: "driftMax", label: "Giới hạn", def: 520 }],
   bounce: [{ key: "vx", label: "Vận tốc X", def: 40 }, { key: "vy", label: "Vận tốc Y", def: 30 }],
   followCamera: [{ key: "cameraZoom", label: "Zoom camera", def: 1, step: 0.05 }],
+  platformer: [{ key: "moveSpeed", label: "Tốc độ chạy", def: 280 }, { key: "jumpForce", label: "Lực nhảy", def: 620 }],
 };
 
 function animClipOf(n) {
@@ -137,6 +138,126 @@ function paintTileAt(mapNode, e) {
   if (changed) engine.render();
 }
 
+/* ---------------- Multi-select ---------------- */
+let multiSel = new Set();
+
+function pruneMultiSel() {
+  multiSel = new Set([...multiSel].filter((id) => engine.getNode(id)));
+  if (multiSel.size === 0 && engine.selectedId && engine.getNode(engine.selectedId)) multiSel.add(engine.selectedId);
+}
+
+function hasAncestorIn(n, ids) {
+  let p = n.parentId ? engine.getNode(n.parentId) : null;
+  while (p) {
+    if (ids.has(p.id)) return true;
+    p = p.parentId ? engine.getNode(p.parentId) : null;
+  }
+  return false;
+}
+
+function multiRoots() {
+  pruneMultiSel();
+  const ids = new Set(multiSel);
+  return engine.nodes.filter((n) => ids.has(n.id) && !hasAncestorIn(n, ids));
+}
+
+function setSelection(ids, primaryId) {
+  pushUndo();
+  multiSel = new Set(ids);
+  const prim = primaryId && engine.getNode(primaryId) ? primaryId : [...multiSel][0];
+  engine.select(prim || null);
+  renderTree();
+  renderInspector();
+  updateMultiOverlay();
+}
+
+function toggleMulti(id) {
+  pushUndo();
+  if (multiSel.has(id)) multiSel.delete(id); else multiSel.add(id);
+  if (multiSel.size === 0) engine.select(null);
+  else if (multiSel.has(id)) engine.select(id);
+  else engine.select([...multiSel][0]);
+  renderTree();
+  renderInspector();
+  updateMultiOverlay();
+}
+
+function moveNodeWorldDelta(node, dx, dy) {
+  engine._computeWorld();
+  const pw = node.parent?.world || { r: 0, s: 1 };
+  const a = -(pw.r || 0) * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), ps = pw.s || 1;
+  node.x += (dx * c - dy * sn) / ps;
+  node.y += (dx * sn + dy * c) / ps;
+  engine.snapshotBase(node);
+}
+
+function alignMulti(mode) {
+  const roots = multiRoots();
+  if (roots.length < 2) return;
+  engine._computeWorld();
+  const pts = roots.map((n) => ({ n, x: n.world?.x || 0, y: n.world?.y || 0 }));
+  const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const avgX = xs.reduce((a, b) => a + b, 0) / xs.length, avgY = ys.reduce((a, b) => a + b, 0) / ys.length;
+  for (const q of pts) {
+    let dx = 0, dy = 0;
+    if (mode === "left") dx = minX - q.x;
+    else if (mode === "center") dx = avgX - q.x;
+    else if (mode === "right") dx = maxX - q.x;
+    else if (mode === "top") dy = minY - q.y;
+    else if (mode === "middle") dy = avgY - q.y;
+    else if (mode === "bottom") dy = maxY - q.y;
+    if (dx || dy) moveNodeWorldDelta(q.n, dx, dy);
+  }
+  engine._computeWorld();
+  renderTree();
+  renderInspector();
+  engine.render();
+  updateMultiOverlay();
+}
+
+function deleteSelection() {
+  const roots = multiSel.size > 1 ? multiRoots() : (engine.selected ? [engine.selected] : []);
+  if (!roots.length) return;
+  pushUndo();
+  for (const r of roots) engine.removeNode(r.id);
+  multiSel = new Set();
+  engine.select(null);
+  renderTree();
+  renderInspector();
+  updateMultiOverlay();
+  if (!engine.playing) engine.render();
+}
+
+function updateMultiOverlay() {
+  const vp = document.querySelector(".viewport");
+  if (!vp) return;
+  let ov = vp.querySelector("#multi-overlay");
+  if (!ov) {
+    ov = document.createElement("div");
+    ov.id = "multi-overlay";
+    vp.appendChild(ov);
+  }
+  ov.innerHTML = "";
+  if (multiSel.size <= 1 || engine.playing) return;
+  engine._computeWorld();
+  for (const id of multiSel) {
+    const n = engine.getNode(id);
+    if (!n?.world) continue;
+    const sx = engine.w / 2 + engine.view.x + n.world.x * engine.view.zoom;
+    const sy = engine.h / 2 + engine.view.y + n.world.y * engine.view.zoom;
+    const wdt = ((n.kind === "circle" || n.kind === "ring") ? (n.radius || 40) : (n.width || 80) / 2) * (n.world.s || 1) * engine.view.zoom;
+    const hgt = ((n.kind === "circle" || n.kind === "ring") ? (n.radius || 40) : (n.height || 80) / 2) * (n.world.s || 1) * engine.view.zoom;
+    const box = document.createElement("div");
+    box.className = "multi-box";
+    box.style.left = (sx - wdt) + "px";
+    box.style.top = (sy - hgt) + "px";
+    box.style.width = (wdt * 2) + "px";
+    box.style.height = (hgt * 2) + "px";
+    ov.appendChild(box);
+  }
+}
+
 function renderTree() {
   const rows = [];
   const walk = (parentId, depth, hidden) => {
@@ -154,7 +275,7 @@ function renderTree() {
     ? rows.filter((r) => ((r.n.name || r.n.kind || "") + " " + r.n.kind).toLowerCase().includes(treeQ))
     : rows.filter((r) => !r.hidden);
   $("#scene-tree").innerHTML = visibleRows.map(({ n, depth, hasChildren }) => `
-    <div class="tree-row ${n.id === engine.selectedId ? "selected" : ""}${n._editorHidden ? " editor-hidden" : ""}" data-id="${esc(n.id)}" style="padding-left:${4 + depth * 14}px">
+    <div class="tree-row ${n.id === engine.selectedId ? "selected" : ""}${multiSel.has(n.id) && multiSel.size > 1 ? " multi-selected" : ""}${n._editorHidden ? " editor-hidden" : ""}" data-id="${esc(n.id)}" style="padding-left:${4 + depth * 14}px">
       ${hasChildren
         ? `<button class="tree-caret" data-caret="${esc(n.id)}" title="${collapsedTree.has(n.id) ? "Mở rộng" : "Thu gọn"}">${collapsedTree.has(n.id) ? "▶" : "▼"}</button>`
         : `<span class="tree-caret-spacer"></span>`}
@@ -190,10 +311,13 @@ function renderTree() {
     renderTree();
   }));
   $("#scene-tree").querySelectorAll(".tree-row").forEach((row) => {
-    row.addEventListener("click", () => {
+    row.addEventListener("click", (e) => {
+      if (e.shiftKey || e.ctrlKey || e.metaKey) { toggleMulti(row.dataset.id); return; }
+      multiSel = new Set([row.dataset.id]);
       engine.select(row.dataset.id);
       renderTree();
       renderInspector();
+      updateMultiOverlay();
     });
   });
   $("#node-count").textContent = engine.nodes.length;
@@ -321,7 +445,55 @@ $("#sound-picker-modal")?.addEventListener("click", (e) => {
   if (e.target.id === "sound-picker-modal") e.currentTarget.classList.add("hidden");
 });
 
+function renderMultiInspector() {
+  const roots = multiRoots();
+  pruneMultiSel();
+  $("#inspector").innerHTML = `
+    <div class="obj-head">${icon("i-group")}<div><b>Đã chọn ${multiSel.size} node</b><small>${roots.length} node gốc</small></div></div>
+    <div class="hint">${roots.map((r) => esc(r.name || r.kind)).join(" · ")}</div>
+    <div class="section">Căn hàng (theo tâm)</div>
+    <div class="script-actions" style="flex-wrap:wrap">
+      <button class="mini-btn" data-align="left">|◀ Trái</button>
+      <button class="mini-btn" data-align="center">↔ Giữa</button>
+      <button class="mini-btn" data-align="right">▶| Phải</button>
+      <button class="mini-btn" data-align="top">▲ Trên</button>
+      <button class="mini-btn" data-align="middle">↕ Giữa</button>
+      <button class="mini-btn" data-align="bottom">▼ Dưới</button>
+    </div>
+    <div class="section">Thao tác</div>
+    <div class="script-actions" style="flex-wrap:wrap">
+      <button class="mini-btn" id="multi-group">＋ Tạo Group cha</button>
+      <button class="mini-btn" id="multi-duplicate">⧉ Nhân bản</button>
+      <button class="mini-btn" id="multi-delete" style="color:#ff8fa3">🗑 Xóa ${roots.length} node gốc</button>
+    </div>
+    <div class="section">Prefab</div>
+    <label class="field"><span>Tên prefab</span><input id="prefab-name" type="text" placeholder="tên prefab"/></label>
+    <div class="script-actions"><button class="mini-btn" id="multi-prefab">✦ Lưu thành prefab</button></div>
+    <div class="hint">Chèn prefab: mở Create Node → mục Prefab. Kéo thả nhiều node: chọn rồi kéo một node bất kỳ.</div>`;
+  $("#inspector").querySelectorAll("[data-align]").forEach((b) => b.addEventListener("click", () => alignMulti(b.dataset.align)));
+  $("#multi-delete").addEventListener("click", () => deleteSelection());
+  $("#multi-duplicate").addEventListener("click", () => duplicateSelection());
+  $("#multi-group").addEventListener("click", () => {
+    pushUndo();
+    engine._computeWorld();
+    const cx = roots.reduce((a, r) => a + (r.world?.x || 0), 0) / Math.max(1, roots.length);
+    const cy = roots.reduce((a, r) => a + (r.world?.y || 0), 0) / Math.max(1, roots.length);
+    const g = engine.addNode({ kind: "group", name: "Group", x: cx, y: cy });
+    for (const r of roots) reparentPreserveWorld(r, g);
+    multiSel = new Set([g.id]);
+    engine.select(g.id);
+    renderTree(); renderInspector();
+    if (!engine.playing) engine.render();
+  });
+  $("#multi-prefab").addEventListener("click", () => {
+    const nm = $("#prefab-name")?.value || roots[0]?.name || "prefab";
+    makePrefab(nm, roots);
+  });
+}
+
 function renderInspector() {
+  pruneMultiSel();
+  if (multiSel.size > 1) { renderMultiInspector(); return; }
   const n = engine.selected;
   if (!n) {
     $("#inspector").innerHTML = `<div class="empty">Chọn một node trong Scene tree để sửa thuộc tính</div>`;
@@ -349,7 +521,7 @@ function renderInspector() {
     <div class="section">Appearance</div>
     ${field("Name", "name", n.name || "", "text")}
     ${field("Color", "color", n.color || "#ffffff", "color")}
-    ${!["screen", "panel"].includes(n.kind) ? `${field("Collider", "collider", !!n.collider, "checkbox")}${field("Mass", "mass", n.mass ?? 1, "number", "step=0.1")}${["area", "shapeCollision", "circleCollision"].includes(n.kind) || n.collider ? `<div class="grid2">${field("Layer", "layer", n.layer ?? 0, "number")}${field("Mask", "mask", n.mask ?? 65535, "number")}${field("Restitution", "restitution", n.restitution ?? 0.2, "number", "step=0.05")}${field("Friction", "friction", n.friction ?? 0.3, "number", "step=0.05")}</div>` : ""}${field("Dynamic", "dynamic", !!n.dynamic, "checkbox")}${field("Gravity scale", "gravityScale", n.gravityScale ?? 1, "number", "step=0.1")}${field("Sensor (trigger)", "sensor", !!n.sensor, "checkbox")}` : ""}
+    ${!["screen", "panel"].includes(n.kind) ? `${field("Collider", "collider", !!n.collider, "checkbox")}${field("Mass", "mass", n.mass ?? 1, "number", "step=0.1")}${["area", "shapeCollision", "circleCollision"].includes(n.kind) || n.collider ? `<div class="grid2">${field("Layer", "layer", n.layer ?? 0, "number")}${field("Mask", "mask", n.mask ?? 65535, "number")}${field("Restitution", "restitution", n.restitution ?? 0.2, "number", "step=0.05")}${field("Friction", "friction", n.friction ?? 0.3, "number", "step=0.05")}</div>` : ""}${field("Dynamic", "dynamic", !!n.dynamic, "checkbox")}${field("Gravity scale", "gravityScale", n.gravityScale ?? 1, "number", "step=0.1")}${field("Sensor (trigger)", "sensor", !!n.sensor, "checkbox")}${field("One-way platform", "oneWay", !!n.oneWay, "checkbox")}` : ""}
     ${n.kind === "audio" ? `<div class="section">Audio</div>${field("Asset URL", "asset", n.asset || "", "text")}<div class="script-actions"><button class="mini-btn" id="sound-browse">🔊 Browse sound…</button><button class="mini-btn" id="sound-preview">▶ Preview</button></div>${field("Volume", "volume", n.volume ?? 1, "number", "step=0.05")}${field("Pitch", "pitch", n.pitch ?? 1, "number", "step=0.05")}${field("Loop", "loop", !!n.loop, "checkbox")}` : ""}
     ${n.kind === "rect" ? `<div class="grid2">${field("Width", "width", n.width || 80, "number")}${field("Height", "height", n.height || 80, "number")}</div>` : ""}
     ${n.kind === "circle" || n.kind === "ring" ? `<div class="grid2">${field("Radius", "radius", n.radius || 40, "number")}${field("Thickness", "thickness", n.thickness || 3, "number", "step=0.5")}</div>` : ""}
@@ -667,6 +839,13 @@ $("#script-delete")?.addEventListener("click", deleteScript);
 $("#status-script")?.addEventListener("click", (e) => openScriptModal(e.currentTarget.dataset.name || "", false));
 
 function saveScript() {
+  try {
+    new Function("n", "dt", "time", "api", "vars", "engine", '"use strict";\n' + $("#script-code").value);
+  } catch (e) {
+    $("#script-error").textContent = "Lỗi cú pháp: " + e.message + " — sửa rồi lưu lại.";
+    return;
+  }
+  $("#script-error").textContent = "";
   let name = $("#script-name").value.trim().replace(/[^A-Za-z0-9_]/g, "_");
   if (!name) {
     const base = (engine.selected?.name || "script").replace(/[^A-Za-z0-9_]/g, "_") || "script";
@@ -694,6 +873,37 @@ function deleteScript() {
   renderInspector();
   syncStatus();
 }
+
+/* ---------------- Project settings ---------------- */
+function openProjectSettings() {
+  const sc = engine.scene;
+  $("#set-name").value = sc.name || "";
+  $("#set-orientation").value = sc._meta?.settings?.orientation || "";
+  $("#set-gravity").value = sc.gravityY ?? 800;
+  const bg = sc.background || "#0d1018";
+  $("#set-bg").value = /^#[0-9a-f]{6}$/i.test(bg) ? bg : "#0d1018";
+  $("#settings-modal").classList.remove("hidden");
+  closeMenus();
+}
+
+$("#btn-open-settings")?.addEventListener("click", openProjectSettings);
+$("#set-save")?.addEventListener("click", () => {
+  const sc = engine.scene;
+  const nm = $("#set-name").value.trim();
+  if (nm) {
+    sc.name = nm;
+    $("#project-name").textContent = nm;
+  }
+  sc.gravityY = parseFloat($("#set-gravity").value) || 0;
+  sc.background = $("#set-bg").value;
+  sc._meta = sc._meta || {};
+  sc._meta.settings = { ...(sc._meta.settings || {}), orientation: $("#set-orientation").value || undefined };
+  Object.keys(sc._meta.settings).forEach((k) => { if (sc._meta.settings[k] === undefined) delete sc._meta.settings[k]; });
+  if (!Object.keys(sc._meta.settings).length) delete sc._meta.settings;
+  $("#settings-modal").classList.add("hidden");
+  if (!engine.playing) engine.render();
+  saveProject().catch(console.error);
+});
 
 /* ---------------- Status ---------------- */
 function syncStatus() {
@@ -724,6 +934,7 @@ $("#btn-grid").addEventListener("click", (e) => {
   e.currentTarget.classList.toggle("active", engine.showGrid);
 });
 $("#btn-delete").addEventListener("click", () => {
+  if (multiSel.size > 1) { deleteSelection(); return; }
   if (!engine.selectedId) return;
   engine.removeNode(engine.selectedId);
   renderTree();
@@ -783,10 +994,28 @@ function renderCreateList() {
     (createCat === "all" || t.cat === createCat) &&
     (!q || t.name.toLowerCase().includes(q) || t.id.includes(q) || t.desc.toLowerCase().includes(q))
   );
-  $("#create-list").innerHTML = types.map((t) => `
+  const prefabNames = Object.keys(engine.scene.prefabs || {}).filter((nm) =>
+    ["all", "custom", "prefab"].includes(createCat) && (!q || nm.toLowerCase().includes(q)));
+  const prefabHtml = prefabNames.map((nm) => `
+    <button class="node-card prefab-card" data-prefab="${esc(nm)}">
+      ${icon("i-group")}<span><b>✦ ${esc(nm)}</b><small>Prefab · ${(engine.scene.prefabs[nm].nodes || []).length} node — bấm để chèn</small></span>
+      <span class="prefab-del" data-prefab-del="${esc(nm)}" title="Xóa prefab">×</span>
+    </button>`).join("");
+  $("#create-list").innerHTML = prefabHtml + types.map((t) => `
     <button class="node-card ${pickedType === t.id ? "selected" : ""}" data-type="${esc(t.id)}">
       ${icon(t.icon)}<span><b>${esc(t.name)}</b><small>${esc(t.desc)}</small></span>
     </button>`).join("");
+  $("#create-list").querySelectorAll("[data-prefab]").forEach((b) => b.addEventListener("click", () => {
+    insertPrefab(b.dataset.prefab);
+    $("#create-modal").classList.add("hidden");
+  }));
+  $("#create-list").querySelectorAll("[data-prefab-del]").forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    pushUndo();
+    delete engine.scene.prefabs[b.dataset.prefabDel];
+    renderCreateList();
+  }));
   $("#create-list").querySelectorAll(".node-card").forEach((b) => b.addEventListener("click", () => {
     pickedType = b.dataset.type;
     const t = NODE_TYPES.find((x) => x.id === pickedType);
@@ -887,6 +1116,7 @@ document.querySelectorAll("[data-zoom]").forEach((b) => b.addEventListener("clic
 document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => $("#" + b.dataset.close).classList.add("hidden")));
 
 $("#btn-duplicate").addEventListener("click", () => {
+  if (multiSel.size > 1) { duplicateSelection(); closeMenus(); return; }
   if (!engine.selectedId) return;
   engine.duplicateNode(engine.selectedId);
   renderTree(); renderInspector(); closeMenus();
@@ -899,6 +1129,7 @@ $("#btn-open-script").addEventListener("click", () => {
 /* ---------------- Node clipboard + reparent helpers ---------------- */
 let clipboardData = null;
 let clipboardRootParent = null;
+let clipboardRoots = [];
 
 function subtreeIds(root) {
   const out = new Set([root.id]);
@@ -941,22 +1172,36 @@ function stripRuntime(n) {
   return JSON.parse(JSON.stringify(rest));
 }
 
-function copyNodeToClipboard(node) {
-  if (!node) return;
-  const ids = subtreeIds(node);
-  clipboardData = engine.nodes.filter((n) => ids.has(n.id)).map(stripRuntime);
-  clipboardRootParent = node.parentId || null;
+function collectSubtreeData(roots) {
+  const ids = new Set();
+  for (const r of roots) subtreeIds(r).forEach((id) => ids.add(id));
+  return engine.nodes.filter((n) => ids.has(n.id)).map(stripRuntime);
 }
 
-function pasteClipboard() {
-  if (!clipboardData?.length) return null;
-  const idMap = new Map(clipboardData.map((c) => [c.id, "n" + Math.random().toString(36).slice(2, 9)]));
-  const created = clipboardData.map((c, i) => {
-    const copy = { ...c, id: idMap.get(c.id) };
-    if (i === 0) {
-      copy.parentId = clipboardRootParent && engine.getNode(clipboardRootParent) ? clipboardRootParent : null;
-      copy.x = (copy.x || 0) + 28;
-      copy.y = (copy.y || 0) + 28;
+function copyRootsToClipboard(roots) {
+  if (!roots?.length) return;
+  clipboardData = collectSubtreeData(roots);
+  clipboardRoots = roots.map((r) => ({ id: r.id, parentId: r.parentId || null }));
+  clipboardRootParent = roots[0].parentId || null;
+}
+
+function copyNodeToClipboard(node) {
+  if (!node) return;
+  if (multiSel.size > 1 && multiSel.has(node.id)) copyRootsToClipboard(multiRoots());
+  else copyRootsToClipboard([node]);
+}
+
+function instantiateData(data, rootsInfo, { offset = 28, select = true } = {}) {
+  const idMap = new Map(data.map((c) => [c.id, "n" + Math.random().toString(36).slice(2, 9)]));
+  const rootMap = new Map((rootsInfo || []).map((r) => [r.id, r]));
+  const created = data.map((c) => {
+    const copy = { ...JSON.parse(JSON.stringify(c)), id: idMap.get(c.id) };
+    if (rootMap.has(c.id)) {
+      const ri = rootMap.get(c.id);
+      if (ri.parentId && idMap.has(ri.parentId)) copy.parentId = idMap.get(ri.parentId);
+      else copy.parentId = ri.parentId && engine.getNode(ri.parentId) ? ri.parentId : null;
+      copy.x = (copy.x || 0) + offset;
+      copy.y = (copy.y || 0) + offset;
     } else if (copy.parentId && idMap.has(copy.parentId)) {
       copy.parentId = idMap.get(copy.parentId);
     }
@@ -965,11 +1210,74 @@ function pasteClipboard() {
   for (const n of created) engine.nodes.push(n);
   engine._index();
   engine._clearBaseAll();
-  engine.select(created[0].id);
+  const createdRoots = created.filter((c) => rootMap.has(data.find((d) => idMap.get(d.id) === c.id)?.id));
+  if (select && created.length) {
+    multiSel = new Set(createdRoots.map((r) => r.id));
+    if (multiSel.size <= 1) multiSel = new Set([created[0].id]);
+    engine.select(createdRoots[0]?.id || created[0].id);
+  }
+  renderTree();
+  renderInspector();
+  updateMultiOverlay();
+  if (!engine.playing) engine.render();
+  return createdRoots.length ? createdRoots : created;
+}
+
+function pasteClipboard() {
+  if (!clipboardData?.length) return null;
+  pushUndo();
+  const roots = clipboardRoots?.length ? clipboardRoots : [{ id: clipboardData[0].id, parentId: clipboardRootParent }];
+  return instantiateData(clipboardData, roots, { offset: 28 })[0] || null;
+}
+
+function duplicateSelection() {
+  const roots = multiSel.size > 1 ? multiRoots() : (engine.selected ? [engine.selected] : []);
+  if (!roots.length) return;
+  copyRootsToClipboard(roots);
+  pasteClipboard();
+}
+
+/* ---------------- Prefab: luu cay node thanh asset tai su dung ---------------- */
+function makePrefab(name, roots) {
+  const clean = String(name || "prefab").trim().replace(/[^A-Za-z0-9_\- ]/g, "").slice(0, 40) || "prefab";
+  if (!roots?.length) return null;
+  pushUndo();
+  engine.scene.prefabs = engine.scene.prefabs || {};
+  let nm = clean, k = 2;
+  while (engine.scene.prefabs[nm]) nm = clean + " " + (k++);
+  const data = collectSubtreeData(roots);
+  const scripts = {};
+  for (const d of data) if (d.script && engine.scene.scripts?.[d.script]) scripts[d.script] = engine.scene.scripts[d.script];
+  engine.scene.prefabs[nm] = {
+    nodes: data,
+    roots: roots.map((r) => ({ id: r.id, parentId: r.parentId || null })),
+    scripts,
+  };
+  console.log(`[prefab] Đã lưu "${nm}" (${data.length} node) · chèn qua Create Node → Prefab`);
+  renderInspector();
+  return nm;
+}
+
+function insertPrefab(name) {
+  const pf = engine.scene.prefabs?.[name];
+  if (!pf?.nodes?.length) return;
+  pushUndo();
+  if (pf.scripts && Object.keys(pf.scripts).length) {
+    engine.scene.scripts = { ...(engine.scene.scripts || {}), ...pf.scripts };
+    engine.reloadScripts?.();
+  }
+  const center = engine.screenToWorld(engine.w / 2, engine.h / 2);
+  const createdRoots = instantiateData(pf.nodes, pf.roots, { offset: 0 });
+  engine._computeWorld();
+  const first = createdRoots[0];
+  if (first?.world) {
+    const dx = center.x - first.world.x, dy = center.y - first.world.y;
+    for (const r of createdRoots) moveNodeWorldDelta(r, dx, dy);
+    engine._computeWorld();
+  }
   renderTree();
   renderInspector();
   if (!engine.playing) engine.render();
-  return created[0];
 }
 
 const nodeCtx = $("#node-context");
@@ -1003,8 +1311,17 @@ nodeCtx.querySelectorAll("[data-ctx]").forEach((b) => b.addEventListener("click"
   if (action !== "copy") pushUndo();
   if (action === "copy") copyNodeToClipboard(node);
   else if (action === "paste") pasteClipboard();
-  else if (action === "duplicate" && node) { engine.duplicateNode(node.id); renderTree(); renderInspector(); }
-  else if (action === "delete" && node) { engine.removeNode(node.id); renderTree(); renderInspector(); }
+  else if (action === "duplicate" && node) {
+    if (multiSel.size > 1 && multiSel.has(node.id)) duplicateSelection();
+    else { engine.duplicateNode(node.id); renderTree(); renderInspector(); }
+  }
+  else if (action === "prefab" && node) {
+    makePrefab(node.name || "prefab", (multiSel.size > 1 && multiSel.has(node.id)) ? multiRoots() : [node]);
+  }
+  else if (action === "delete" && node) {
+    if (multiSel.size > 1 && multiSel.has(node.id)) deleteSelection();
+    else { engine.removeNode(node.id); renderTree(); renderInspector(); }
+  }
   else if (action === "child" && node) {
     childModeSourceId = node.id;
     engine.dropTargetId = node.id;
@@ -1018,8 +1335,18 @@ nodeCtx.querySelectorAll("[data-ctx]").forEach((b) => b.addEventListener("click"
   }
   else if (action === "group" && node) {
     engine._computeWorld();
-    const g = engine.addNode({ kind: "group", name: "Group", x: node.world?.x || 0, y: node.world?.y || 0 });
-    if (reparentPreserveWorld(node, g)) engine.select(node.id);
+    if (multiSel.size > 1 && multiSel.has(node.id)) {
+      const roots = multiRoots();
+      const cx = roots.reduce((a, r) => a + (r.world?.x || 0), 0) / roots.length;
+      const cy = roots.reduce((a, r) => a + (r.world?.y || 0), 0) / roots.length;
+      const g = engine.addNode({ kind: "group", name: "Group", x: cx, y: cy });
+      for (const r of roots) reparentPreserveWorld(r, g);
+      multiSel = new Set([g.id]);
+      engine.select(g.id);
+    } else {
+      const g = engine.addNode({ kind: "group", name: "Group", x: node.world?.x || 0, y: node.world?.y || 0 });
+      if (reparentPreserveWorld(node, g)) engine.select(node.id);
+    }
     renderTree(); renderInspector(); engine.render();
   }
 }));
@@ -1055,6 +1382,12 @@ function beginPinch() {
     zoom: engine.view.zoom,
     world: engine.screenToWorld(cx, cy),
   };
+  if (drag?.marquee) {
+    finishMarquee(drag.marquee, localPoint(e));
+    hideMarqueeBox();
+    drag = null;
+    return;
+  }
   if (drag?.node) delete drag.node._dragging;
   drag = null;
 }
@@ -1079,6 +1412,44 @@ function startPanFromRemaining() {
   const pts = [...pointers.values()];
   if (pts.length !== 1) return;
   drag = { p: pts[0], vx: engine.view.x, vy: engine.view.y, moved: true, handle: null, node: null };
+}
+
+function marqueeEl() {
+  const vp = document.querySelector(".viewport");
+  let el = vp.querySelector("#marquee-box");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "marquee-box";
+    vp.appendChild(el);
+  }
+  return el;
+}
+
+function updateMarqueeBox(x1, y1, x2, y2) {
+  const el = marqueeEl();
+  el.style.display = "block";
+  el.style.left = Math.min(x1, x2) + "px";
+  el.style.top = Math.min(y1, y2) + "px";
+  el.style.width = Math.abs(x2 - x1) + "px";
+  el.style.height = Math.abs(y2 - y1) + "px";
+}
+
+function hideMarqueeBox() {
+  const el = document.querySelector(".viewport #marquee-box");
+  if (el) el.style.display = "none";
+}
+
+function finishMarquee(a, b) {
+  const w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
+  if (w < 6 || h < 6) return;
+  const w1 = engine.screenToWorld(Math.min(a.x, b.x), Math.min(a.y, b.y));
+  const w2 = engine.screenToWorld(Math.max(a.x, b.x), Math.max(a.y, b.y));
+  engine._computeWorld();
+  const ids = engine.nodes
+    .filter((n) => n.world && n.kind !== "screen" && !n.template && !n._runtime && !n._editorHidden)
+    .filter((n) => n.world.x >= w1.x && n.world.x <= w2.x && n.world.y >= w1.y && n.world.y <= w2.y)
+    .map((n) => n.id);
+  if (ids.length) setSelection(ids, ids[0]);
 }
 
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -1137,8 +1508,9 @@ canvas.addEventListener("pointerdown", (e) => {
         if (pinch) return;
         const node = engine.getNode(lpHit.id);
         if (!node) return;
+        if (!multiSel.has(node.id)) multiSel = new Set([node.id]);
         engine.select(node.id);
-        renderTree(); renderInspector();
+        renderTree(); renderInspector(); updateMultiOverlay();
         if (drag) {
           if (drag.node) delete drag.node._dragging;
           drag.node = null;
@@ -1151,17 +1523,35 @@ canvas.addEventListener("pointerdown", (e) => {
       }, 450);
     }
     const hit = engine.pick(p.x, p.y);
-    engine.select(hit?.id || null);
-    renderTree(); renderInspector();
-    if (hit && currentTool === "move") {
+    if (hit && (e.shiftKey || e.ctrlKey || e.metaKey)) {
+      toggleMulti(hit.id);
+      drag.node = null;
+      drag.bodyMove = false;
+    } else if (hit && multiSel.has(hit.id) && multiSel.size > 1 && currentTool === "move") {
+      engine.select(hit.id);
       drag.node = hit;
       drag.bodyMove = true;
       drag.sx = hit.x; drag.sy = hit.y;
       drag.cx = engine.w / 2 + engine.view.x + (hit.world?.x || 0) * engine.view.zoom;
       drag.cy = engine.h / 2 + engine.view.y + (hit.world?.y || 0) * engine.view.zoom;
+      drag.multiStarts = multiRoots().map((r) => ({ n: r, x: r.x, y: r.y }));
       hit._dragging = true;
-    } else if (!hit) {
-      drag.node = null;
+      renderTree(); renderInspector(); updateMultiOverlay();
+    } else {
+      multiSel = hit ? new Set([hit.id]) : new Set();
+      engine.select(hit?.id || null);
+      renderTree(); renderInspector(); updateMultiOverlay();
+      if (hit && currentTool === "move") {
+        drag.node = hit;
+        drag.bodyMove = true;
+        drag.sx = hit.x; drag.sy = hit.y;
+        drag.cx = engine.w / 2 + engine.view.x + (hit.world?.x || 0) * engine.view.zoom;
+        drag.cy = engine.h / 2 + engine.view.y + (hit.world?.y || 0) * engine.view.zoom;
+        hit._dragging = true;
+      } else if (!hit) {
+        drag.node = null;
+        if (currentTool === "select" || currentTool === "move") drag.marquee = { x: p.x, y: p.y };
+      }
     }
   }
 });
@@ -1184,6 +1574,7 @@ canvas.addEventListener("pointermove", (e) => {
     closeNodeContext();
   }
   if (longPressTimer && longPressAt && Math.hypot(e.clientX - longPressAt.x, e.clientY - longPressAt.y) > 12) clearLongPress();
+  if (drag.marquee) { updateMarqueeBox(drag.marquee.x, drag.marquee.y, p.x, p.y); return; }
   const n = drag.node;
   if (drag.handle && n) {
     const ps = n.parent?.world?.s || 1;
@@ -1201,16 +1592,27 @@ canvas.addEventListener("pointermove", (e) => {
     engine.render(); syncStatus();
   } else if (drag.bodyMove && drag.node) {
     const node = drag.node;
-    const ps = node.parent?.world?.s || 1;
-    node.x = drag.sx + dx / (engine.view.zoom * ps);
-    node.y = drag.sy + dy / (engine.view.zoom * ps);
-    if (snapOn) { node.x = Math.round(node.x / 8) * 8; node.y = Math.round(node.y / 8) * 8; }
-    engine.snapshotBase(node);
+    if (drag.multiStarts?.length > 1) {
+      for (const ms of drag.multiStarts) {
+        const ps = ms.n.parent?.world?.s || 1;
+        ms.n.x = ms.x + dx / (engine.view.zoom * ps);
+        ms.n.y = ms.y + dy / (engine.view.zoom * ps);
+        if (snapOn) { ms.n.x = Math.round(ms.n.x / 8) * 8; ms.n.y = Math.round(ms.n.y / 8) * 8; }
+        engine.snapshotBase(ms.n);
+      }
+    } else {
+      const ps = node.parent?.world?.s || 1;
+      node.x = drag.sx + dx / (engine.view.zoom * ps);
+      node.y = drag.sy + dy / (engine.view.zoom * ps);
+      if (snapOn) { node.x = Math.round(node.x / 8) * 8; node.y = Math.round(node.y / 8) * 8; }
+      engine.snapshotBase(node);
+    }
     engine._computeWorld();
     const exclude = subtreeIds(node);
     const cand = engine.pick(p.x, p.y, exclude);
     engine.dropTargetId = cand && !["screen", "panel"].includes(cand.kind) ? cand.id : null;
     engine.render();
+    updateMultiOverlay();
   } else {
     if (engine._camPreview) engine._camPreview = null;
     if (engine.playing && drag.moved) engine._panOverride = true;
@@ -1255,10 +1657,12 @@ function endPointer(e) {
     renderTree();
   }
   engine.dropTargetId = null;
-  if (drag && !drag.moved && !drag.handle && currentTool !== "pan") {
+  if (drag && !drag.moved && !drag.handle && currentTool !== "pan" && !drag.multiStarts) {
     const n = engine.pick(drag.p.x, drag.p.y);
+    if (!n || !multiSel.has(n.id)) multiSel = n ? new Set([n.id]) : new Set();
     engine.select(n?.id || null);
     renderTree(); renderInspector();
+    updateMultiOverlay();
   }
   drag = null;
 }
@@ -2898,14 +3302,169 @@ function insertAtCursor(text) {
   code.focus();
   updateScriptGutter(); updateScriptPos();
 }
-$("#script-code").addEventListener("input", () => { updateScriptGutter(); updateScriptPos(); });
+/* ---------------- Script autocomplete ---------------- */
+const NODE_PROPS = ["x", "y", "vx", "vy", "rotation", "scale", "scaleX", "scaleY", "width", "height", "radius", "visible", "alpha", "name", "id", "z", "mass", "gravityScale", "bodyType", "collider", "sensor", "oneWay", "behaviors", "script", "graph"];
+let suggestState = null;
+
+function suggestCompute() {
+  const code = $("#script-code");
+  const pos = code.selectionStart;
+  const before = code.value.slice(0, pos);
+  const dot = before.match(/([A-Za-z_$][\w$]*)\.([A-Za-z_$]*)$/);
+  if (dot) {
+    const [, obj, pref] = dot;
+    let list = [];
+    let isFn = null;
+    if (obj === "api") { list = Object.keys(engine.scriptApi || {}); isFn = (k) => typeof engine.scriptApi?.[k] === "function"; }
+    else if (obj === "n") list = NODE_PROPS;
+    else if (obj === "engine") list = ["nodes", "scene", "time", "playing", "input", "raycast", "overlapCircle", "getNode", "tween", "saveGame", "loadGame"];
+    else if (obj === "vars") list = Object.keys(engine.selected?._vars || {});
+    else if (obj === "Math") { list = Object.getOwnPropertyNames(Math).filter((k) => typeof Math[k] === "function"); isFn = (k) => typeof Math[k] === "function"; }
+    else return null;
+    return { list: list.filter((x) => x.toLowerCase().startsWith(pref.toLowerCase())), from: pos - pref.length, isFn };
+  }
+  const word = before.match(/([A-Za-z_$][\w$]*)$/);
+  if (!word || word[1].length < 2) return null;
+  const pref = word[1].toLowerCase();
+  const apiList = Object.keys(engine.scriptApi || {}).map((k) => "api." + k);
+  const list = [...apiList, "dt", "time", "vars", "engine", "api", "n", "Math", "JSON", "console"]
+    .filter((x) => x.toLowerCase().includes(pref));
+  return { list: list.slice(0, 12), from: pos - word[1].length, isFn: (k) => k.startsWith("api.") && typeof engine.scriptApi?.[k.slice(4)] === "function" };
+}
+
+function hideSuggest() {
+  suggestState = null;
+  $("#script-suggest")?.classList.add("hidden");
+}
+
+function renderSuggest() {
+  const box = $("#script-suggest");
+  const prevIndex = suggestState?.index || 0;
+  const st = suggestCompute();
+  suggestState = st;
+  if (!st?.list?.length) { box.classList.add("hidden"); return; }
+  st.index = Math.min(prevIndex, st.list.length - 1);
+  box.innerHTML = st.list.map((item, i) => `<button type="button" data-sg="${i}" class="${i === st.index ? "active" : ""}">${esc(item)}${st.isFn?.(item) ? "<span class='sg-kind'>fn()</span>" : ""}</button>`).join("");
+  box.classList.remove("hidden");
+  box.querySelectorAll("[data-sg]").forEach((b) => b.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    applySuggest(st.list[Number(b.dataset.sg)]);
+  }));
+}
+
+function applySuggest(item) {
+  const code = $("#script-code");
+  const st = suggestState;
+  if (!item || !st) return;
+  const pos = code.selectionStart;
+  let text = item;
+  if (st.isFn?.(item) && code.value[pos] !== "(") text += "()";
+  code.value = code.value.slice(0, st.from) + text + code.value.slice(pos);
+  code.selectionStart = code.selectionEnd = st.from + text.length - (text.endsWith("()") ? 1 : 0);
+  code.focus();
+  hideSuggest();
+  updateScriptGutter(); updateScriptPos();
+}
+
+$("#script-code").addEventListener("input", () => { updateScriptGutter(); updateScriptPos(); renderSuggest(); });
 $("#script-code").addEventListener("scroll", () => { $("#script-gutter").scrollTop = $("#script-code").scrollTop; });
-$("#script-code").addEventListener("click", updateScriptPos);
-$("#script-code").addEventListener("keyup", updateScriptPos);
+$("#script-code").addEventListener("click", () => { updateScriptPos(); hideSuggest(); });
+$("#script-code").addEventListener("blur", () => setTimeout(hideSuggest, 150));
+$("#script-code").addEventListener("keyup", (e) => {
+  updateScriptPos();
+  if (["ArrowDown", "ArrowUp", "Enter", "Escape"].includes(e.key)) return;
+  renderSuggest();
+});
 $("#script-code").addEventListener("keydown", (e) => {
+  const box = $("#script-suggest");
+  const open = suggestState?.list?.length && !box.classList.contains("hidden");
+  if (open) {
+    if (e.key === "ArrowDown") { e.preventDefault(); suggestState.index = Math.min(suggestState.list.length - 1, (suggestState.index || 0) + 1); renderSuggest(); return; }
+    if (e.key === "ArrowUp") { e.preventDefault(); suggestState.index = Math.max(0, (suggestState.index || 0) - 1); renderSuggest(); return; }
+    if ((e.key === "Enter" || e.key === "Tab")) { e.preventDefault(); applySuggest(suggestState.list[suggestState.index || 0]); return; }
+    if (e.key === "Escape") { e.preventDefault(); hideSuggest(); return; }
+  }
   if (e.key === "Tab") { e.preventDefault(); insertAtCursor("  "); }
 });
 document.querySelectorAll("[data-snippet]").forEach((b) => b.addEventListener("click", () => insertAtCursor(SNIPPETS[b.dataset.snippet] + "\n")));
+
+/* ---------------- Node editor: xem bien luc chay + minimap ---------------- */
+function fmtWatchVal(v) {
+  try { const t = JSON.stringify(v); return (t === undefined ? String(v) : t).slice(0, 90); }
+  catch { return String(v); }
+}
+
+function refreshWatch() {
+  const el = $("#ne-watch-panel");
+  if (!el || el.classList.contains("hidden")) return;
+  let bb = null;
+  try { bb = window.__graphBB?.(); } catch {}
+  if (!bb) { el.textContent = "Chưa có dữ liệu graph."; return; }
+  const lines = [];
+  for (const [k, v] of bb.global || []) lines.push(`global.${k} = ${fmtWatchVal(v)}`);
+  for (const [k, v] of bb.local || []) lines.push(`local ${k} = ${fmtWatchVal(v)}`);
+  el.textContent = lines.length ? lines.join("\n") : "(chưa có biến nào — bấm ＋ Biến để tạo)";
+}
+
+let minimapBounds = null;
+
+function drawMinimap() {
+  const cv = $("#ne-minimap");
+  if (!cv || cv.classList.contains("hidden")) return;
+  let nodes = [];
+  try { nodes = window.__graphDump?.()?.nodes || []; } catch {}
+  const ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (!nodes.length) { minimapBounds = null; ctx.fillStyle = "#58657f"; ctx.font = "11px sans-serif"; ctx.fillText("Trống", 10, 20); return; }
+  const wrap = document.querySelector("#ne-nodes");
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const rects = nodes.map((node) => {
+    const el = wrap?.querySelector(`.ne-node[data-id="${node.id}"]`);
+    const w = el?.offsetWidth || 180, h = el?.offsetHeight || 110;
+    const x = node.position?.[0] || 0, y = node.position?.[1] || 0;
+    minX = Math.min(minX, x); minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x + w); maxY = Math.max(maxY, y + h);
+    return { x, y, w, h };
+  });
+  const pad = 30;
+  const bw = Math.max(1, maxX - minX + pad * 2), bh = Math.max(1, maxY - minY + pad * 2);
+  const scale = Math.min(cv.width / bw, cv.height / bh);
+  const ox = (cv.width - bw * scale) / 2 + pad * scale, oy = (cv.height - bh * scale) / 2 + pad * scale;
+  minimapBounds = { minX, minY, scale, ox, oy };
+  for (const r of rects) {
+    ctx.fillStyle = "#1d3442";
+    ctx.strokeStyle = "#4cc2ff";
+    ctx.lineWidth = 1;
+    const rx = ox + (r.x - minX) * scale, ry = oy + (r.y - minY) * scale;
+    ctx.fillRect(rx, ry, Math.max(2, r.w * scale), Math.max(2, r.h * scale));
+    ctx.strokeRect(rx, ry, Math.max(2, r.w * scale), Math.max(2, r.h * scale));
+  }
+}
+
+$("#ne-watch-toggle")?.addEventListener("click", () => {
+  const el = $("#ne-watch-panel");
+  el?.classList.toggle("hidden");
+  refreshWatch();
+});
+$("#ne-minimap-toggle")?.addEventListener("click", () => {
+  const cv = $("#ne-minimap");
+  cv?.classList.toggle("hidden");
+  drawMinimap();
+});
+$("#ne-minimap")?.addEventListener("click", (e) => {
+  const cv = $("#ne-minimap");
+  if (!cv || !minimapBounds) return;
+  const r = cv.getBoundingClientRect();
+  const px = (e.clientX - r.left) * (cv.width / Math.max(1, r.width));
+  const py = (e.clientY - r.top) * (cv.height / Math.max(1, r.height));
+  const wx = minimapBounds.minX + (px - minimapBounds.ox) / minimapBounds.scale;
+  const wy = minimapBounds.minY + (py - minimapBounds.oy) / minimapBounds.scale;
+  window.__graphPanTo?.(wx, wy);
+});
+setInterval(() => {
+  if (!$("#ne-watch-panel")?.classList.contains("hidden")) refreshWatch();
+  if (!$("#ne-minimap")?.classList.contains("hidden")) drawMinimap();
+}, 400);
 
 /* ---------------- Extra shortcuts ---------------- */
 window.addEventListener("keydown", (e) => {
@@ -2940,10 +3499,15 @@ window.addEventListener("keydown", (e) => {
   else if ((e.ctrlKey || e.metaKey) && k === "s") { e.preventDefault(); saveProject().catch(console.error); }
   else if ((e.ctrlKey || e.metaKey) && k === "n") { e.preventDefault(); openCreate(); }
   else if ((e.ctrlKey || e.metaKey) && k === "c") { if (engine.selected) copyNodeToClipboard(engine.selected); }
+  else if ((e.ctrlKey || e.metaKey) && k === "a" && !e.shiftKey) {
+    e.preventDefault();
+    setSelection(engine.nodes.filter((n) => n.world && !n._runtime && n.kind !== "screen").map((n) => n.id));
+  }
   else if ((e.ctrlKey || e.metaKey) && k === "v") { e.preventDefault(); pasteClipboard(); }
   else if (e.code === "Space") { e.preventDefault(); engine.toggle(); syncStatus(); }
   else if (e.key === "Delete" || e.key === "Backspace") {
-    if (engine.selectedId) { engine.removeNode(engine.selectedId); renderTree(); renderInspector(); }
+    if (multiSel.size > 1) deleteSelection();
+    else if (engine.selectedId) { engine.removeNode(engine.selectedId); renderTree(); renderInspector(); }
   }
   else if (k === "q") setTool("select");
   else if (k === "w") setTool("move");
@@ -2961,6 +3525,10 @@ window.addEventListener("keydown", (e) => {
     else if (!nodeCtx.classList.contains("hidden")) closeNodeContext();
     else if (fullscreen) setFullscreen(false);
     else if (uiMode) setUIMode(false);
+    else if (multiSel.size > 1) {
+      multiSel = new Set(engine.selectedId ? [engine.selectedId] : []);
+      renderTree(); renderInspector(); updateMultiOverlay();
+    }
     else closeMenus();
   }
 });

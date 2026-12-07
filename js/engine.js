@@ -9,6 +9,15 @@ const DEG = Math.PI / 180;
 const clampF = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const IDENTITY = { x: 0, y: 0, r: 0, s: 1 };
 
+/** Cac duong cong easing cho tween. */
+const EASES = {
+  linear: (t) => t,
+  easeIn: (t) => t * t,
+  easeOut: (t) => 1 - (1 - t) * (1 - t),
+  easeInOut: (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2),
+  easeOutBack: (t) => { const c = 1.70158; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); },
+};
+
 /** API nho duoc truyen vao script moi frame (ham thuan, khong phu thuoc engine) */
 export const SCRIPT_API = {
   clamp: (v, a, b) => Math.max(a, Math.min(b, v)),
@@ -153,6 +162,18 @@ export function makeScriptApi(engine) {
     setSoundVolume: (idOrName, v) => { const n = api.getSprite(idOrName); if (!n) return false; engine?.setAudioParam(n, { volume: v }); return true; },
     setSoundPitch: (idOrName, v) => { const n = api.getSprite(idOrName); if (!n) return false; engine?.setAudioParam(n, { pitch: v }); return true; },
     stopAllSounds: () => { engine?.stopAllAudio(); return true; },
+    tween: (idOrName, props, opts = {}) => {
+      const n = api.getSprite(idOrName);
+      return n ? engine?.tween(n, props, opts) || null : null;
+    },
+    stopTweens: (idOrName) => {
+      const n = idOrName ? api.getSprite(idOrName) : null;
+      engine?.stopTweens(n || undefined);
+      return true;
+    },
+    saveGame: (slot, data) => engine?.saveGame(slot, data) || false,
+    loadGame: (slot) => engine?.loadGame(slot),
+    deleteGame: (slot) => engine?.deleteGame(slot) || false,
     setBodyType: (idOrName, type) => {
       const n = api.getSprite(idOrName);
       if (!n) return false;
@@ -206,6 +227,34 @@ export const BEHAVIORS = {
     if (n.y > 270 || n.y < -270) n.vy = -(n.vy ?? 30);
   },
   followCamera: () => {}, // du xu ly trong Engine.update()
+  platformer: (n, { dt, engine }) => {
+    const st = n._plat || (n._plat = { coyote: 0, buffer: 0 });
+    const has = (set, name) => {
+      if (!set) return false;
+      const want = String(name).toLowerCase();
+      if (want === "space") return set.has(" ") || set.has("Space");
+      for (const k of set) if (String(k).toLowerCase() === want) return true;
+      return false;
+    };
+    const down = engine.input?.keysDown, pressed = engine.input?.keysPressed;
+    const shape = engine._colliderShape ? engine._colliderShape(n) : null;
+    const ext = shape && engine._shapeRadiusAlong ? engine._shapeRadiusAlong(shape, 0, 1) : 20;
+    const w = n.world || { x: n.x, y: n.y };
+    const gh = engine.raycast(w.x, w.y, w.x, w.y + ext + 6, { ignore: engine._subtreeIds(n), skipSensors: true, skipFixed: true });
+    const grounded = !!gh;
+    if (grounded) st.coyote = 0.1; else st.coyote = Math.max(0, st.coyote - dt);
+    const joy = (engine.scene?.ui || []).find((u) => u.type === "joystick");
+    let axis = (has(down, "ArrowRight") || has(down, "KeyD") || has(down, "d") ? 1 : 0)
+      - (has(down, "ArrowLeft") || has(down, "KeyA") || has(down, "a") ? 1 : 0);
+    if (axis === 0 && joy?.stick) axis = joy.stick.x || 0;
+    n.vx = axis * (n.moveSpeed || 280);
+    const jumpHit = has(pressed, " ") || has(pressed, "ArrowUp") || has(pressed, "KeyW") || has(pressed, "w");
+    if (jumpHit) st.buffer = 0.12; else st.buffer = Math.max(0, st.buffer - dt);
+    if (st.buffer > 0 && (grounded || st.coyote > 0)) {
+      n.vy = -(n.jumpForce || 620);
+      st.buffer = 0; st.coyote = 0;
+    }
+  },
 };
 
 function roundRect(ctx, x, y, w, h, r = 8) {
@@ -544,6 +593,7 @@ export class Engine {
       }
       delete n.world;
       delete n._vars;
+      delete n._plat;
       delete n._animTime;
       delete n._animPaused;
       delete n._burstDone;
@@ -560,6 +610,7 @@ export class Engine {
     this._resetCameraFx();
     this.camFollowId = null;
     this._cloneGhosts.clear();
+    this._tweens = [];
     this.hooks.onResetGraph?.();
     this._computeWorld();
   }
@@ -861,6 +912,78 @@ export class Engine {
     };
   }
 
+  tween(target, props, opts = {}) {
+    if (!target || !props || typeof props !== "object") return null;
+    const tw = {
+      target, props: { ...props }, from: null,
+      duration: Math.max(0, Number(opts.duration ?? 1)),
+      ease: EASES[opts.ease] ? opts.ease : "linear",
+      loop: opts.loop || 0,
+      yoyo: !!opts.yoyo,
+      onComplete: typeof opts.onComplete === "function" ? opts.onComplete : null,
+      t: -Math.max(0, Number(opts.delay || 0)),
+      iter: 0,
+    };
+    (this._tweens ||= []).push(tw);
+    return tw;
+  }
+
+  stopTweens(target) {
+    if (!this._tweens) return;
+    this._tweens = this._tweens.filter((tw) => target ? tw.target !== target : false);
+  }
+
+  _updateTweens(dt) {
+    if (!this._tweens?.length) return;
+    for (let i = this._tweens.length - 1; i >= 0; i--) {
+      const tw = this._tweens[i];
+      tw.t += dt;
+      if (tw.t < 0) continue;
+      if (!tw.from) {
+        tw.from = {};
+        for (const k of Object.keys(tw.props)) tw.from[k] = Number(tw.target[k]) || 0;
+      }
+      const p = tw.duration > 0 ? Math.min(1, tw.t / tw.duration) : 1;
+      const e = EASES[tw.ease](p);
+      for (const k of Object.keys(tw.props)) {
+        tw.target[k] = tw.from[k] + (tw.props[k] - tw.from[k]) * e;
+      }
+      if (p >= 1) {
+        const more = tw.loop === Infinity || tw.iter < tw.loop;
+        if (more) {
+          tw.iter++;
+          if (tw.yoyo) { const tmp = tw.from; tw.from = tw.props; tw.props = tmp; }
+          tw.t = 0;
+        } else {
+          this._tweens.splice(i, 1);
+          tw.onComplete?.();
+        }
+      }
+    }
+  }
+
+  _saveKey(slot) {
+    return `nano-save:${this.scene?.name || "game"}:${slot}`;
+  }
+
+  saveGame(slot, data) {
+    try {
+      localStorage.setItem(this._saveKey(slot), JSON.stringify(data ?? null));
+      return true;
+    } catch { return false; }
+  }
+
+  loadGame(slot) {
+    try {
+      const raw = localStorage.getItem(this._saveKey(slot));
+      return raw === null ? undefined : JSON.parse(raw);
+    } catch { return undefined; }
+  }
+
+  deleteGame(slot) {
+    try { localStorage.removeItem(this._saveKey(slot)); return true; } catch { return false; }
+  }
+
   createUIElement(cfg = {}) {
     const type = cfg.type || "button";
     const base = {
@@ -989,7 +1112,7 @@ export class Engine {
   step(dt = 1 / 60) { this.update(dt); this.render(); }
 
   serialize() {
-    const clean = ({ _base, _init, parent, world, _vars, _animTime, _animPaused, _parts, _emit, _runtime, _tileCache, _editorHidden, _editorLocked, _burstDone, _prevWorld, ...rest }) => rest;
+    const clean = ({ _base, _init, parent, world, _vars, _animTime, _animPaused, _parts, _emit, _runtime, _tileCache, _editorHidden, _editorLocked, _burstDone, _prevWorld, _plat, ...rest }) => rest;
     const cleanUI = ({ _runtime, ...rest }) => rest;
     return JSON.stringify({
       ...this.scene,
@@ -1032,6 +1155,7 @@ export class Engine {
     }
     if (this.playing && !this._zoomOverride) this.view.zoom = this.getGameCameraZoom();
     const ctxObj = { dt, time: this.time, engine: this };
+    this._updateTweens(dt);
 
     for (const n of this.nodes) {
       if (n.template) continue;
@@ -1067,7 +1191,7 @@ export class Engine {
         const len = Math.hypot(wdx, wdy);
         let f = 1, hit = null;
         if (len > 2 && n.bodyType !== "none") {
-          hit = this.raycast(w.x, w.y, w.x + wdx, w.y + wdy, { ignore: this._subtreeIds(n), mask: n.mask ?? 0xffff, skipSensors: true, skipFixed: true });
+          hit = this.raycast(w.x, w.y, w.x + wdx, w.y + wdy, { ignore: this._subtreeIds(n), mask: n.mask ?? 0xffff, skipSensors: true, skipFixed: true, skipOneWay: wdy < 0 });
           if (hit) {
             const shape = this._colliderShape(n);
             const ext = shape ? this._shapeRadiusAlong(shape, wdx / len, wdy / len) : this._boundsRadius(n);
@@ -2021,7 +2145,7 @@ export class Engine {
       const len = Math.hypot(dx, dy);
       if (!(len > 0.5)) continue;
       const hit = this.raycast(n._prevWorld.x, n._prevWorld.y, n.world.x, n.world.y, {
-        ignore: this._subtreeIds(n), mask: n.mask ?? 0xffff, skipSensors: true, skipFixed: true,
+        ignore: this._subtreeIds(n), mask: n.mask ?? 0xffff, skipSensors: true, skipFixed: true, skipOneWay: dy < 0,
       });
       if (!hit || hit.node === n || hit.distance <= 0.001 || hit.distance >= len - 0.001) continue;
       const shape = this._colliderShape(n);
@@ -2036,6 +2160,15 @@ export class Engine {
       const contact = this._contactShape(this._colliderShape(a), tile ? this._tileShape(tile.map, tile.cx, tile.cy) : this._colliderShape(b));
       if (!contact) continue;
       if (this._isSensor(a) || this._isSensor(b) || this._bodyTypeOf(a) === "fixed" || this._bodyTypeOf(b) === "fixed") continue; // sensor/fixed: chi su kien, khong day
+      if (a.oneWay === true || b.oneWay === true) {
+        const plat = a.oneWay === true ? a : b;
+        const body = plat === a ? b : a;
+        const pTop = this._shapeAABB(this._colliderShape(plat))?.minY ?? Infinity;
+        const bShape = this._colliderShape(body);
+        const prev = body._prevWorld || body.world;
+        const prevBottom = prev.y + (bShape ? this._shapeRadiusAlong(bShape, 0, 1) : 0);
+        if ((body.vy || 0) < 0 || prevBottom > pTop + 4) continue;
+      }
       const { nx, ny } = contact;
       const pen = Math.max(0, contact.depth - 0.01);
       const invA = this._invMass(a);
@@ -2207,6 +2340,7 @@ export class Engine {
       if (opts.mask !== undefined && !((opts.mask >> layer) & 1)) continue;
       if (opts.skipSensors && this._isSensor(n)) continue;
       if (opts.skipFixed && this._bodyTypeOf(n) === "fixed") continue;
+      if (opts.skipOneWay && n.oneWay === true) continue;
       if (n.kind === "tilemap") {
         const sz = this._tilemapSize(n);
         if (!sz.cols || !sz.rows || !n.world || this._bodyTypeOf(n) === "none") continue;

@@ -1199,3 +1199,56 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Kiem chung: bong vx=3000 dung truoc tuong mong; script n.x += 30/frame
   dung tai x=75 truoc tuong day 10px; none/fixed van di xuyen dung y nghia;
   kinematic day thung khong doi.
+
+## 80. Nhom 1+2: Tween/Save/Platformer + workflow editor (2026-12-07)
+
+Nhom 1 (gameplay):
+- Tween: engine.tween(target, props, {duration, ease, delay, loop, yoyo,
+  onComplete}) + stopTweens; EASES linear/easeIn/easeOut/easeInOut/
+  easeOutBack. Script API api.tween/api.stopTweens. Node TweenTo
+  (propName + To/Duration ms/Ease/Delay) va TweenStop.
+- Save/Load: engine.saveGame/loadGame/deleteGame theo slot
+  (localStorage nano-save:<scene>:<slot>); api.saveGame/loadGame/
+  deleteGame; node SaveGame (slot+data) va LoadGame (slot -> Value).
+- One-way platform: co oneWay tren node - solver chi day khi vat roi
+  xuong va chan truoc o tren mat san; raycast co tuy chon skipOneWay
+  (movement quet bo qua khi di len). Checkbox "One-way platform"
+  trong Inspector.
+- Behavior platformer: chay bang mui ten/AD/joystick, nhay Space/
+  ArrowUp/W voi coyote time 0.1s + jump buffer 0.12s; tham so
+  moveSpeed/jumpForce trong Inspector.
+
+Nhom 2 (workflow):
+- Multi-select o viewport: Shift/Ctrl+click chon cong, quet chuot
+  chon theo vung, Ctrl+A chon tat ca, Esc bo chon; keo nhieu node
+  goc cung luc; Inspector nhieu node co Align (trai/giua/phai/
+  tren/giua/duoi theo tam), Group, Duplicate, Delete, Prefab.
+  Xoa/nhan ban/copy/Del/toolbar deu nhan biet vung chon nhieu.
+- Prefab: luu cay node (kem script duoc tham chieu) vao
+  scene.prefabs; chen tu Create Node -> muc Prefab (bam de chen o
+  tam man hinh, co nut xoa). Tao nhanh tu menu chuot phai hoac
+  Inspector nhieu node.
+- Project settings (File menu): ten project, huong mac dinh khi
+  build APK (Ngang/Doc - Home tu ap dung), gravityY, mau nen.
+- Script editor: autocomplete api.*/n.*/engine.*/Math.* + goi y
+  api.* khi go tu thuong (len/xuong/Enter/Tab/Esc, chen san dau
+  () cho ham); chan luu khi loi cu phap (new Function bao loi,
+  giu modal mo).
+- Node editor: node Note (text tu do, exec chay qua); nut Xem Bien
+  (panel global/local cap nhat lien tuc); minimap ve thu nho cac
+  node, bam de nhay tam nhin (window.__graphPanTo).
+
+Kiem chung bang project tam test-g1 (da xoa sau test):
+- Hero roi dung tren san one-way tai y=52 (72-20); Rising bay tu
+  duoi xuyen qua san; nhay dat vy=-620 (tru trong luc 1 frame);
+  di phai 280px/s dung so; tween tuyen tinh giua chung 150/200
+  tai 1s cua 2s; save/load/delete dung.
+- Multi-select bang Shift+click tren cay: Inspector "Da chon 2
+  node"; Align Left dua ca hai ve x=-250; luu prefab MyPref co
+  2 node, chen tu Create lam tang dung 2 node.
+- Settings luu gravityY=900 + huong portrait; autocomplete go
+  "api.twe" chon duoc api.tween() voi caret trong ngoac; luu
+  script "if (" bi chan kem thong bao loi cu phap.
+- Node Note xuat hien trong Library va them duoc vao graph;
+  TweenTo/SaveGame/LoadGame co trong Library.
+- Project mau sample-joystick-ship chay lai binh thuong.
