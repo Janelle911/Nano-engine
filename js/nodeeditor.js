@@ -3483,32 +3483,56 @@ function moveNodeWorld(node, dx, dy) {
 }
 
 function cloneEngineNode(src, x, y, deg, extra = {}) {
-  if (!src) return null;
-  const { id, world, parent, _base, _init, _vars, _animTime, _animPaused, _parts, _emit, _dragging, ...rest } = src;
-  const copy = JSON.parse(JSON.stringify(rest));
-  copy.id = "n" + Math.random().toString(36).slice(2, 9);
-  copy.name = (src.name || "Sprite") + " copy";
-  copy._runtime = true;
-  delete copy.template; // clone la vat the that trong world
-  copy.x = x;
-  copy.y = y;
-  copy.rotation = deg || 0;
-  if (extra.scale !== undefined) copy.scale = extra.scale;
-  if (extra.color) copy.color = extra.color;
-  if (extra.parentId) copy.parentId = extra.parentId;
-  if (extra.vx !== undefined || extra.vy !== undefined) {
-    // vx/vy tu chay moi frame o engine; static/fixed se chan buoc di chuyen nen bo bodyType.
-    if (copy.bodyType === "static" || copy.bodyType === "fixed") delete copy.bodyType;
-    if (extra.vx !== undefined) copy.vx = extra.vx;
-    if (extra.vy !== undefined) copy.vy = extra.vy;
+  if (!src || !engineRef) return null;
+  // Thu thap cay con chau: node song tren engine + ghost cua node da bi xoa luc choi
+  const byParent = new Map();
+  const pool = new Map();
+  for (const n of engineRef.nodes) pool.set(n.id, n);
+  for (const g of engineRef._cloneGhosts?.values?.() || []) {
+    if (g?.id && !pool.has(g.id)) pool.set(g.id, g);
   }
-  engineRef.nodes.push(copy);
+  for (const n of pool.values()) {
+    const pid = n.parentId || null;
+    if (!byParent.has(pid)) byParent.set(pid, []);
+    byParent.get(pid).push(n);
+  }
+  const order = [src];
+  const walk = (pid) => { for (const ch of byParent.get(pid) || []) { order.push(ch); walk(ch.id); } };
+  if (src.id) walk(src.id);
+  const idMap = new Map(order.map((n) => [n.id, "n" + Math.random().toString(36).slice(2, 9)]));
+  const strip = (n) => {
+    const { id, world, parent, _base, _init, _vars, _animTime, _animPaused, _parts, _emit, _dragging, ...rest } = n;
+    return JSON.parse(JSON.stringify(rest));
+  };
+  const created = order.map((n, idx) => {
+    const copy = strip(n);
+    copy.id = idMap.get(n.id) || "n" + Math.random().toString(36).slice(2, 9);
+    copy._runtime = true;
+    delete copy.template; // clone la vat the that trong world
+    if (idx === 0) {
+      copy.name = (src.name || "Sprite") + " copy";
+      copy.x = x;
+      copy.y = y;
+      copy.rotation = deg || 0;
+      if (extra.scale !== undefined) copy.scale = extra.scale;
+      if (extra.color) copy.color = extra.color;
+      if (extra.parentId) copy.parentId = extra.parentId;
+      if (extra.vx !== undefined || extra.vy !== undefined) {
+        if (copy.bodyType === "static" || copy.bodyType === "fixed") delete copy.bodyType;
+        if (extra.vx !== undefined) copy.vx = extra.vx;
+        if (extra.vy !== undefined) copy.vy = extra.vy;
+      }
+    } else {
+      copy.parentId = idMap.get(n.parentId) || copy.parentId || null;
+    }
+    return copy;
+  });
+  for (const c of created) engineRef.nodes.push(c);
   engineRef._index();
   engineRef._clearBaseAll();
   engineRef.hooks?.onNodesChanged?.(engineRef);
-  return copy;
+  return created[0];
 }
-
 function targetOf(node) {
   const t = resolveInputOpt(node, "target", new Set());
   return t && typeof t === "object" ? t : graphOwner();

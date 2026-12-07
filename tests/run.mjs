@@ -450,6 +450,25 @@ test("screenfx values 0 are preserved", () => {
   ok(eng._screenFxFilter().includes("brightness(0)"), "filter includes brightness(0)");
 });
 
+test("duplicateNode clones whole subtree (deep)", () => {
+  const eng = makeEngine([
+    N("p", "Parent", { kind: "rect", x: 0, y: 0, localGraphs: { g1: { nodes: {} } } }),
+    N("c1", "ChildA", { kind: "circle", x: 30, y: 10, parentId: "p" }),
+    N("c2", "ChildB", { kind: "rect", x: -25, y: 20, parentId: "p" }),
+    N("gc", "Gem", { kind: "circle", x: 5, y: 5, parentId: "c2", radius: 6 }),
+  ]);
+  const copy = eng.duplicateNode("p");
+  ok(copy && copy.name === "Parent copy", "root duplicated with copy name");
+  ok(eng.nodes.length === 8, "whole subtree duplicated (4 new nodes)");
+  const kids = eng.nodes.filter((n) => n.parentId === copy.id);
+  ok(kids.length === 2, "children reparented to copied root");
+  const gem = eng.nodes.find((n) => n.name === "Gem" && n.parentId !== "c2");
+  ok(!!gem && kids.some((k) => k.id === gem.parentId), "grandchild reparented under copied child");
+  copy.localGraphs.g1.nodes.x = 1;
+  ok(eng.getNode("p").localGraphs.g1.nodes.x === undefined, "localGraphs are deep-copied");
+  ok(copy.x === 30 && copy.y === 30, "root offset by +30");
+});
+
 console.log(`\n== Result: ${passed} passed, ${failed} failed ==`);
 if (failures.length) {
   console.log("Failures:");

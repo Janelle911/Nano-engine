@@ -741,15 +741,37 @@ export class Engine {
   duplicateNode(id) {
     const src = this.getNode(id);
     if (!src) return null;
-    const { id: _id, name: _name, world: _w, parent: _p, _base, _vars, ...rest } = src;
-    const copy = { ...rest, id: "n" + Math.random().toString(36).slice(2, 9), name: (src.name || "Node") + " copy", x: src.x + 30, y: src.y + 30 };
-    this.nodes.push(copy);
+    // Thu thap ca cay con chau (cha truoc con sau)
+    const byParent = new Map();
+    for (const n of this.nodes) {
+      const pid = n.parentId || null;
+      if (!byParent.has(pid)) byParent.set(pid, []);
+      byParent.get(pid).push(n);
+    }
+    const order = [src];
+    const walk = (pid) => { for (const ch of byParent.get(pid) || []) { order.push(ch); walk(ch.id); } };
+    walk(src.id);
+    const idMap = new Map(order.map((n) => [n.id, "n" + Math.random().toString(36).slice(2, 9)]));
+    const created = order.map((n, idx) => {
+      const { id: _id, parent: _p, world: _w, _base, _init, _vars, _animTime, _animPaused, _parts, _emit, _dragging, _runtime, ...rest } = n;
+      const copy = JSON.parse(JSON.stringify(rest));
+      copy.id = idMap.get(n.id);
+      if (idx === 0) {
+        copy.name = (n.name || "Node") + " copy";
+        copy.x = (n.x || 0) + 30;
+        copy.y = (n.y || 0) + 30;
+        copy.parentId = n.parentId || null;
+      } else {
+        copy.parentId = idMap.get(n.parentId) || n.parentId || null;
+      }
+      return copy;
+    });
+    for (const c of created) this.nodes.push(c);
     this._index();
     this._clearBaseAll();
-    this.select(copy.id);
-    return copy;
+    this.select(created[0].id);
+    return created[0];
   }
-
   centerOn(n) {
     if (!n?.world) return;
     this.view.x = -n.world.x * this.view.zoom;
