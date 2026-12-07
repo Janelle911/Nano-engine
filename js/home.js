@@ -14,6 +14,88 @@ let buildTarget = null;
 let buildPoll = null;
 let buildOrientation = "landscape";
 
+/* ---------------- Ngon ngu (VI/EN) ---------------- */
+const I18N = {
+  vi: {
+    brandSub: "dự án", newProject: "New project", heroTitle: "Dự án của bạn",
+    heroSub: "Chọn một project để mở editor — hoặc tạo mới để bắt đầu làm game ngay.",
+    projectsUnit: "project", searchPh: "Tìm project…", sortUpdated: "Mới cập nhật", sortName: "Tên A–Z",
+    storageBridge: (b) => `Lưu tại: ${b}`,
+    storageOffline: "Bridge chưa chạy · mở app/editor kèm bridge để quản lý project",
+    emptyNone: "Chưa có project nào · bấm “New project” để bắt đầu",
+    emptyOffline: "Không kết nối được bridge · kiểm tra server đang chạy",
+    emptyNoMatch: (q) => `Không tìm thấy project nào khớp “${q}”`,
+    menuRename: "Đổi tên", menuExportJson: "Export JSON", menuExportZip: "Export ZIP", menuBuild: "Build APK…", menuWebBuild: "Build Web (Phaser)…",
+    buildTitle: "Build APK", projectLabel: "Project:", orientLabel: "Hướng màn hình", orientLand: "Ngang", orientPort: "Dọc",
+    buildNote: "APK được đóng gói từ template NanoEngine (web shell + engine có sẵn). Muốn đổi tên app, package hay icon thì chỉnh APK sau khi build bằng APKEditor (hoặc công cụ tương tự).",
+    buildBtn: "Build APK", buildStarting: "Bắt đầu…",
+    createTitle: "Tạo project", namePh: "tên_project", modeTitle: "Chế độ render",
+    modeNative: "Native · Canvas 2D", modeNativeDesc: "Engine hiện tại — chạy được ngay",
+    modePhaser: "Phaser 3 · Web", modePhaserDesc: "Renderer Phaser · không build APK",
+    createBtn: "Tạo project", renameTitle: "Đổi tên project", renameBtn: "Lưu",
+    bridgeOnline: "bridge: online", bridgeOffline: "bridge: offline",
+    toastExportJson: (id, rel) => `Đã export JSON → ${id}/${rel}`,
+    toastExportJsonErr: (m) => "Export JSON lỗi: " + m,
+    toastWebOk: (id, dir, files, preview) => `Đã build web → ${id}/${dir}/ (${files} file) · mở: ${preview}`,
+    toastWebOkNative: (id) => `Đã build web → ${id}/Game/ · mở index.html`,
+    toastWebBuilding: (id) => "Đang build web cho " + id + "…",
+    toastWebErr: (m) => "Build web lỗi: " + m,
+    toastZipOk: (f) => `Đã export ZIP → ${f}`,
+    toastZipErr: (m) => "Export ZIP lỗi: " + m,
+  },
+  en: {
+    brandSub: "projects", newProject: "New project", heroTitle: "Your projects",
+    heroSub: "Pick a project to open the editor — or create a new one to start making games.",
+    projectsUnit: "projects", searchPh: "Search projects…", sortUpdated: "Recently updated", sortName: "Name A–Z",
+    storageBridge: (b) => `Stored at: ${b}`,
+    storageOffline: "Bridge not running · open the app/editor with bridge to manage projects",
+    emptyNone: "No projects yet · tap “New project” to get started",
+    emptyOffline: "Can't reach the bridge · check the server is running",
+    emptyNoMatch: (q) => `No projects match “${q}”`,
+    menuRename: "Rename", menuExportJson: "Export JSON", menuExportZip: "Export ZIP", menuBuild: "Build APK…", menuWebBuild: "Build Web (Phaser)…",
+    buildTitle: "Build APK", projectLabel: "Project:", orientLabel: "Screen orientation", orientLand: "Landscape", orientPort: "Portrait",
+    buildNote: "The APK is packaged from the NanoEngine template (web shell + built-in engine). To change the app name, package or icon, edit the APK after building with APKEditor (or a similar tool).",
+    buildBtn: "Build APK", buildStarting: "Starting…",
+    createTitle: "Create project", namePh: "project_name", modeTitle: "Render mode",
+    modeNative: "Native · Canvas 2D", modeNativeDesc: "Current engine — runs right away",
+    modePhaser: "Phaser 3 · Web", modePhaserDesc: "Phaser renderer · no APK build",
+    createBtn: "Create project", renameTitle: "Rename project", renameBtn: "Save",
+    bridgeOnline: "bridge: online", bridgeOffline: "bridge: offline",
+    toastExportJson: (id, rel) => `Exported JSON → ${id}/${rel}`,
+    toastExportJsonErr: (m) => "Export JSON failed: " + m,
+    toastWebOk: (id, dir, files, preview) => `Web built → ${id}/${dir}/ (${files} files) · open: ${preview}`,
+    toastWebOkNative: (id) => `Web built → ${id}/Game/ · open index.html`,
+    toastWebBuilding: (id) => "Building web for " + id + "…",
+    toastWebErr: (m) => "Web build failed: " + m,
+    toastZipOk: (f) => `Exported ZIP → ${f}`,
+    toastZipErr: (m) => "Export ZIP failed: " + m,
+  },
+};
+
+let lang = "vi";
+try { lang = localStorage.getItem("nanoengine.lang") || "vi"; } catch {}
+const t = (k, ...args) => {
+  const v = I18N[lang]?.[k] ?? I18N.vi[k];
+  return typeof v === "function" ? v(...args) : (v ?? k);
+};
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-ph]").forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
+  const cur = $("#lang-current");
+  if (cur) cur.textContent = lang.toUpperCase();
+  const badge = $("#bridge-badge");
+  if (badge) badge.textContent = bridgeOnline ? t("bridgeOnline") : t("bridgeOffline");
+  renderProjects();
+}
+
+$("#btn-lang")?.addEventListener("click", () => {
+  lang = lang === "vi" ? "en" : "vi";
+  try { localStorage.setItem("nanoengine.lang", lang); } catch {}
+  applyLang();
+});
+
 function toast(msg, isError = false) {
   const el = $("#toast");
   el.textContent = msg;
@@ -39,7 +121,7 @@ async function loadProjects() {
     const j = await r.json();
     projects = j.projects || [];
     bridgeOnline = true;
-    badge.textContent = "bridge: online";
+    badge.textContent = t("bridgeOnline");
     badge.className = "badge online";
     // doc mode cua tung project (scene._meta.mode)
     await Promise.all(projects.map(async (p) => {
@@ -54,7 +136,7 @@ async function loadProjects() {
   } catch (err) {
     projects = [];
     bridgeOnline = false;
-    badge.textContent = "bridge: offline";
+    badge.textContent = t("bridgeOffline");
     badge.className = "badge offline";
   }
   renderProjects();
@@ -64,13 +146,13 @@ function renderProjects() {
   const grid = $("#project-grid");
   const empty = $("#home-empty");
   const storage = $("#storage-path");
-  if (storage) storage.textContent = bridgeOnline ? `Lưu tại: ${BRIDGE}` : "Bridge chưa chạy · mở app/editor kèm bridge để quản lý project";
+  if (storage) storage.textContent = bridgeOnline ? t("storageBridge", BRIDGE) : t("storageOffline");
   const countEl = $("#home-count");
   if (countEl) countEl.textContent = projects.length;
   if (!projects.length) {
     grid.innerHTML = "";
     empty.classList.toggle("hidden", false);
-    empty.textContent = bridgeOnline ? "Chưa có project nào · bấm “New project” để bắt đầu" : "Không kết nối được bridge · kiểm tra server đang chạy";
+    empty.textContent = bridgeOnline ? t("emptyNone") : t("emptyOffline");
     return;
   }
   const q = ($("#project-search")?.value || "").trim().toLowerCase();
@@ -82,14 +164,14 @@ function renderProjects() {
   if (!list.length) {
     grid.innerHTML = "";
     empty.classList.toggle("hidden", false);
-    empty.textContent = `Không tìm thấy project nào khớp “${q}”`;
+    empty.textContent = t("emptyNoMatch", q);
     return;
   }
   empty.classList.add("hidden");
   grid.innerHTML = list.map((p) => `
     <div class="project-card" data-project="${esc(p.id)}">
-      <button class="dots" data-dots="${esc(p.id)}" title="Tùy chọn">⋯</button>
-      <div class="pc-head"><span class="pc-icon">◈</span><span class="pc-name">${esc(p.id)}</span></div>
+      <button class="dots" data-dots="${esc(p.id)}" title="Tùy chọn"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+      <div class="pc-head"><span class="pc-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l7 9-7 9-7-9z"/><path d="M12 8l3.5 4L12 16l-3.5-4z"/></svg></span><span class="pc-name">${esc(p.id)}</span></div>
       <div class="pc-meta">
         <span class="mode-chip ${p.mode === "phaser" ? "phaser" : ""}">${p.mode === "phaser" ? "Web · Phaser" : "Native"}</span>
         <span>${esc(fmtDate(p.updated))}</span>
@@ -141,8 +223,8 @@ $("#project-menu").querySelectorAll("[data-act]").forEach((b) => b.addEventListe
         method: "POST", headers: { "Content-Type": "text/plain" }, body: text,
       });
       if (!r.ok) throw new Error("write failed");
-      toast(`Đã export JSON → ${target.id}/${rel}`);
-    } catch (err) { toast("Export JSON lỗi: " + err.message, true); }
+      toast(t("toastExportJson", target.id, rel));
+    } catch (err) { toast(t("toastExportJsonErr", err.message), true); }
   } else if (act === "build") {
     openBuildModal(target);
   } else if (act === "webbuild") {
@@ -154,14 +236,14 @@ $("#project-menu").querySelectorAll("[data-act]").forEach((b) => b.addEventListe
       const r = await fetch(`${BRIDGE}/api/webbuild/${encodeURIComponent(target.id)}`, { method: "POST" });
       const j = await r.json();
       if (!r.ok || j.error) throw new Error(j.error || "build web failed");
-      toast(`Đã build web → ${target.id}/${j.dir}/ (${j.files} file) · mở: ${location.origin}${j.preview}`);
-    } catch (err) { toast("Build web lỗi: " + err.message, true); }
+      toast(t("toastWebOk", target.id, j.dir, j.files, location.origin + j.preview));
+    } catch (err) { toast(t("toastWebErr", err.message), true); }
   } else if (act === "export-zip") {
     try {
       const j = await (await fetch(`${BRIDGE}/api/build/${encodeURIComponent(target.id)}`, { method: "POST" })).json();
       if (!j.ok) throw new Error(j.error || "build failed");
-      toast(`Đã export ZIP → ${target.id}/build/${j.file}`);
-    } catch (err) { toast("Export ZIP lỗi: " + err.message, true); }
+      toast(t("toastZipOk", target.id + "/build/" + j.file));
+    } catch (err) { toast(t("toastZipErr", err.message), true); }
   }
 }));
 
@@ -218,17 +300,17 @@ $("#build-confirm").addEventListener("click", async () => {
 function startNativeWebBuild(target) {
   try {
     const job = window.NanoNative.startWebBuild(target.id);
-    toast("Đang build web cho " + target.id + "…");
+    toast(t("toastWebBuilding", target.id));
     const timer = setInterval(() => {
       let st = {};
       try { st = JSON.parse(window.NanoNative.getWebBuildStatus(job) || "{}"); } catch { st = { done: true, error: "status lỗi" }; }
       if (!st.done) return;
       clearInterval(timer);
-      if (st.error) toast("Build web lỗi: " + st.error, true);
-      else toast(`Đã build web → ${target.id}/Game/ · mở index.html`);
+      if (st.error) toast(t("toastWebErr", st.error), true);
+      else toast(t("toastWebOkNative", target.id));
     }, 300);
   } catch (err) {
-    toast("Build web lỗi: " + err.message, true);
+    toast(t("toastWebErr", err.message), true);
   }
 }
 
@@ -238,7 +320,7 @@ function startNativeApkBuild(projectId, orientation) {
   $("#build-progress-wrap").classList.remove("hidden");
   $("#build-result").classList.add("hidden");
   $("#build-progress").style.width = "0%";
-  $("#build-status").textContent = "0% · Bắt đầu…";
+  $("#build-status").textContent = "0% · " + t("buildStarting");
   $("#build-log").textContent = "";
   try {
     const job = window.NanoNative.startApkBuild(projectId, orientation || "landscape");
@@ -315,7 +397,8 @@ $("#rename-confirm").addEventListener("click", async () => {
     if (!r.ok) { $("#rename-error").textContent = j.error || "Đổi tên thất bại"; return; }
     $("#rename-modal").classList.add("hidden");
     toast(`Đã đổi tên → ${j.id}`);
-    await loadProjects();
+    await applyLang();
+loadProjects();
   } catch (err) { $("#rename-error").textContent = err.message; }
 });
 

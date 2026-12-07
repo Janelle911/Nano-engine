@@ -121,3 +121,11 @@ body{background:
 }
 .project-card .pc-name{padding-right:32px}
 @media(max-width:560px){.project-card .pc-name{font-size:13.5px}}
+.lang-btn{display:inline-flex;align-items:center;gap:7px;font-weight:700;letter-spacing:.5px}
+.lang-btn svg{flex:none}
+.btn svg{vertical-align:-2px}
+.home-brand .mark{display:inline-flex}
+.home-brand .mark svg{width:20px;height:20px}
+.project-card .pc-icon svg{width:18px;height:18px}
+.project-card .dots{display:grid;place-items:center}
+.project-card .dots svg{width:18px;height:18px}

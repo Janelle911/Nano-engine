@@ -63,6 +63,8 @@ let pendingExec = [];
 let lastFetch = { text: "", ok: false, error: "" };
 let nodeErrors = new Map();
 
+const WARN_ICON_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M12 4L21 20H3z"/><path d="M12 10v4.5"/></svg>';
+
 function markNodeError(node, err) {
   if (!node) return;
   const msg = String(err?.message || err);
@@ -74,7 +76,7 @@ function markNodeError(node, err) {
     if (!el.querySelector(".ne-err")) {
       const chip = document.createElement("span");
       chip.className = "ne-err";
-      chip.textContent = "⚠";
+      chip.innerHTML = WARN_ICON_SVG;
       chip.title = msg;
       el.querySelector(".ne-head")?.appendChild(chip);
     } else {
@@ -2293,7 +2295,7 @@ function buildKeypad() {
     </div>
     <div class="ne-keypad-panel" id="ne-keypad-panel"></div>
     <div class="ne-keypad-grid">
-      ${KEYPAD_KEYS.map((k) => `<button class="ne-key" data-k="${k}">${k}</button>`).join("")}
+      ${KEYPAD_KEYS.map((k) => `<button class="ne-key" data-k="${k}">${k === "⌫" ? '<svg class="ico" viewBox="0 0 24 24"><path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7z"/><path d="M12 9.5l5 5M17 9.5l-5 5"/></svg>' : k}</button>`).join("")}
     </div>`;
   document.body.appendChild(keypad);
   keypad.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -2651,7 +2653,7 @@ function render() {
 
     const head = document.createElement("div");
     head.className = "ne-head";
-    head.innerHTML = `<span>${node.name}</span><span class="cat-chip">${categoryOf(node)}</span><span class="grow"></span>${nodeErrors.has(node.id) ? `<span class="ne-err" title="${esc(nodeErrors.get(node.id))}">⚠</span>` : ""}<button title="Xoá">×</button>`;
+    head.innerHTML = `<span>${node.name}</span><span class="cat-chip">${categoryOf(node)}</span><span class="grow"></span>${nodeErrors.has(node.id) ? `<span class="ne-err" title="${esc(nodeErrors.get(node.id))}">${WARN_ICON_SVG}</span>` : ""}<button title="Xoá">×</button>`;
     head.querySelector("button").addEventListener("click", (e) => {
       e.stopPropagation();
       pushGraphUndo();

@@ -285,7 +285,7 @@ function renderTree() {
       ${n._runtime ? `<span class="tag runtime">clone</span>` : ""}
       ${(n.behaviors || []).length ? `<span class="tag">${n.behaviors.length}</span>` : ""}
       <button type="button" class="tree-eye ${n._editorHidden ? "off" : ""}" data-eye="${esc(n.id)}" title="Hiện/ẩn trong viewport">${n._editorHidden ? "○" : "◉"}</button>
-      <button type="button" class="tree-lock ${n._editorLocked ? "on" : ""}" data-lock="${esc(n.id)}" title="Khoá chọn/di chuyển">🔒</button>
+      <button type="button" class="tree-lock ${n._editorLocked ? "on" : ""}" data-lock="${esc(n.id)}" title="Khoá chọn/di chuyển">${icon("i-lock")}</button>
     </div>`).join("");
 
   $("#scene-tree").querySelectorAll("[data-eye]").forEach((b) => b.addEventListener("click", (e) => {
@@ -402,7 +402,7 @@ async function loadSoundList() {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "mini-btn sound-pick-item";
-    b.textContent = "🔊 " + rel;
+    b.innerHTML = icon("i-sound") + " " + esc(rel);
     b.addEventListener("click", () => applySoundPick(rel));
     list.appendChild(b);
   }
@@ -464,11 +464,11 @@ function renderMultiInspector() {
     <div class="script-actions" style="flex-wrap:wrap">
       <button class="mini-btn" id="multi-group">＋ Tạo Group cha</button>
       <button class="mini-btn" id="multi-duplicate">⧉ Nhân bản</button>
-      <button class="mini-btn" id="multi-delete" style="color:#ff8fa3">🗑 Xóa ${roots.length} node gốc</button>
+      <button class="mini-btn" id="multi-delete" style="color:#ff8fa3">${icon("i-trash")} Xóa ${roots.length} node gốc</button>
     </div>
     <div class="section">Prefab</div>
     <label class="field"><span>Tên prefab</span><input id="prefab-name" type="text" placeholder="tên prefab"/></label>
-    <div class="script-actions"><button class="mini-btn" id="multi-prefab">✦ Lưu thành prefab</button></div>
+    <div class="script-actions"><button class="mini-btn" id="multi-prefab">${icon("i-star")} Lưu thành prefab</button></div>
     <div class="hint">Chèn prefab: mở Create Node → mục Prefab. Kéo thả nhiều node: chọn rồi kéo một node bất kỳ.</div>`;
   $("#inspector").querySelectorAll("[data-align]").forEach((b) => b.addEventListener("click", () => alignMulti(b.dataset.align)));
   $("#multi-delete").addEventListener("click", () => deleteSelection());
@@ -524,7 +524,7 @@ function renderInspector() {
     ${!["screen", "panel"].includes(n.kind) ? selectField("Blend mode", "blend", n.blend || "normal", ["normal", "add", "multiply", "screen", "overlay"]) : ""}
     ${!["screen", "panel"].includes(n.kind) ? `<div class="grid2">${field("Glow (0 = tắt)", "glow", n.glow || 0, "number", "step=1")}${field("Màu glow", "glowColor", n.glowColor || n.color || "#ffd166", "color")}</div>` : ""}
     ${!["screen", "panel"].includes(n.kind) ? `${field("Collider", "collider", !!n.collider, "checkbox")}${field("Mass", "mass", n.mass ?? 1, "number", "step=0.1")}${["area", "shapeCollision", "circleCollision"].includes(n.kind) || n.collider ? `<div class="grid2">${field("Layer", "layer", n.layer ?? 0, "number")}${field("Mask", "mask", n.mask ?? 65535, "number")}${field("Restitution", "restitution", n.restitution ?? 0.2, "number", "step=0.05")}${field("Friction", "friction", n.friction ?? 0.3, "number", "step=0.05")}</div>` : ""}${field("Dynamic", "dynamic", !!n.dynamic, "checkbox")}${field("Gravity scale", "gravityScale", n.gravityScale ?? 1, "number", "step=0.1")}${field("Sensor (trigger)", "sensor", !!n.sensor, "checkbox")}${field("One-way platform", "oneWay", !!n.oneWay, "checkbox")}${field("Allow sleep (dynamic)", "allowSleep", n.allowSleep !== false, "checkbox")}` : ""}
-    ${n.kind === "audio" ? `<div class="section">Audio</div>${field("Asset URL", "asset", n.asset || "", "text")}<div class="script-actions"><button class="mini-btn" id="sound-browse">🔊 Browse sound…</button><button class="mini-btn" id="sound-preview">▶ Preview</button></div>${field("Volume", "volume", n.volume ?? 1, "number", "step=0.05")}${field("Pitch", "pitch", n.pitch ?? 1, "number", "step=0.05")}${field("Loop", "loop", !!n.loop, "checkbox")}${selectField("Bus", "bus", ["music", "sfx", "ui"].includes(n.bus) ? n.bus : "sfx", ["sfx", "music", "ui"])}${field("Âm lượng theo khoảng cách (spatial)", "spatial", !!n.spatial, "checkbox")}${field("Tầm spatial (px)", "spatialRange", n.spatialRange || 600, "number")}` : ""}
+    ${n.kind === "audio" ? `<div class="section">Audio</div>${field("Asset URL", "asset", n.asset || "", "text")}<div class="script-actions"><button class="mini-btn" id="sound-browse">${icon("i-sound")} Browse sound…</button><button class="mini-btn" id="sound-preview">${icon("i-play")} Preview</button></div>${field("Volume", "volume", n.volume ?? 1, "number", "step=0.05")}${field("Pitch", "pitch", n.pitch ?? 1, "number", "step=0.05")}${field("Loop", "loop", !!n.loop, "checkbox")}${selectField("Bus", "bus", ["music", "sfx", "ui"].includes(n.bus) ? n.bus : "sfx", ["sfx", "music", "ui"])}${field("Âm lượng theo khoảng cách (spatial)", "spatial", !!n.spatial, "checkbox")}${field("Tầm spatial (px)", "spatialRange", n.spatialRange || 600, "number")}` : ""}
     ${n.kind === "rect" ? `<div class="grid2">${field("Width", "width", n.width || 80, "number")}${field("Height", "height", n.height || 80, "number")}</div>` : ""}
     ${n.kind === "circle" || n.kind === "ring" ? `<div class="grid2">${field("Radius", "radius", n.radius || 40, "number")}${field("Thickness", "thickness", n.thickness || 3, "number", "step=0.5")}</div>` : ""}
     ${n.kind === "text" || n.kind === "screen" ? `${field("Text", "text", n.text || "", "text")}${field("Font size", "fontSize", n.fontSize || 20, "number")}` : ""}
@@ -564,7 +564,7 @@ function renderInspector() {
       ${field("Solid all", "solidAll", !!n.solidAll, "checkbox")}
       ${field("Solid tiles (phay)", "solidTilesText", (n.solidTiles || []).join(", "), "text")}
       <div class="section">Son tile</div>
-      <button class="mini-btn" id="tm-paint-toggle">${tilePaint.active ? "■ Dang son — bam de tat" : "✎ Son tile"}</button>
+      <button class="mini-btn" id="tm-paint-toggle">${tilePaint.active ? "Đang sơn — bấm để tắt" : icon("i-edit") + " Sơn tile"}</button>
       <div class="grid2"><label class="field"><span>Brush frame</span><input id="tm-brush" type="number" value="${tilePaint.frame}"></label><label class="field check"><input type="checkbox" id="tm-erase" ${tilePaint.erase ? "checked" : ""}><span>Eraser</span></label><label class="field check"><input type="checkbox" id="tm-flood" ${tilePaint.flood ? "checked" : ""}><span>Flood fill</span></label></div>
       <label class="field"><span>Brush asset URL</span><input id="tm-src" type="text" placeholder="trong = dung frame tileset" value="${esc(tilePaint.src || "")}"></label>
       <div class="hint">Frame 1 = tile dau tien trong tileset. Bat Son tile roi keo tren viewport.</div>` : ""}
@@ -616,7 +616,7 @@ function renderInspector() {
     </div>
     <div class="local-new"><input id="new-local-name" placeholder="tên graph mới"/><button id="new-local-graph" class="mini-btn">＋</button></div>
     <div class="script-actions">
-      <button id="script-edit" class="attach">✎ Edit</button>
+      <button id="script-edit" class="attach">${icon("i-edit")} Edit</button>
       <button id="script-new">＋ New</button>
     </div>
     <div class="hint">Script chạy mỗi frame. Biến <b>vars</b> tồn tại giữa các frame.</div>`;
@@ -848,7 +848,7 @@ function handleScriptError(err) {
   }
   box.textContent = `${err.name}: ${err.message}`;
   nativeConsole.error("script", err.name, err.message);
-  badge.textContent = `⚠ script: ${err.name}`;
+  badge.innerHTML = `${icon("i-warn")} script: ${esc(err.name)}`;
   badge.dataset.name = err.name;
   badge.classList.remove("hidden");
 }
@@ -1182,7 +1182,7 @@ function renderCreateList() {
     ["all", "custom", "prefab"].includes(createCat) && (!q || nm.toLowerCase().includes(q)));
   const prefabHtml = prefabNames.map((nm) => `
     <button class="node-card prefab-card" data-prefab="${esc(nm)}">
-      ${icon("i-group")}<span><b>✦ ${esc(nm)}</b><small>Prefab · ${(engine.scene.prefabs[nm].nodes || []).length} node — bấm để chèn</small></span>
+      ${icon("i-group")}<span><b>${icon("i-star")} ${esc(nm)}</b><small>Prefab · ${(engine.scene.prefabs[nm].nodes || []).length} node — bấm để chèn</small></span>
       <span class="prefab-del" data-prefab-del="${esc(nm)}" title="Xóa prefab">×</span>
     </button>`).join("");
   $("#create-list").innerHTML = prefabHtml + types.map((t) => `
@@ -2051,7 +2051,7 @@ async function initBridge() {
 }
 
 $("#btn-save").addEventListener("click", () => saveProject().catch((e) => {
-  setMenuLabel("#btn-save", "⚠ Error", "Save");
+  setMenuLabel("#btn-save", "Error", "Save");
   console.error(e);
 }));
 $("#project-select").addEventListener("change", (e) => openProject(e.target.value).catch(console.error));
@@ -2091,11 +2091,11 @@ $("#project-create").addEventListener("click", async () => {
 });
 
 $("#btn-build").addEventListener("click", async () => {
-  if (!bridgeOnline) { setMenuLabel("#btn-build", "⚠ cần bridge", "Build ZIP"); return; }
+  if (!bridgeOnline) { setMenuLabel("#btn-build", "Cần bridge", "Build ZIP"); return; }
   await saveProject().catch(console.error);
   const r = await fetch(`${BRIDGE}/api/build/${encodeURIComponent(currentProject)}`, { method: "POST" });
   const j = await r.json();
-  setMenuLabel("#btn-build", j.ok ? `✓ ${Math.round(j.size / 1024)}KB` : "⚠ error", "Build ZIP");
+  setMenuLabel("#btn-build", j.ok ? `✓ ${Math.round(j.size / 1024)}KB` : "error", "Build ZIP");
 });
 
 async function importAsset(file, nodeId) {
@@ -2236,7 +2236,7 @@ function renderSceneMenu() {
   if (!box) return;
   box.innerHTML = sceneLibrary.map((s) => {
     const isMain = s.id === (mainSceneId || activeSceneId);
-    return `<div class="graph-row"><button class="project-item ${s.id === activeSceneId ? "current" : ""}" data-scene="${esc(s.id)}">${icon("i-film")}<span>${esc(s.name)}${isMain ? ' <span class="main-badge" title="Cảnh chính — game mở cảnh này đầu tiên">★ chính</span>' : ""}</span></button><button class="scene-main-btn ${isMain ? "active" : ""}" data-main-scene="${esc(s.id)}" title="${isMain ? "Đang là cảnh chính" : "Đặt làm cảnh chính"}">★</button></div>`;
+    return `<div class="graph-row"><button class="project-item ${s.id === activeSceneId ? "current" : ""}" data-scene="${esc(s.id)}">${icon("i-film")}<span>${esc(s.name)}${isMain ? ' <span class="main-badge" title="Cảnh chính — game mở cảnh này đầu tiên">' + icon("i-star", "ico star-ico") + 'chính</span>' : ""}</span></button><button class="scene-main-btn ${isMain ? "active" : ""}" data-main-scene="${esc(s.id)}" title="${isMain ? "Đang là cảnh chính" : "Đặt làm cảnh chính"}">${icon("i-star")}</button></div>`;
   }).join("");
   box.querySelectorAll("[data-main-scene]").forEach((b) => b.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -2561,7 +2561,7 @@ function renderGraphMenu() {
   if (!box) return;
   const names = listGraphFiles();
   const active = engine.scene.activeGraph || "main";
-  box.innerHTML = names.map((nm) => `<div class="graph-row"><button class="project-item ${nm === active ? "current" : ""}" data-graph="${esc(nm)}">${icon("i-polygon")}<span>${esc(nm)}</span></button><button data-graph-del="${esc(nm)}" title="Xóa file graph">🗑</button></div>`).join("");
+  box.innerHTML = names.map((nm) => `<div class="graph-row"><button class="project-item ${nm === active ? "current" : ""}" data-graph="${esc(nm)}">${icon("i-polygon")}<span>${esc(nm)}</span></button><button data-graph-del="${esc(nm)}" title="Xóa file graph">${icon("i-trash")}</button></div>`).join("");
 }
 $("#btn-node-editor").addEventListener("click", () => { renderGraphMenu(); });
 $("#graph-menu-list").addEventListener("click", async (e) => {
@@ -3509,7 +3509,7 @@ let spritePreviewTimer = null;
 function stopSpritePreview() {
   if (spritePreviewTimer) { clearInterval(spritePreviewTimer); spritePreviewTimer = null; }
   const b = document.querySelector("#sprite-playpause");
-  if (b) b.textContent = "▶ Preview";
+  if (b) b.innerHTML = icon("i-play") + " Preview";
 }
 function refreshSpritePreview(idx) {
   const node = engine.getNode(spriteNodeId);
@@ -3552,7 +3552,7 @@ document.querySelector("#sprite-playpause")?.addEventListener("click", () => {
   if (!node) return;
   if (spritePreviewTimer) { stopSpritePreview(); return; }
   node._animPaused = false;
-  document.querySelector("#sprite-playpause").textContent = "❚❚ Pause";
+  document.querySelector("#sprite-playpause").innerHTML = icon("i-pause") + " Pause";
   spritePreviewTimer = setInterval(() => {
     if (document.querySelector("#sprite-modal").classList.contains("hidden")) { stopSpritePreview(); return; }
     node._animTime = (node._animTime || 0) + 0.1;
@@ -4223,7 +4223,7 @@ function updateSaveState() {
   if (!badge) return false;
   if (autosaveBusy) { badge.textContent = "…"; badge.className = "save-state saving"; return false; }
   const dirty = lastSavedSnapshot !== null && projectSnapshot() !== lastSavedSnapshot;
-  badge.textContent = dirty ? "●" : "✓";
+  badge.innerHTML = dirty ? '<svg class="ico"><use href="#i-dot"/></svg>' : '<svg class="ico"><use href="#i-check"/></svg>';
   badge.className = "save-state" + (dirty ? " dirty" : "");
   badge.title = dirty ? "Có thay đổi chưa lưu" : "Đã lưu";
   return dirty;
