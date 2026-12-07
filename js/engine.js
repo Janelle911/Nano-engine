@@ -153,6 +153,12 @@ export function makeScriptApi(engine) {
     setSoundVolume: (idOrName, v) => { const n = api.getSprite(idOrName); if (!n) return false; engine?.setAudioParam(n, { volume: v }); return true; },
     setSoundPitch: (idOrName, v) => { const n = api.getSprite(idOrName); if (!n) return false; engine?.setAudioParam(n, { pitch: v }); return true; },
     stopAllSounds: () => { engine?.stopAllAudio(); return true; },
+    setBodyType: (idOrName, type) => {
+      const n = api.getSprite(idOrName);
+      if (!n) return false;
+      n.bodyType = type || undefined;
+      return true;
+    },
     getTile: (mapId, cx, cy) => engine?.getTile(api.getSprite(mapId), cx, cy) ?? 0,
     setTile: (mapId, cx, cy, v) => engine?.setTile(api.getSprite(mapId), cx, cy, v) || false,
     isTileSolid: (mapId, cx, cy) => engine?.isTileSolid(api.getSprite(mapId), cx, cy) || false,
@@ -1056,7 +1062,7 @@ export class Engine {
         const w = n.world || { x: n.x, y: n.y };
         const len = Math.hypot(wdx, wdy);
         let f = 1, hit = null;
-        if (len > 2) {
+        if (len > 2 && n.bodyType !== "none") {
           hit = this.raycast(w.x, w.y, w.x + wdx, w.y + wdy, { ignore: this._subtreeIds(n), mask: n.mask ?? 0xffff, skipSensors: true });
           if (hit) {
             const shape = this._colliderShape(n);
@@ -1793,6 +1799,26 @@ export class Engine {
     return !!n && n.sensor === true;
   }
 
+  _bodyTypeOf(n) {
+    // none / fixed / static / dynamic / kinematic (mac dinh theo kind cu cho tuong thich nguoc)
+    if (!n) return "none";
+    if (n.bodyType) return n.bodyType;
+    if (n.dynamic) return "dynamic";
+    if (n.kind === "shapeCollision" || n.kind === "circleCollision" || n.kind === "area" || n.kind === "tilemap") return "static";
+    if (n.collider === true) return "static";
+    return "none";
+  }
+
+  _hasCollider(n) {
+    if (!n || n.kind === "tilemap") return false;
+    if (n.kind === "area" || n.kind === "shapeCollision" || n.kind === "circleCollision") return true;
+    return n.collider === true || !!n.dynamic || !!(n.bodyType && n.bodyType !== "none");
+  }
+
+  _invMass(n) {
+    return this._bodyTypeOf(n) === "dynamic" ? 1 / (n.mass || 1) : 0;
+  }
+
   _colliderShape(n) {
     const w = n.world;
     if (!w) return null;
@@ -1889,7 +1915,7 @@ export class Engine {
   }
 
   _detectCollisions() {
-    const cols = this.nodes.filter((n) => n.world && !n.screen && !n.template && (n.kind === "area" || n.kind === "shapeCollision" || n.kind === "circleCollision" || n.collider === true));
+    const cols = this.nodes.filter((n) => n.world && !n.screen && !n.template && this._hasCollider(n) && this._bodyTypeOf(n) !== "none");
     const order = new Map(this.nodes.map((n, i) => [n.id, i]));
     const shapes = new Map(cols.map((n) => [n.id, this._colliderShape(n)]));
     // Broadphase: spatial hash thay O(n^2)
@@ -1927,7 +1953,7 @@ export class Engine {
     // Cap va cham voi tile dac cua tilemap
     const tilePairs = new Map();
     for (const mapNode of this.nodes) {
-      if (mapNode.kind !== "tilemap" || mapNode.template || !mapNode.world) continue;
+      if (mapNode.kind !== "tilemap" || mapNode.template || !mapNode.world || this._bodyTypeOf(mapNode) === "none") continue;
       const sz = this._tilemapSize(mapNode);
       if (!sz.cols || !sz.rows) continue;
       const corners = [[0, 0], [sz.cols * sz.csx, 0], [0, sz.rows * sz.csy], [sz.cols * sz.csx, sz.rows * sz.csy]]
@@ -1974,11 +2000,11 @@ export class Engine {
       if (!a?.world || !b?.world) continue;
       const contact = this._contactShape(this._colliderShape(a), tile ? this._tileShape(tile.map, tile.cx, tile.cy) : this._colliderShape(b));
       if (!contact) continue;
-      if (this._isSensor(a) || this._isSensor(b)) continue; // sensor: chi phat su kien, khong day
+      if (this._isSensor(a) || this._isSensor(b) || this._bodyTypeOf(a) === "fixed" || this._bodyTypeOf(b) === "fixed") continue; // sensor/fixed: chi su kien, khong day
       const { nx, ny } = contact;
       const pen = Math.max(0, contact.depth - 0.01);
-      const invA = (a.bodyType === "dynamic" || a.dynamic) ? 1 / (a.mass || 1) : 0;
-      const invB = tile ? 0 : (b.bodyType === "dynamic" || b.dynamic) ? 1 / (b.mass || 1) : 0;
+      const invA = this._invMass(a);
+      const invB = tile ? 0 : this._invMass(b);
       const invSum = invA + invB;
       if (!invSum) continue;
       moveBy(a, -nx * pen * (invA / invSum), -ny * pen * (invA / invSum));
@@ -2147,7 +2173,7 @@ export class Engine {
       if (opts.skipSensors && this._isSensor(n)) continue;
       if (n.kind === "tilemap") {
         const sz = this._tilemapSize(n);
-        if (!sz.cols || !sz.rows || !n.world) continue;
+        if (!sz.cols || !sz.rows || !n.world || this._bodyTypeOf(n) === "none") continue;
         const l1 = this.toTilemapLocal(n, x1, y1), l2 = this.toTilemapLocal(n, x2, y2);
         if (!l1 || !l2) continue;
         const x0 = Math.max(0, Math.floor(Math.min(l1.lx, l2.lx) / sz.csx));
@@ -2163,7 +2189,7 @@ export class Engine {
         }
         continue;
       }
-      if (!(n.kind === "area" || n.kind === "shapeCollision" || n.kind === "circleCollision" || n.collider === true)) continue;
+      if (!this._hasCollider(n) || this._bodyTypeOf(n) === "none") continue;
       const shape = this._colliderShape(n);
       if (!shape) continue;
       let dist = null, hitNx = -dirX, hitNy = -dirY;
@@ -2200,7 +2226,7 @@ export class Engine {
       if (opts.mask !== undefined && !((opts.mask >> layer) & 1)) return false;
       if (n.kind === "tilemap") {
         const sz = this._tilemapSize(n);
-        if (!sz.cols || !sz.rows) return false;
+        if (!sz.cols || !sz.rows || this._bodyTypeOf(n) === "none") return false;
         const lc = [[x - radius, y - radius], [x + radius, y - radius], [x - radius, y + radius], [x + radius, y + radius]]
           .map(([wx, wy]) => this.toTilemapLocal(n, wx, wy)).filter(Boolean);
         if (!lc.length) return false;
@@ -2213,7 +2239,7 @@ export class Engine {
         }
         return false;
       }
-      if (!(n.kind === "area" || n.kind === "shapeCollision" || n.kind === "circleCollision" || n.collider === true)) return false;
+      if (!this._hasCollider(n) || this._bodyTypeOf(n) === "none") return false;
       const shape = this._colliderShape(n);
       return shape ? this._pointShapeDist(shape, x, y) <= radius : Math.hypot(n.world.x - x, n.world.y - y) <= radius + this._boundsRadius(n);
     });

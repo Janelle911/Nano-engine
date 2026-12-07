@@ -344,8 +344,7 @@ function renderInspector() {
     </select></label>
     <label class="field"><span>Template (chỉ để clone)</span><input type="checkbox" id="node-template" ${n.template ? "checked" : ""}></label>
     ${!["screen", "panel"].includes(n.kind) ? `<label class="field"><span>Body</span><select id="node-bodytype">
-      <option value="">— none —</option>
-      ${["fixed", "static", "dynamic"].map((t) => `<option value="${t}" ${(n.bodyType || "") === t ? "selected" : ""}>${t}</option>`).join("")}
+      ${["none", "fixed", "static", "dynamic", "kinematic"].map((t) => `<option value="${t}" ${(engine._bodyTypeOf ? engine._bodyTypeOf(n) : (n.bodyType || "none")) === t ? "selected" : ""}>${t}</option>`).join("")}
     </select></label>` : ""}
     <div class="section">Appearance</div>
     ${field("Name", "name", n.name || "", "text")}

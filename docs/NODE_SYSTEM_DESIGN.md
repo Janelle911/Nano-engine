@@ -1163,3 +1163,23 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Vi du: OnUpdate -> If(count<3) -> StartRepeat -> tang count ->
   CloneSpriteTo -> EndRepeat: lap dung 3 lan roi dung (else).
 - State loop duoc reset cung resetGraphRuntime.
+
+## 78. Body types: none / fixed / static / dynamic / kinematic (2026-12-07)
+
+- Body duoc chon trong Inspector (Body) quyet dinh vat ly; chon Body
+  (khac none) tu dong la collider, khong can tick Collider rieng.
+  _bodyTypeOf() giai quyet gia tri cu: shapeCollision/circleCollision/
+  area/tilemap/collider=true khong set bodyType => static; dynamic flag
+  cu => dynamic; con lai => none.
+- none: khong vat ly - khong va cham, khong su kien, raycast bo qua,
+  di chuyen bang vx/vy van di xuyen.
+- fixed: co mat vat ly (su kien + raycast/overlap nhan) nhung solver
+  khong day, khong tich hop van toc, khong trong luc.
+- static: bat dong, day duoc dynamic, khong trong luc.
+- dynamic: trong luc + impulse hai chieu nhu cu.
+- kinematic (moi): tich hop van toc (tu di chuyen), khong trong luc,
+  invMass = 0 nen khong bi day nhung day duoc dynamic; su kien van chay.
+- api.setBodyType(id, type) de doi luc choi.
+- Kiem chung: bong dynamic khong tick Collider dung truoc tuong static
+  x=60; body none di xuyen khong su kien; fixed van phat su kien nhung
+  bong di xuyen; kinematic day thung den dung mep cua no (213.3).
