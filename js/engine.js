@@ -139,6 +139,20 @@ export function makeScriptApi(engine) {
       n.sensor = !!v;
       return true;
     },
+    playSound: (idOrName, asset, opts = {}) => {
+      const n = api.getSprite(idOrName);
+      const node = n || { id: String(idOrName), asset: asset || opts.asset };
+      return engine?.playAudioNode(node, { ...opts, asset: asset || opts.asset }) || false;
+    },
+    stopSound: (idOrName) => {
+      const n = api.getSprite(idOrName);
+      if (n) engine?.stopAudioNode(n);
+      else if (engine?.hooks?.nativeStopSound) { try { engine.hooks.nativeStopSound(String(idOrName)); } catch {} }
+      return !!n;
+    },
+    setSoundVolume: (idOrName, v) => { const n = api.getSprite(idOrName); if (!n) return false; engine?.setAudioParam(n, { volume: v }); return true; },
+    setSoundPitch: (idOrName, v) => { const n = api.getSprite(idOrName); if (!n) return false; engine?.setAudioParam(n, { pitch: v }); return true; },
+    stopAllSounds: () => { engine?.stopAllAudio(); return true; },
     getTile: (mapId, cx, cy) => engine?.getTile(api.getSprite(mapId), cx, cy) ?? 0,
     setTile: (mapId, cx, cy, v) => engine?.setTile(api.getSprite(mapId), cx, cy, v) || false,
     isTileSolid: (mapId, cx, cy) => engine?.isTileSolid(api.getSprite(mapId), cx, cy) || false,
@@ -2050,9 +2064,20 @@ export class Engine {
   }
 
   async playAudioNode(node, opts = {}) {
-    const ctx = this._audioCtx();
     const url = opts.asset || node?.asset;
-    if (!ctx || !node || !url) { console.warn("[audio] thiếu AudioContext hoặc asset", node?.name); return false; }
+    if (!node || !url) { console.warn("[audio] thiếu asset", node?.name); return false; }
+    // Native sound (Java/MediaPlayer qua NanoNative) duoc uu tien trong APK.
+    if (this.hooks.nativePlaySound) {
+      try {
+        if (this.hooks.nativePlaySound(node.id, url, {
+          volume: opts.volume ?? node.volume ?? 1,
+          rate: opts.pitch ?? node.pitch ?? 1,
+          loop: opts.loop ?? node.loop ?? false,
+        })) return true;
+      } catch {}
+    }
+    const ctx = this._audioCtx();
+    if (!ctx) { console.warn("[audio] thiếu AudioContext", node?.name); return false; }
     try {
       if (!this._audioCache.has(url)) {
         const buf = await (await fetch(url)).arrayBuffer();
@@ -2077,17 +2102,30 @@ export class Engine {
   }
 
   stopAudioNode(node) {
-    const v = node ? this._audioVoices?.get(node.id) : null;
+    if (!node) return;
+    if (this.hooks.nativeStopSound) { try { this.hooks.nativeStopSound(node.id); } catch {} }
+    const v = this._audioVoices?.get(node.id);
     if (!v) return;
     try { v.src.stop(); } catch {}
     this._audioVoices.delete(node.id);
   }
 
   setAudioParam(node, { volume, pitch } = {}) {
-    const v = node ? this._audioVoices?.get(node.id) : null;
+    if (!node) return;
+    if (volume !== undefined && this.hooks.nativeSetSoundVolume) { try { this.hooks.nativeSetSoundVolume(node.id, volume); } catch {} }
+    if (pitch !== undefined && this.hooks.nativeSetSoundRate) { try { this.hooks.nativeSetSoundRate(node.id, pitch); } catch {} }
+    const v = this._audioVoices?.get(node.id);
     if (!v) return;
     if (volume !== undefined) v.gain.gain.value = volume;
     if (pitch !== undefined) v.src.playbackRate.value = pitch;
+  }
+
+  stopAllAudio() {
+    if (this.hooks.nativeStopAllSound) { try { this.hooks.nativeStopAllSound(); } catch {} }
+    if (this._audioVoices) {
+      for (const v of this._audioVoices.values()) { try { v.src.stop(); } catch {} }
+      this._audioVoices.clear();
+    }
   }
 
   raycast(x1, y1, x2, y2, opts = {}) {

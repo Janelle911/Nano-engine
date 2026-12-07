@@ -16,6 +16,16 @@ const engine = new Engine(canvas, {
   onUILayoutChanged: (id) => syncUILayoutFromScene(id),
   onNodeTouch: (phase, nodeId, x, y) => nodeTouchEvent(phase, nodeId, x, y),
   onScreenTouch: (phase, info) => screenTouchEvent(phase, info),
+  nativePlaySound: (voiceId, url, o) => {
+    const nn = window.NanoNative;
+    if (!nn?.playSound) return false;
+    try { return !!nn.playSound(String(voiceId), String(url), Number(o?.volume ?? 1), Number(o?.rate ?? 1), !!o?.loop); } catch { return false; }
+  },
+  nativeStopSound: (voiceId) => { try { return !!window.NanoNative?.stopSound?.(String(voiceId)); } catch { return false; } },
+  nativeSetSoundVolume: (voiceId, v) => { try { return !!window.NanoNative?.setSoundVolume?.(String(voiceId), Number(v)); } catch { return false; } },
+  nativeSetSoundRate: (voiceId, v) => { try { return !!window.NanoNative?.setSoundRate?.(String(voiceId), Number(v)); } catch { return false; } },
+  nativeStopAllSound: () => { try { return !!window.NanoNative?.stopAllSounds?.(); } catch { return false; } },
+
   onCollision: (phase, aId, bId) => collisionEvent(phase, aId, bId),
   onUIJoystick: (id, x, y) => joystickEvent(id, x, y),
   onUISlider: (id) => sliderEvent(id),
@@ -233,6 +243,84 @@ function field(label, key, value, type = "text", extra = "") {
   return `<label class="field"><span>${esc(label)}</span><input data-key="${esc(key)}" type="${type}" value="${esc(value)}" ${extra}></label>`;
 }
 
+let soundPickTarget = null;
+const SOUND_EXTS = [".mp3", ".wav", ".ogg", ".m4a", ".flac", ".aac", ".webm"];
+
+function soundAssetUrl(relPath) {
+  return `${BRIDGE}/api/assets/${encodeURIComponent(currentProject)}/${relPath.split("/").map(encodeURIComponent).join("/")}`;
+}
+
+async function collectSounds(path, out, depth = 0) {
+  if (depth > 3) return;
+  try {
+    const r = await fetch(`${BRIDGE}/api/assets/${encodeURIComponent(currentProject)}?path=${encodeURIComponent(path)}`);
+    const j = await r.json();
+    for (const e of j.entries || []) {
+      const rel = path ? path + "/" + e.name : e.name;
+      if (e.type === "folder") await collectSounds(rel, out, depth + 1);
+      else if (SOUND_EXTS.some((x) => e.name.toLowerCase().endsWith(x))) out.push(rel);
+    }
+  } catch {}
+}
+
+async function loadSoundList() {
+  const list = $("#sound-pick-list");
+  if (!list) return;
+  list.innerHTML = '<div class="hint">Đang tải…</div>';
+  const files = [];
+  await collectSounds("", files);
+  if (!files.length) {
+    list.innerHTML = '<div class="hint">Chưa có file âm thanh trong project. Bấm “Nhập file âm thanh…”.</div>';
+    return;
+  }
+  list.innerHTML = "";
+  for (const rel of files) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "mini-btn sound-pick-item";
+    b.textContent = "🔊 " + rel;
+    b.addEventListener("click", () => applySoundPick(rel));
+    list.appendChild(b);
+  }
+}
+
+function applySoundPick(relPath) {
+  const node = engine.getNode(soundPickTarget);
+  if (node) {
+    node.asset = soundAssetUrl(relPath);
+    renderInspector();
+    engine.render();
+  }
+  $("#sound-picker-modal")?.classList.add("hidden");
+}
+
+function openSoundPicker(nodeId) {
+  soundPickTarget = nodeId;
+  $("#sound-picker-modal")?.classList.remove("hidden");
+  loadSoundList();
+}
+
+$("#sound-import")?.addEventListener("click", () => $("#sa-file")?.click());
+$("#sa-file")?.addEventListener("change", async (e) => {
+  const files = [...(e.target.files || [])];
+  e.target.value = "";
+  if (!files.length || !currentProject) return;
+  let lastRel = null;
+  for (const f of files) {
+    try {
+      const r = await fetch(`${BRIDGE}/api/assets/${encodeURIComponent(currentProject)}?path=&name=${encodeURIComponent(f.name)}`, {
+        method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: f,
+      });
+      if (r.ok) lastRel = f.name;
+    } catch {}
+  }
+  await loadSoundList();
+  if (lastRel) applySoundPick(lastRel);
+});
+$("#sound-picker-modal")?.addEventListener("click", (e) => {
+  if (e.target.id === "sound-picker-modal") e.currentTarget.classList.add("hidden");
+});
+
 function renderInspector() {
   const n = engine.selected;
   if (!n) {
@@ -263,7 +351,7 @@ function renderInspector() {
     ${field("Name", "name", n.name || "", "text")}
     ${field("Color", "color", n.color || "#ffffff", "color")}
     ${!["screen", "panel"].includes(n.kind) ? `${field("Collider", "collider", !!n.collider, "checkbox")}${field("Mass", "mass", n.mass ?? 1, "number", "step=0.1")}${["area", "shapeCollision", "circleCollision"].includes(n.kind) || n.collider ? `<div class="grid2">${field("Layer", "layer", n.layer ?? 0, "number")}${field("Mask", "mask", n.mask ?? 65535, "number")}${field("Restitution", "restitution", n.restitution ?? 0.2, "number", "step=0.05")}${field("Friction", "friction", n.friction ?? 0.3, "number", "step=0.05")}</div>` : ""}${field("Dynamic", "dynamic", !!n.dynamic, "checkbox")}${field("Gravity scale", "gravityScale", n.gravityScale ?? 1, "number", "step=0.1")}${field("Sensor (trigger)", "sensor", !!n.sensor, "checkbox")}` : ""}
-    ${n.kind === "audio" ? `<div class="section">Audio</div>${field("Asset URL", "asset", n.asset || "", "text")}${field("Volume", "volume", n.volume ?? 1, "number", "step=0.05")}${field("Pitch", "pitch", n.pitch ?? 1, "number", "step=0.05")}${field("Loop", "loop", !!n.loop, "checkbox")}` : ""}
+    ${n.kind === "audio" ? `<div class="section">Audio</div>${field("Asset URL", "asset", n.asset || "", "text")}<div class="script-actions"><button class="mini-btn" id="sound-browse">🔊 Browse sound…</button><button class="mini-btn" id="sound-preview">▶ Preview</button></div>${field("Volume", "volume", n.volume ?? 1, "number", "step=0.05")}${field("Pitch", "pitch", n.pitch ?? 1, "number", "step=0.05")}${field("Loop", "loop", !!n.loop, "checkbox")}` : ""}
     ${n.kind === "rect" ? `<div class="grid2">${field("Width", "width", n.width || 80, "number")}${field("Height", "height", n.height || 80, "number")}</div>` : ""}
     ${n.kind === "circle" || n.kind === "ring" ? `<div class="grid2">${field("Radius", "radius", n.radius || 40, "number")}${field("Thickness", "thickness", n.thickness || 3, "number", "step=0.5")}</div>` : ""}
     ${n.kind === "text" || n.kind === "screen" ? `${field("Text", "text", n.text || "", "text")}${field("Font size", "fontSize", n.fontSize || 20, "number")}` : ""}
@@ -435,6 +523,13 @@ function renderInspector() {
     n._parts = [];
     renderInspector();
     engine.render();
+  });
+  const soundBrowse = $("#sound-browse");
+  if (soundBrowse) soundBrowse.addEventListener("click", () => openSoundPicker(n.id));
+  const soundPreview = $("#sound-preview");
+  if (soundPreview) soundPreview.addEventListener("click", () => {
+    if (!n.asset) return;
+    engine.playAudioNode({ id: "__soundPreview", asset: n.asset }, { asset: n.asset, volume: n.volume ?? 1, pitch: n.pitch ?? 1, loop: false });
   });
   const pick = $("#pick-asset");
   if (pick) pick.addEventListener("click", () => {

@@ -580,7 +580,7 @@ const NODE_LIBRARY = [
   { id: "touch", name: "Touch", color: "#ffa94d", nodes: ["OnTouchStart", "OnTouchMove", "OnTouchEnd", "GetTouchPosition"] },
   { id: "touchscreen", name: "Touchscreen", color: "#ffa94d", nodes: ["TouchDown", "TouchMove", "TouchEnd"] },
   { id: "physics", name: "Physics", color: "#ff8fa3", nodes: ["OnCollisionEnter", "OnCollisionStay", "OnCollisionExit", "SetVelocity", "GetVelocity", "AddForce", "SetGravityScale", "SetFriction", "SetRestitution", "Raycast", "OverlapCircle"] },
-  { id: "audio", name: "Audio", color: "#ffd166", nodes: ["PlaySound", "StopSound", "SetVolume", "SetPitch"] },
+  { id: "audio", name: "Audio", color: "#ffd166", nodes: ["PlaySound", "StopSound", "StopAllSounds", "SetVolume", "SetPitch"] },
   { id: "array", name: "Array", color: "#7cf7c4", nodes: ["ArrayMake", "ArrayGet", "ArrayLength", "ArraySort", "ArrayAdd", "ArraySet", "ArrayShift", "ArrayPop", "Filter", "Slice", "Splice"] },
   { id: "string", name: "String", color: "#a9e6d0", nodes: ["Split", "Uppercase", "Lowercase"] },
   { id: "source", name: "Source", color: "#c792ea", nodes: ["Source"] },
@@ -2063,6 +2063,7 @@ export function initNodeEditor(engine) {
   regComp(new (audioExecComponent("StopSound"))());
   regComp(new (audioExecComponent("SetVolume", (n) => { n.addInput(new Input("value", "Volume", socket)); ensureInputState(n, "value", "number"); }))());
   regComp(new (audioExecComponent("SetPitch", (n) => { n.addInput(new Input("value", "Pitch", socket)); ensureInputState(n, "value", "number"); }))());
+  regComp(new (physicsExecComponent("StopAllSounds"))());
   regComp(new (physicsExecComponent("SetGravityScale", (n) => { n.addInput(new Input("scale", "Scale", socket)); ensureInputState(n, "scale", "number"); }))());
   regComp(new (physicsExecComponent("SetFriction", (n) => { n.addInput(new Input("friction", "Friction", socket)); ensureInputState(n, "friction", "number"); }))());
   regComp(new (physicsExecComponent("SetTile", (n) => { n.addInput(new Input("x", "X", socket)); n.addInput(new Input("y", "Y", socket)); n.addInput(new Input("value", "Value", anySocket)); ensureInputState(n, "x", "number"); ensureInputState(n, "y", "number"); ensureInputState(n, "value", "any"); }))());
@@ -3654,6 +3655,7 @@ function executeExecNode(node, depth) {
       break;
     }
     case "StopSound": { const t = targetOf(node); if (t) engineRef?.stopAudioNode(t); runExecFrom(node, "execOut", depth); break; }
+    case "StopAllSounds": engineRef?.stopAllAudio(); runExecFrom(node, "execOut", depth); break;
     case "SetVolume": { const t = targetOf(node); const v = resolveInputOpt(node, "value", new Set()); if (t && v !== undefined) engineRef?.setAudioParam(t, { volume: v }); runExecFrom(node, "execOut", depth); break; }
     case "SetPitch": { const t = targetOf(node); const v = resolveInputOpt(node, "value", new Set()); if (t && v !== undefined) engineRef?.setAudioParam(t, { pitch: v }); runExecFrom(node, "execOut", depth); break; }
     case "SetGravityScale": { const t = targetOf(node); const v = resolveInputOpt(node, "scale", new Set()); if (t && v !== undefined) t.gravityScale = v; runExecFrom(node, "execOut", depth); break; }

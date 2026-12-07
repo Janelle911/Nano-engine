@@ -33,6 +33,16 @@ const engine = new Engine(canvas, {
   onTextChanged: (id, value) => textChangedEvent(id, value),
   onNodeTouch: (phase, nodeId, x, y) => nodeTouchEvent(phase, nodeId, x, y),
   onScreenTouch: (phase, info) => screenTouchEvent(phase, info),
+  nativePlaySound: (voiceId, url, o) => {
+    const nn = window.NanoNative;
+    if (!nn?.playSound) return false;
+    try { return !!nn.playSound(String(voiceId), String(url), Number(o?.volume ?? 1), Number(o?.rate ?? 1), !!o?.loop); } catch { return false; }
+  },
+  nativeStopSound: (voiceId) => { try { return !!window.NanoNative?.stopSound?.(String(voiceId)); } catch { return false; } },
+  nativeSetSoundVolume: (voiceId, v) => { try { return !!window.NanoNative?.setSoundVolume?.(String(voiceId), Number(v)); } catch { return false; } },
+  nativeSetSoundRate: (voiceId, v) => { try { return !!window.NanoNative?.setSoundRate?.(String(voiceId), Number(v)); } catch { return false; } },
+  nativeStopAllSound: () => { try { return !!window.NanoNative?.stopAllSounds?.(); } catch { return false; } },
+
   onCollision: (phase, aId, bId) => collisionEvent(phase, aId, bId),
 });
 

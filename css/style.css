@@ -819,3 +819,5 @@ body.child-mode #game-canvas{cursor:crosshair}
 .tree-row.editor-hidden{opacity:.45}
 .particle-presets{display:flex;gap:6px;margin:4px 0}
 .particle-presets select{flex:1;min-width:0}
+.sound-pick-list{display:flex;flex-direction:column;gap:4px;max-height:300px;overflow:auto;margin:8px 0}
+.sound-pick-item{text-align:left}

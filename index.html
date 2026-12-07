@@ -365,6 +365,15 @@
   </div>
 </div>
 
+<div id="sound-picker-modal" class="modal hidden">
+  <div class="modal-box small">
+    <div class="modal-head"><b>Chọn âm thanh</b><button class="icon-close" data-close="sound-picker-modal"><svg class="ico"><use href="#i-close"/></svg></button></div>
+    <div id="sound-pick-list" class="sound-pick-list"><div class="hint">Đang tải…</div></div>
+    <div class="modal-foot"><button id="sound-import" class="btn">Nhập file âm thanh…</button></div>
+  </div>
+</div>
+<input type="file" id="sa-file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.aac" hidden>
+
 <input type="file" id="sprite-file" accept="image/*" class="hidden" />
 
 <div id="sprite-modal" class="modal hidden">

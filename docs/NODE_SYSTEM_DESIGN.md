@@ -1132,3 +1132,20 @@ from the original press point; starting a pinch cancels the long-press timer.
   cho den lan cham joystick ke tiep (hoac Play/Pause).
 - Kiem chung: follow dang chay -> tap nhe ngoai joystick van follow;
   keo pan 60px thi dung yen; cham lai joystick thi follow tiep.
+
+## 76. Native sound + browse sound + audio API/node (2026-12-07)
+
+- Engine.playAudioNode/stopAudioNode/setAudioParam/stopAllAudio uu tien
+  NativeBridge Java (MediaPlayer theo voice = node id) qua hooks
+  nativePlaySound/nativeStopSound/nativeSetSoundVolume/nativeSetSoundRate/
+  nativeStopAllSound; khong co NanoNative thi dung WebAudio nhu cu.
+- NativeBridge.playSound/stopSound/stopAllSounds/setSoundVolume/
+  setSoundRate dung MediaPlayer + PlaybackParams; resolveSoundFile chiu
+  URL tuyet doi /api/assets/<id>/..., file:// va duong dan tuong doi
+  (chan ../ ra ngoai thu muc assets).
+- Editor: node AudioStreamPlayer co nut Browse sound (modal liet ke file
+  am thanh trong assets, nhap file moi tu thiet bi) va Preview.
+- Script API: playSound/stopSound/setSoundVolume/setSoundPitch/stopAllSounds.
+  Node editor them StopAllSounds.
+- Kiem chung: mock NanoNative nhan dung tham so (play/vol/rate/stop/preview);
+  WebAudio fallback phat/dung that; APK build chua playSound trong dex.

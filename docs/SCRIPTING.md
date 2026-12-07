@@ -224,6 +224,23 @@ target là node tilemap. `api.raycast` trúng tile đặc sẽ trả thêm
 shape, ship…), không chỉ text input. Để mặc định `target = Self`, node sẽ nhận
 touch của bất kỳ node nào; nối target cụ thể nếu muốn lọc đúng node đó.
 
+## Âm thanh
+
+| Hàm | Kết quả |
+|---|---|
+| `api.playSound(idOrName, asset?, { volume, pitch, loop })` | Phát âm thanh trên node (mặc định lấy `asset/volume/pitch/loop` của node) |
+| `api.stopSound(idOrName)` | Dừng tiếng của node |
+| `api.setSoundVolume(idOrName, v)` | Đổi volume 0..1 |
+| `api.setSoundPitch(idOrName, v)` | Đổi tốc độ/phitch (1 = bình thường) |
+| `api.stopAllSounds()` | Dừng mọi tiếng |
+
+Trong APK, âm thanh được phát bằng **Java MediaPlayer** qua cầu nối native
+(`NanoNative.playSound/stopSound/setSoundVolume/setSoundRate/stopAllSounds`)
+thay cho WebAudio; ngoài APK (trình duyệt/web build) engine tự dùng WebAudio.
+Node editor có các node PlaySound/StopSound/StopAllSounds/SetVolume/SetPitch,
+và node AudioStreamPlayer có nút **Browse sound…** để chọn file trong thư mục
+assets của project (kèm Preview).
+
 ## Lưu ý
 
 - Script chạy ở **tầng engine**, nên đúng cả với renderer Native và Phaser.

@@ -1,6 +1,8 @@
 package com.nanoengine.app;
 
 import android.content.Context;
+import android.media.MediaPlayer;
+import android.media.PlaybackParams;
 import android.os.Build;
 import android.os.Environment;
 import android.util.Base64;
@@ -33,6 +35,7 @@ public class NativeBridge {
     private final Context ctx;
     private static final ExecutorService APK_POOL = Executors.newSingleThreadExecutor();
     private static final Map<String, JSONObject> APK_JOBS = new ConcurrentHashMap<>();
+    private final Map<String, MediaPlayer> soundPlayers = new ConcurrentHashMap<>();
 
     public NativeBridge(Context ctx) { this.ctx = ctx; }
 
@@ -511,6 +514,109 @@ public class NativeBridge {
                 in.close();
                 out.close();
             }
+        }
+    }
+
+    /* ---------------- Native sound (MediaPlayer, goi thang tu JS) ---------------- */
+
+    @JavascriptInterface
+    public synchronized boolean playSound(String voiceId, String url, double volume, double rate, boolean loop) {
+        try {
+            File f = resolveSoundFile(url);
+            if (f == null) return false;
+            stopSoundInternal(voiceId);
+            MediaPlayer mp = new MediaPlayer();
+            mp.setDataSource(f.getAbsolutePath());
+            mp.setLooping(loop);
+            float v = (float) Math.max(0, Math.min(1, volume));
+            mp.setVolume(v, v);
+            final String vid = voiceId;
+            mp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
+                @Override public void onCompletion(MediaPlayer p) {
+                    soundPlayers.remove(vid);
+                    try { p.release(); } catch (Exception ignored) {}
+                }
+            });
+            mp.prepare();
+            if (rate != 1.0) {
+                try { mp.setPlaybackParams(new PlaybackParams().setSpeed((float) rate)); } catch (Exception ignored) {}
+            }
+            mp.start();
+            soundPlayers.put(voiceId, mp);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    @JavascriptInterface
+    public synchronized boolean stopSound(String voiceId) {
+        return stopSoundInternal(voiceId);
+    }
+
+    private boolean stopSoundInternal(String voiceId) {
+        MediaPlayer mp = soundPlayers.remove(voiceId);
+        if (mp == null) return false;
+        try { mp.stop(); } catch (Exception ignored) {}
+        try { mp.release(); } catch (Exception ignored) {}
+        return true;
+    }
+
+    @JavascriptInterface
+    public synchronized boolean stopAllSounds() {
+        for (String id : new ArrayList<>(soundPlayers.keySet())) stopSoundInternal(id);
+        return true;
+    }
+
+    @JavascriptInterface
+    public synchronized boolean setSoundVolume(String voiceId, double volume) {
+        MediaPlayer mp = soundPlayers.get(voiceId);
+        if (mp == null) return false;
+        float v = (float) Math.max(0, Math.min(1, volume));
+        mp.setVolume(v, v);
+        return true;
+    }
+
+    @JavascriptInterface
+    public synchronized boolean setSoundRate(String voiceId, double rate) {
+        MediaPlayer mp = soundPlayers.get(voiceId);
+        if (mp == null) return false;
+        try {
+            mp.setPlaybackParams(new PlaybackParams().setSpeed((float) rate));
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private File resolveSoundFile(String url) {
+        if (url == null) return null;
+        try {
+            String u = url.trim();
+            int apiIdx = u.indexOf("/api/assets/");
+            if (apiIdx > 0) u = u.substring(apiIdx);
+            if (u.startsWith("/api/assets/")) {
+                String rest = u.substring("/api/assets/".length());
+                int slash = rest.indexOf('/');
+                if (slash <= 0) return null;
+                String id = java.net.URLDecoder.decode(rest.substring(0, slash), "UTF-8");
+                String rel = java.net.URLDecoder.decode(rest.substring(slash + 1), "UTF-8");
+                File base = new File(projectDir(id), "assets");
+                File f = new File(base, rel).getCanonicalFile();
+                String bp = base.getCanonicalPath();
+                if (!f.getPath().equals(bp) && !f.getPath().startsWith(bp + File.separator)) return null;
+                return f.isFile() ? f : null;
+            }
+            if (u.startsWith("file://")) u = u.substring("file://".length());
+            File f = new File(u);
+            if (!f.isAbsolute()) {
+                String rel = u.startsWith("./") ? u.substring(2) : u;
+                if (rel.startsWith("assets/")) rel = rel.substring("assets/".length());
+                f = new File(new File(projectDir("bundled"), "assets"), rel);
+            }
+            return f.isFile() ? f : null;
+        } catch (Exception e) {
+            return null;
         }
     }
 
