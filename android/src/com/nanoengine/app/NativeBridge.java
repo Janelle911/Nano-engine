@@ -340,10 +340,7 @@ public class NativeBridge {
 
         String text = new String(LocalServer.readAll(new FileInputStream(sceneFile)), "UTF-8");
         JSONObject scene = new JSONObject(text);
-        JSONObject meta = scene.optJSONObject("_meta");
-        if (meta != null && "phaser".equals(meta.optString("mode"))) {
-            throw new IOException("Project Phaser (web) không build APK được");
-        }
+
         text = text.replace("/api/assets/" + projectId + "/", "/api/assets/bundled/");
 
         File keystore = ensureKeystore();
@@ -434,10 +431,7 @@ public class NativeBridge {
 
         String text = new String(LocalServer.readAll(new FileInputStream(sceneFile)), "UTF-8");
         JSONObject scene = new JSONObject(text);
-        JSONObject meta = scene.optJSONObject("_meta");
-        if (meta == null || !"phaser".equals(meta.optString("mode"))) {
-            throw new IOException("Build web chỉ áp dụng cho project Phaser (web)");
-        }
+
         webProgress(job, 10, "Chuẩn bị…");
 
         File out = new File(proj, "Game");

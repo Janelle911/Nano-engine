@@ -88,16 +88,8 @@ function renderProjects() {
     const webBtn = menu.querySelector('[data-act="webbuild"]');
     const inApk = !!window.NanoNative;
     const isPhaser = menuTarget?.mode === "phaser";
-    if (buildBtn) {
-      const canBuild = !isPhaser;
-      buildBtn.style.display = canBuild ? "" : "none";
-      buildBtn.title = isPhaser ? "Project Phaser không build APK được" : "";
-    }
-    if (webBtn) {
-      const canWeb = isPhaser;
-      webBtn.style.display = canWeb ? "" : "none";
-      webBtn.title = "";
-    }
+    if (buildBtn) { buildBtn.style.display = ""; buildBtn.title = ""; }
+    if (webBtn) { webBtn.style.display = ""; webBtn.title = ""; }
     menu.classList.remove("hidden");
     const r = btn.getBoundingClientRect();
     menu.style.left = Math.max(4, Math.min(r.left, window.innerWidth - menu.offsetWidth - 4)) + "px";
@@ -132,7 +124,6 @@ $("#project-menu").querySelectorAll("[data-act]").forEach((b) => b.addEventListe
       toast(`Đã export JSON → ${target.id}/${rel}`);
     } catch (err) { toast("Export JSON lỗi: " + err.message, true); }
   } else if (act === "build") {
-    if (target.mode === "phaser") { toast("Project Phaser (web) không build APK được", true); return; }
     openBuildModal(target);
   } else if (act === "webbuild") {
     if (window.NanoNative && typeof window.NanoNative.startWebBuild === "function") {

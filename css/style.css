@@ -812,3 +812,10 @@ body.child-mode #game-canvas{cursor:crosshair}
 .tm-palette{display:flex;flex-wrap:wrap;gap:3px;margin:4px 0}
 .tm-cell{width:32px;height:32px;padding:0;border:1px solid var(--line);border-radius:4px;background-repeat:no-repeat;cursor:pointer}
 .tm-cell.active{outline:2px solid var(--accent)}
+.scene-search{margin:2px 8px 6px;width:calc(100% - 16px);background:#0a0f18;border:1px solid var(--line);border-radius:6px;color:var(--text);padding:5px 8px;font-size:11px}
+.tree-eye,.tree-lock{background:none;border:0;color:var(--muted);cursor:pointer;font-size:11px;padding:0 2px;flex:none}
+.tree-eye.off{color:#4c5a75}
+.tree-lock.on{color:var(--gold)}
+.tree-row.editor-hidden{opacity:.45}
+.particle-presets{display:flex;gap:6px;margin:4px 0}
+.particle-presets select{flex:1;min-width:0}

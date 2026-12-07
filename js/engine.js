@@ -512,6 +512,7 @@ export class Engine {
       delete n._vars;
       delete n._animTime;
       delete n._animPaused;
+      delete n._burstDone;
       n._parts = [];
       n._emit = 0;
     }
@@ -953,7 +954,7 @@ export class Engine {
   step(dt = 1 / 60) { this.update(dt); this.render(); }
 
   serialize() {
-    const clean = ({ _base, _init, parent, world, _vars, _animTime, _animPaused, _parts, _emit, _runtime, _tileCache, ...rest }) => rest;
+    const clean = ({ _base, _init, parent, world, _vars, _animTime, _animPaused, _parts, _emit, _runtime, _tileCache, _editorHidden, _editorLocked, _burstDone, ...rest }) => rest;
     const cleanUI = ({ _runtime, ...rest }) => rest;
     return JSON.stringify({
       ...this.scene,
@@ -972,7 +973,7 @@ export class Engine {
 
   pick(sx, sy, exclude = null) {
     const p = this.screenToWorld(sx, sy);
-    const list = [...this.nodes].filter((n) => n.world && n.kind !== "screen" && n.visible !== false && !n.template && (!exclude || !exclude.has(n.id))).sort((a, b) => (b.z || 0) - (a.z || 0));
+    const list = [...this.nodes].filter((n) => n.world && n.kind !== "screen" && n.visible !== false && !n.template && (this.playing || (!n._editorHidden && !n._editorLocked)) && (!exclude || !exclude.has(n.id))).sort((a, b) => (b.z || 0) - (a.z || 0));
     for (const n of list) {
       const w = n.world;
       const dx = p.x - w.x, dy = p.y - w.y;
@@ -1135,7 +1136,7 @@ export class Engine {
 
   _drawNode(n) {
     const w = n.world;
-    if (!w || n.screen || n.visible === false || n.template) return;
+    if (!w || n.screen || n.visible === false || n.template || (n._editorHidden && !this.playing)) return;
     const { ctx } = this;
     if (n.bodyType === "fixed") {
       ctx.save();
@@ -1287,7 +1288,7 @@ export class Engine {
   }
 
   _drawScreenNode(n) {
-    if (n.visible === false || n.template) return;
+    if (n.visible === false || n.template || (n._editorHidden && !this.playing)) return;
     const { ctx } = this;
     ctx.save();
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -1410,15 +1411,25 @@ export class Engine {
 
   _updateParticles(n, dt) {
     n._parts = n._parts || [];
+    const base = (n.direction ?? -90) * DEG;
+    const spawn = () => {
+      const sp = (n.speed || 60) * (0.5 + Math.random() * 0.5);
+      const spreadV = n.spread || 60;
+      n._parts.push({
+        x: 0, y: 0,
+        vx: Math.cos(base) * sp + (Math.random() - 0.5) * spreadV,
+        vy: Math.sin(base) * sp + (Math.random() - 0.5) * spreadV * 0.5,
+        life: 0, max: n.life || 1.5,
+      });
+    };
+    if ((n.burst || 0) > 0 && !n._burstDone) {
+      n._burstDone = true;
+      for (let i = 0; i < Math.min(n.burst, 400 - n._parts.length); i++) spawn();
+    }
     n._emit = (n._emit || 0) + dt * (n.rate || 20);
     while (n._emit >= 1 && n._parts.length < 400) {
       n._emit -= 1;
-      n._parts.push({
-        x: 0, y: 0,
-        vx: (Math.random() - 0.5) * (n.spread || 60),
-        vy: -(n.speed || 60) * (0.5 + Math.random() * 0.5),
-        life: 0, max: n.life || 1.5,
-      });
+      spawn();
     }
     for (const p of n._parts) {
       p.life += dt;

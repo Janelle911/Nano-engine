@@ -192,7 +192,7 @@ const server = http.createServer(async (req, res) => {
     if (m && req.method === "POST") {
       const id = safeId(m[1]);
       if (!id || !fs.existsSync(scenePath(id))) return send(res, 404, { error: "project not found" });
-      if (readScene(id)?._meta?.mode === "phaser") return send(res, 400, { error: "Project Phaser (web) không build APK được" });
+
       let body = {};
       try { body = JSON.parse((await readBody(req)).toString("utf8") || "{}"); } catch {}
       const orientation = body.orientation === "portrait" ? "portrait" : "landscape";

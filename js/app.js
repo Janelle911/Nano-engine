@@ -108,9 +108,11 @@ function paramFields(n) {
 
 /* ---------------- Scene tree ---------------- */
 const collapsedTree = new Set();
+let sceneFilter = "";
 
 const tilePaint = { active: false, erase: false, frame: 1, src: "", flood: false };
 let tilePainting = false;
+let snapOn = false;
 
 function paintTileAt(mapNode, e) {
   const p = localPoint(e);
@@ -136,8 +138,12 @@ function renderTree() {
   walk(null, 0, false);
   for (const n of engine.nodes) if (!rows.some((r) => r.n === n)) rows.push({ n, depth: 0, hasChildren: false, hidden: false });
 
-  $("#scene-tree").innerHTML = rows.filter((r) => !r.hidden).map(({ n, depth, hasChildren }) => `
-    <div class="tree-row ${n.id === engine.selectedId ? "selected" : ""}" data-id="${esc(n.id)}" style="padding-left:${4 + depth * 14}px">
+  const treeQ = sceneFilter.trim().toLowerCase();
+  const visibleRows = treeQ
+    ? rows.filter((r) => ((r.n.name || r.n.kind || "") + " " + r.n.kind).toLowerCase().includes(treeQ))
+    : rows.filter((r) => !r.hidden);
+  $("#scene-tree").innerHTML = visibleRows.map(({ n, depth, hasChildren }) => `
+    <div class="tree-row ${n.id === engine.selectedId ? "selected" : ""}${n._editorHidden ? " editor-hidden" : ""}" data-id="${esc(n.id)}" style="padding-left:${4 + depth * 14}px">
       ${hasChildren
         ? `<button class="tree-caret" data-caret="${esc(n.id)}" title="${collapsedTree.has(n.id) ? "Mở rộng" : "Thu gọn"}">${collapsedTree.has(n.id) ? "▶" : "▼"}</button>`
         : `<span class="tree-caret-spacer"></span>`}
@@ -146,8 +152,26 @@ function renderTree() {
       ${n.template ? `<span class="tag">template</span>` : ""}
       ${n._runtime ? `<span class="tag runtime">clone</span>` : ""}
       ${(n.behaviors || []).length ? `<span class="tag">${n.behaviors.length}</span>` : ""}
+      <button type="button" class="tree-eye ${n._editorHidden ? "off" : ""}" data-eye="${esc(n.id)}" title="Hiện/ẩn trong viewport">${n._editorHidden ? "○" : "◉"}</button>
+      <button type="button" class="tree-lock ${n._editorLocked ? "on" : ""}" data-lock="${esc(n.id)}" title="Khoá chọn/di chuyển">🔒</button>
     </div>`).join("");
 
+  $("#scene-tree").querySelectorAll("[data-eye]").forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const nd = engine.getNode(b.dataset.eye);
+    if (!nd) return;
+    nd._editorHidden = !nd._editorHidden;
+    renderTree();
+    engine.render();
+  }));
+  $("#scene-tree").querySelectorAll("[data-lock]").forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const nd = engine.getNode(b.dataset.lock);
+    if (!nd) return;
+    nd._editorLocked = !nd._editorLocked;
+    renderTree();
+    engine.render();
+  }));
   $("#scene-tree").querySelectorAll("[data-caret]").forEach((b) => b.addEventListener("click", (e) => {
     e.stopPropagation();
     const id = b.dataset.caret;
@@ -164,6 +188,8 @@ function renderTree() {
   $("#node-count").textContent = engine.nodes.length;
   syncStatus();
 }
+
+$("#scene-search")?.addEventListener("input", (e) => { sceneFilter = e.target.value; renderTree(); });
 
 /* Giữ lâu vào một dòng trong Scene bar -> mở cùng menu ngữ cảnh như ở viewport */
 let treeLpTimer = null;
@@ -282,10 +308,12 @@ function renderInspector() {
       <div class="hint">Frame 1 = tile dau tien trong tileset. Bat Son tile roi keo tren viewport.</div>` : ""}
     ${n.kind === "particles" ? `
       <div class="section">Particles</div>
+      <div class="particle-presets"><select id="particle-preset">${Object.keys(PARTICLE_PRESETS).map((k) => `<option value="${esc(k)}">${esc(k)}</option>`).join("")}</select><button class="mini-btn" id="particle-preset-apply">Áp dụng preset</button></div>
       <div class="grid2">
         ${field("Rate", "rate", n.rate || 20, "number")}${field("Life", "life", n.life || 1.5, "number", "step=0.1")}
         ${field("Speed", "speed", n.speed || 70, "number")}${field("Spread", "spread", n.spread || 70, "number")}
         ${field("Gravity", "gravity", n.gravity || 90, "number")}${field("Size", "size", n.size || 3, "number", "step=0.5")}
+        ${field("Direction (°)", "direction", n.direction ?? -90, "number")}${field("Burst", "burst", n.burst || 0, "number")}
       </div>` : ""}
     ${["area", "shapeCollision", "circleCollision"].includes(n.kind) ? `
       <div class="section">Collision</div>
@@ -397,6 +425,16 @@ function renderInspector() {
   document.querySelector('[data-key="cols"]')?.addEventListener("change", tmResize);
   document.querySelector('[data-key="rows"]')?.addEventListener("change", tmResize);
 
+  const presetBtn = $("#particle-preset-apply");
+  if (presetBtn) presetBtn.addEventListener("click", () => {
+    const preset = PARTICLE_PRESETS[$("#particle-preset")?.value];
+    if (!preset) return;
+    Object.assign(n, JSON.parse(JSON.stringify(preset)));
+    delete n._burstDone;
+    n._parts = [];
+    renderInspector();
+    engine.render();
+  });
   const pick = $("#pick-asset");
   if (pick) pick.addEventListener("click", () => {
     window.__pendingAssetNode = n.id;
@@ -582,6 +620,10 @@ function syncStatus() {
 $("#btn-play").addEventListener("click", () => { engine.toggle(); syncStatus(); renderTree(); renderInspector(); });
 $("#btn-step").addEventListener("click", () => { engine.pause(); engine.step(); syncStatus(); renderTree(); });
 $("#btn-reset").addEventListener("click", () => { engine.reset(); syncStatus(); renderTree(); renderInspector(); });
+$("#btn-snap")?.addEventListener("click", (e) => {
+  snapOn = !snapOn;
+  e.currentTarget.classList.toggle("active", snapOn);
+});
 $("#btn-grid").addEventListener("click", (e) => {
   engine.showGrid = !engine.showGrid;
   e.currentTarget.classList.toggle("active", engine.showGrid);
@@ -592,6 +634,15 @@ $("#btn-delete").addEventListener("click", () => {
   renderTree();
   renderInspector();
 });
+
+const PARTICLE_PRESETS = {
+  "Pháo hoa": { rate: 90, life: 1.1, speed: 220, spread: 300, gravity: 260, size: 3, color: "#ffd166", direction: -90, burst: 40 },
+  "Lửa": { rate: 70, life: 0.7, speed: 90, spread: 40, gravity: -60, size: 4, color: "#ff7a3c", direction: -90, burst: 0 },
+  "Khói": { rate: 14, life: 2.6, speed: 26, spread: 18, gravity: -18, size: 9, color: "#9aa7bd", direction: -90, burst: 0 },
+  "Mưa": { rate: 130, life: 1.1, speed: 160, spread: 24, gravity: 520, size: 2, color: "#9fd0ff", direction: 90, burst: 0 },
+  "Tuyết": { rate: 26, life: 4.2, speed: 30, spread: 36, gravity: 24, size: 3, color: "#ffffff", direction: 90, burst: 0 },
+  "Bụi phát sáng": { rate: 30, life: 2, speed: 36, spread: 70, gravity: -6, size: 2, color: "#7cf7c4", direction: -90, burst: 0 },
+};
 
 /** Danh muc node kieu Godot: moi type co icon, mo ta va gia tri mac dinh */
 const NODE_TYPES = [
@@ -1050,6 +1101,7 @@ canvas.addEventListener("pointermove", (e) => {
     } else if (drag.handle === "rotate") {
       n.rotation = drag.srot + (Math.atan2(p.y - drag.cy, p.x - drag.cx) - drag.angle) / (Math.PI / 180);
     }
+    if (snapOn && drag.handle.startsWith("move")) { n.x = Math.round(n.x / 8) * 8; n.y = Math.round(n.y / 8) * 8; }
     engine.snapshotBase(n);
     engine.render(); syncStatus();
   } else if (drag.bodyMove && drag.node) {
@@ -1057,6 +1109,7 @@ canvas.addEventListener("pointermove", (e) => {
     const ps = node.parent?.world?.s || 1;
     node.x = drag.sx + dx / (engine.view.zoom * ps);
     node.y = drag.sy + dy / (engine.view.zoom * ps);
+    if (snapOn) { node.x = Math.round(node.x / 8) * 8; node.y = Math.round(node.y / 8) * 8; }
     engine.snapshotBase(node);
     engine._computeWorld();
     const exclude = subtreeIds(node);

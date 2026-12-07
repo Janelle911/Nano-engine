@@ -121,7 +121,7 @@ export async function buildWebGame({ root, projectId, onProgress = () => {} }) {
   if (!fs.existsSync(sceneFile)) throw new Error("Project không tồn tại");
 
   const scene = JSON.parse(fs.readFileSync(sceneFile, "utf8"));
-  if (scene?._meta?.mode !== "phaser") throw new Error("Build web chỉ áp dụng cho project Phaser (web)");
+
 
   const out = path.join(projectDir, "Game");
   fs.rmSync(out, { recursive: true, force: true });

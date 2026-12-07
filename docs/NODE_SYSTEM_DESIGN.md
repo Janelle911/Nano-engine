@@ -1073,3 +1073,20 @@ from the original press point; starting a pinch cancels the long-press timer.
   giong Canvas2D, tu dong doi layer khi bodyType thay doi.
 - Tilemap editor: palette tileset bam-chon frame (tu sinh tu anh), Flood
   fill 4-huong (engine.floodFillTile) khi ve.
+
+## 72. Particle preset/editor, workflow, web/APK moi mode (2026-12-07)
+
+- Particles: them Direction (do, mac dinh -90 = len) va Burst (phat mot
+  luc khi bat dau chay). Preset trong Inspector: Pháo hoa, Lửa, Khói,
+  Mưa, Tuyết, Bụi phát sáng.
+- Workflow: o tim node trong Scene bar (loc theo ten/kind); nut mat/khoa
+  tren tung dong cay (_editorHidden/_editorLocked chi o che do edit,
+  khong luu vao file); Snap to grid 8px khi keo node (menu View).
+- Build web khong con gioi han mode phaser: project Native export Game/
+  chay bang Canvas2D (player chi gan Phaser neu _meta.mode = phaser).
+- Build APK khong con chan project Phaser (template da gom san Phaser
+  runtime; play.html tu gan renderer theo mode). Bo chan o server,
+  NativeBridge va Home.
+- Kiem chung: web native (playing, pixel do dung, khong Phaser canvas);
+  APK phaser (da ky, co phaser.min.js, bundled mode=phaser); preset Tuyet
+  + burst Pháo hoa (41 hat sau 1 frame); tim/An/khoa/snap dung.
