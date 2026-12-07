@@ -428,7 +428,7 @@ html,body{height:100%;margin:0}
 .ui-bar-body{max-height:max(240px,calc(100vh - 170px))}
 
 /* Fallback cứng cho WebView/khung chat ép kích thước: dùng px tuyệt đối */
-.ui-bar{position:absolute!important;min-width:180px!important;min-height:220px!important;width:240px!important;max-width:none!important;max-height:none!important}
+.ui-bar{position:absolute!important;min-width:180px!important;min-height:220px!important;width:min(248px,60vw)!important;max-width:none!important}
 #ui-bar-props{width:230px!important;right:12px!important}
 #ui-bar-create{left:12px!important}
 .ui-bar-body{min-height:120px!important;max-height:none!important;overflow:auto!important}
@@ -441,10 +441,7 @@ html,body{height:100%;margin:0}
 .menu-pop{min-width:236px!important}
 .floating{width:40px!important;height:40px!important}
 
-@media(max-width:560px){
-  #ui-bar-create{left:12px!important;top:50px!important;right:auto!important}
-  #ui-bar-props{left:12px!important;top:280px!important;right:auto!important;bottom:auto!important}
-}
+
 
 /* Khung chat thấp: thanh trên/dưới làm lớp phủ, không ép canvas */
 @media(max-height:520px){
@@ -846,3 +843,14 @@ body.child-mode #game-canvas{cursor:crosshair}
 .ne-minimap{position:absolute;right:10px;bottom:10px;z-index:30;border:1px solid #2b3b52;border-radius:8px;background:rgba(8,12,20,.92);cursor:pointer}
 .ne-minimap.hidden{display:none}
 .ne-canvas{position:relative}
+
+/* UI Editor gon o man thap/hep: panel co cai cao theo man hinh, cuon ben trong */
+.ui-bar{display:flex;flex-direction:column;min-height:0}
+.ui-bar-head{flex:none}
+.ui-bar-body{flex:1 1 auto;min-height:0;overflow-y:auto}
+@media(max-height:560px){
+  .ui-bar{min-height:0!important;max-height:calc(100dvh - 112px)!important}
+  .ui-bar-body{min-height:0!important}
+  #ui-bar-create{width:min(232px,58vw)!important}
+  #ui-bar-props{width:min(220px,54vw)!important}
+}

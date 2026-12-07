@@ -1334,7 +1334,15 @@ export class Engine {
     const cam = this.nodes.find((n) => n.kind === "camera2d" && !n.template && n.world);
     const cx = cam ? cam.world.x : 0, cy = cam ? cam.world.y : 0;
     const cz = cam ? (cam.zoom || 1) : 1;
-    const w = this.w / cz, h = this.h / cz;
+    // Huong man hinh tu Project settings (Ngang/Doc) quyet dinh ti le khung, mac dinh theo canvas
+    const orient = this.scene?._meta?.settings?.orientation;
+    let fw = this.w, fh = this.h;
+    if (orient === "landscape" || orient === "portrait") {
+      const longEdge = Math.max(this.w, this.h);
+      if (orient === "landscape") { fw = longEdge; fh = longEdge * 9 / 16; }
+      else { fh = longEdge; fw = longEdge * 9 / 16; }
+    }
+    const w = fw / cz, h = fh / cz;
     const z = this.view.zoom || 1;
     ctx.save();
     ctx.strokeStyle = "rgba(215,232,255,.8)";
