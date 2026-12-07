@@ -1,6 +1,6 @@
 import { Engine, BEHAVIORS } from "./engine.js";
 import defaultScene from "./scene.js";
-import { initNodeEditor, openNodeEditor, bindNodeEditorUI, graphTick, uiEvent, invalidateGraph, nodeTouchEvent, collisionEvent, joystickEvent, textChangedEvent, listGraphFiles, switchGraphFile, createGraphFile, deleteGraphFile, flushGraph, resetGraphRuntime, createLocalGraph, deleteLocalGraph, sliderEvent, toggleEvent, inputEvent, loadProjectGraph } from "./nodeeditor.js";
+import { initNodeEditor, openNodeEditor, bindNodeEditorUI, graphTick, uiEvent, invalidateGraph, nodeTouchEvent, screenTouchEvent, collisionEvent, joystickEvent, textChangedEvent, listGraphFiles, switchGraphFile, createGraphFile, deleteGraphFile, flushGraph, resetGraphRuntime, createLocalGraph, deleteLocalGraph, sliderEvent, toggleEvent, inputEvent, loadProjectGraph } from "./nodeeditor.js";
 import { attachPhaser, detachPhaser } from "./phaser-renderer.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -15,6 +15,7 @@ const engine = new Engine(canvas, {
   onUIClick: (id) => uiEvent("click", id),
   onUILayoutChanged: (id) => syncUILayoutFromScene(id),
   onNodeTouch: (phase, nodeId, x, y) => nodeTouchEvent(phase, nodeId, x, y),
+  onScreenTouch: (phase, info) => screenTouchEvent(phase, info),
   onCollision: (phase, aId, bId) => collisionEvent(phase, aId, bId),
   onUIJoystick: (id, x, y) => joystickEvent(id, x, y),
   onUISlider: (id) => sliderEvent(id),
@@ -2185,11 +2186,28 @@ function renderUICanvas() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
   ctx.fillStyle = "#0e131d"; ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = "rgba(130,160,210,.1)"; ctx.lineWidth = 1;
+  ctx.lineWidth = 1;
+  if (snapUI) {
+    ctx.strokeStyle = "rgba(130,160,210,.05)";
+    ctx.beginPath();
+    for (let x = 0; x <= w; x += 8) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+    for (let y = 0; y <= h; y += 8) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "rgba(130,160,210,.12)";
   ctx.beginPath();
-  for (let x = 0; x < w; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
-  for (let y = 0; y < h; y += 40) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+  for (let x = 0; x <= w; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+  for (let y = 0; y <= h; y += 40) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
   ctx.stroke();
+  if (engine.w > 0 && engine.h > 0) {
+    ctx.strokeStyle = "rgba(124,247,196,.4)";
+    ctx.setLineDash([8, 5]);
+    ctx.strokeRect(0.5, 0.5, engine.w, engine.h);
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(124,247,196,.6)";
+    ctx.font = "10px ui-monospace, monospace";
+    ctx.fillText(`Game ${engine.w}×${engine.h}`, 6, 14);
+  }
 
   for (const u of (engine.scene.ui || [])) uiDrawElement(ctx, u, w, h);
   uiHandles = [];
@@ -2205,7 +2223,15 @@ function renderUICanvas() {
   ctx.strokeRect(-uw / 2 - 3, -uh / 2 - 3, uw + 6, uh + 6);
   ctx.restore();
 
-  if (uiTool !== "select") {
+  if (uiTool === "select") {
+    const ca = Math.cos((u.rotation || 0) * UIDEG), sa = Math.sin((u.rotation || 0) * UIDEG);
+    for (const [cid, lx, ly] of [["nw", -uw / 2, -uh / 2], ["ne", uw / 2, -uh / 2], ["sw", -uw / 2, uh / 2], ["se", uw / 2, uh / 2]]) {
+      const wx = selC.cx + (lx * ca - ly * sa) * (u.scale ?? 1), wy = selC.cy + (lx * sa + ly * ca) * (u.scale ?? 1);
+      uiHandles.push({ id: cid, x: wx, y: wy });
+      ctx.fillStyle = "#0d1320"; ctx.strokeStyle = "#7cf7c4"; ctx.lineWidth = 1.5;
+      ctx.fillRect(wx - 4, wy - 4, 8, 8); ctx.strokeRect(wx - 4, wy - 4, 8, 8);
+    }
+  } else {
     const { cx, cy } = selC;
     const add = (id, x, y, color) => { uiHandles.push({ id, x, y }); ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill(); };
     if (uiTool === "move") {
@@ -2240,7 +2266,7 @@ function uiHit(p) {
 }
 
 function uiHandleAt(p) {
-  if (uiTool === "select" || !selectedUI) return null;
+  if (!selectedUI) return null;
   for (const h of uiHandles) if (Math.hypot(p.x - h.x, p.y - h.y) <= 12) return h.id;
   return null;
 }
@@ -2414,15 +2440,16 @@ function reorderUI(dir) {
 
 function alignUI(how) {
   if (!selectedUI) return;
-  const rect = uiCanvas.getBoundingClientRect();
   const u = selectedUI, w = u.w || 120, h = u.h || 48, pad = 8;
-  if (u.anchorNode) return; // đã neo vào node thế giới: vị trí do anchor quyết định
+  const W = engine.w || uiCanvas.getBoundingClientRect().width;
+  const H = engine.h || uiCanvas.getBoundingClientRect().height;
+  if (u.anchorNode || u.parentUI) return; // vị trí do neo/cha quyết định
   if (how === "left") u.x = pad;
-  if (how === "hcenter") u.x = Math.round((rect.width - w) / 2);
-  if (how === "right") u.x = Math.round(rect.width - w - pad);
+  if (how === "hcenter") u.x = Math.round((W - w) / 2);
+  if (how === "right") u.x = Math.round(W - w - pad);
   if (how === "top") u.y = pad;
-  if (how === "vcenter") u.y = Math.round((rect.height - h) / 2);
-  if (how === "bottom") u.y = Math.round(rect.height - h - pad);
+  if (how === "vcenter") u.y = Math.round((H - h) / 2);
+  if (how === "bottom") u.y = Math.round(H - h - pad);
   renderUIProps(); renderUICanvas(); engine.render();
 }
 
@@ -2507,8 +2534,9 @@ const uiCanvas = $("#ui-canvas");
 uiCanvas.addEventListener("pointerdown", (e) => {
   pushUndo();
   const p = uiLocal(e);
-  const handle = uiTool !== "select" ? uiHandleAt(p) : null;
-  const hit = handle ? selectedUI : uiHit(p);
+  const hit0 = uiHit(p);
+  const handle = (!hit0 || hit0 === selectedUI) ? uiHandleAt(p) : null;
+  const hit = handle ? selectedUI : hit0;
   if (hit) {
     selectedUI = hit;
     if (hit.type === "toggle" && uiTool === "select" && !handle) {
@@ -2521,12 +2549,12 @@ uiCanvas.addEventListener("pointerdown", (e) => {
     } else if (hit.type === "joystick" && uiTool === "select" && !handle) {
       const cc2 = uiCenter(hit, uiCanvas.getBoundingClientRect().width, uiCanvas.getBoundingClientRect().height);
       uiDrag = { mode: "stick", cx: cc2.cx, cy: cc2.cy, maxR: Math.max(8, (Math.min(hit.w || 120, hit.h || 120) / 2) * (hit.scale ?? 1)) };
-    } else if (handle || uiTool !== "select") {
+    } else if (handle || uiTool !== "select" || hit) {
       const cc = uiCenter(hit, uiCanvas.getBoundingClientRect().width, uiCanvas.getBoundingClientRect().height);
       const cx = cc.cx, cy = cc.cy;
       uiDrag = {
-        mode: handle || uiTool, sx: hit.x, sy: hit.y, soffx: hit.anchorOffset?.x || 0, soffy: hit.anchorOffset?.y || 0, srot: hit.rotation || 0,
-        sscale: hit.scale ?? 1, cx, cy, px: p.x, py: p.y,
+        mode: handle || (uiTool === "select" ? "move" : uiTool), sx: hit.x, sy: hit.y, soffx: hit.anchorOffset?.x || 0, soffy: hit.anchorOffset?.y || 0, srot: hit.rotation || 0,
+        sscale: hit.scale ?? 1, sw: hit.w || 120, sh: hit.h || 48, cx, cy, px: p.x, py: p.y,
         dist: Math.max(1, Math.hypot(p.x - cx, p.y - cy)), angle: Math.atan2(p.y - cy, p.x - cx),
       };
     } else uiDrag = null;
@@ -2547,6 +2575,15 @@ uiCanvas.addEventListener("pointermove", (e) => {
     if (m > 1) { dx /= m; dy /= m; }
     u.stick = { x: dx, y: dy };
     u.pressed = true;
+  } else if (["nw", "ne", "sw", "se"].includes(uiDrag.mode)) {
+    const a = -(u.rotation || 0) * UIDEG, c = Math.cos(a), sn = Math.sin(a);
+    const dx = p.x - uiDrag.px, dy = p.y - uiDrag.py;
+    const lx = dx * c - dy * sn, ly = dx * sn + dy * c;
+    const mode = uiDrag.mode;
+    if (mode.includes("e")) u.w = Math.max(8, snapVal(uiDrag.sw + lx));
+    if (mode.includes("w")) { u.w = Math.max(8, snapVal(uiDrag.sw - lx)); if (!u.anchorNode && !u.parentUI) u.x = snapVal(uiDrag.sx + uiDrag.sw - u.w); }
+    if (mode.includes("s")) u.h = Math.max(8, snapVal(uiDrag.sh + ly));
+    if (mode.includes("n")) { u.h = Math.max(8, snapVal(uiDrag.sh - ly)); if (!u.anchorNode && !u.parentUI) u.y = snapVal(uiDrag.sy + uiDrag.sh - u.h); }
   } else if (uiDrag.mode === "move") {
     if (u.anchorNode) {
       u.anchorOffset = { x: snapVal(uiDrag.soffx + (p.x - uiDrag.px)), y: snapVal(uiDrag.soffy + (p.y - uiDrag.py)) };

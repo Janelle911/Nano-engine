@@ -439,6 +439,23 @@ export function uiEvent(phase, id) {
 
 const lastTouch = { nodeId: null, phase: null, x: 0, y: 0 };
 
+const lastScreenTouch = { id: 0, x: 0, y: 0, worldX: 0, worldY: 0 };
+
+export function screenTouchEvent(phase, info) {
+  if (!info) return;
+  lastScreenTouch.id = info.id ?? 0;
+  lastScreenTouch.x = info.x ?? 0;
+  lastScreenTouch.y = info.y ?? 0;
+  lastScreenTouch.worldX = info.worldX ?? 0;
+  lastScreenTouch.worldY = info.worldY ?? 0;
+  const name = phase === "down" ? "TouchDown" : phase === "move" ? "TouchMove" : "TouchEnd";
+  forEachGraph(() => {
+    for (const n of editor.nodes) {
+      if (n.name === name) runExecFrom(n, "out", 0);
+    }
+  });
+}
+
 export function nodeTouchEvent(phase, nodeId, wx, wy) {
   lastTouch.nodeId = nodeId;
   lastTouch.phase = phase;
@@ -561,6 +578,7 @@ const NODE_LIBRARY = [
   { id: "scene", name: "Scene", color: "#e8edf7", nodes: ["LoadScene", "ReloadScene", "GetCurrentScene"] },
   { id: "camera", name: "Camera", color: "#6ea8ff", nodes: ["GetCamera", "SetCameraZoom", "CameraZoomTo", "CameraShake", "CameraFlash", "CameraFade", "SetCameraFollow", "StopCameraFollow"] },
   { id: "touch", name: "Touch", color: "#ffa94d", nodes: ["OnTouchStart", "OnTouchMove", "OnTouchEnd", "GetTouchPosition"] },
+  { id: "touchscreen", name: "Touchscreen", color: "#ffa94d", nodes: ["TouchDown", "TouchMove", "TouchEnd"] },
   { id: "physics", name: "Physics", color: "#ff8fa3", nodes: ["OnCollisionEnter", "OnCollisionStay", "OnCollisionExit", "SetVelocity", "GetVelocity", "AddForce", "SetGravityScale", "SetFriction", "SetRestitution", "Raycast", "OverlapCircle"] },
   { id: "audio", name: "Audio", color: "#ffd166", nodes: ["PlaySound", "StopSound", "SetVolume", "SetPitch"] },
   { id: "array", name: "Array", color: "#7cf7c4", nodes: ["ArrayMake", "ArrayGet", "ArrayLength", "ArraySort", "ArrayAdd", "ArraySet", "ArrayShift", "ArrayPop", "Filter", "Slice", "Splice"] },
@@ -1052,6 +1070,21 @@ class GetVelocityComponent extends Component {
     ensureInputState(node, "target", "gameobject");
     return node;
   }
+}
+
+function screenTouchComponent(name) {
+  return class extends Component {
+    constructor() { super(name); }
+    builder(node) {
+      node.addOutput(new Output("out", "", execSocket));
+      node.addOutput(new Output("x", "X (màn hình)", socket));
+      node.addOutput(new Output("y", "Y (màn hình)", socket));
+      node.addOutput(new Output("worldX", "World X", socket));
+      node.addOutput(new Output("worldY", "World Y", socket));
+      node.addOutput(new Output("id", "Pointer ID", socket));
+      return node;
+    }
+  };
 }
 
 class GetTileComponent extends Component {
@@ -2013,6 +2046,9 @@ export function initNodeEditor(engine) {
   regComp(new GetJoystickAngleComponent());
   regComp(new GetTileComponent());
   regComp(new GetTileSolidComponent());
+  regComp(new (screenTouchComponent("TouchDown"))());
+  regComp(new (screenTouchComponent("TouchMove"))());
+  regComp(new (screenTouchComponent("TouchEnd"))());
   regComp(new OnJoystickChangeComponent());
   regComp(new (audioExecComponent("PlaySound", (n) => {
     n.addInput(new Input("asset", "Asset", getSocket("string")));
@@ -3080,6 +3116,9 @@ function valueOf(node, outKey = "out", seen = new Set()) {
     const t = resolveInputOpt(node, "target", seen);
     const o = t && typeof t === "object" ? t : null;
     return o ? (o.name || o.id || "") : "";
+  }
+  if (node.name === "TouchDown" || node.name === "TouchMove" || node.name === "TouchEnd") {
+    return lastScreenTouch[outKey] ?? 0;
   }
   if (node.name === "GetTile" || node.name === "GetTileSolid") {
     const t = resolveInputOpt(node, "target", seen);

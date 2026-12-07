@@ -1090,3 +1090,19 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Kiem chung: web native (playing, pixel do dung, khong Phaser canvas);
   APK phaser (da ky, co phaser.min.js, bundled mode=phaser); preset Tuyet
   + burst Pháo hoa (41 hat sau 1 frame); tim/An/khoa/snap dung.
+
+## 73. Node Touchscreen + nang cap UI editor (2026-12-07)
+
+- Node TouchDown / TouchMove / TouchEnd (nhom Touchscreen): su kien cham
+  toan man hinh, output X/Y (px man hinh), World X/Y, Pointer ID.
+  Engine phat hooks.onScreenTouch (down/move/end), nodeeditor xu ly qua
+  screenTouchEvent (chay ca tren runner).
+- UI editor chuyen nghiep hon:
+  - Luoi nho 8px khi Snap bat + luoi lon 40px.
+  - Khung man hinh game (eng.w x eng.h) ve net dut + nhan.
+  - Tool Select keo truc tiep de di chuyen phan tu (truoc day phai doi
+    sang Move tool); 4 tay nam goc de resize w/h kem snap.
+  - Align can theo kich thuoc man hinh game (truoc day theo canvas editor),
+    bo qua phan tu co parentUI/anchorNode.
+- Kiem chung: TouchDown/Move/End ghi dung toa do + pointer id;
+  keo/resize/can giua/phim mui ten dung trong UI editor.

@@ -389,9 +389,13 @@ export class Engine {
       }
     });
     this._touchNodes = new Map();
+    this._screenTouches = new Set();
     canvas.addEventListener("pointerdown", (e) => {
       if (!this.playing) return;
       const p = pLocal(e);
+      this._screenTouches.add(e.pointerId);
+      const sww = this.screenToWorld(p.x, p.y);
+      this.hooks.onScreenTouch?.("down", { id: e.pointerId, x: p.x, y: p.y, worldX: sww.x, worldY: sww.y });
       const hit = this.pick(p.x, p.y);
       if (hit && !["screen", "panel"].includes(hit.kind)) {
         this._touchNodes.set(e.pointerId, hit.id);
@@ -401,6 +405,11 @@ export class Engine {
     });
     canvas.addEventListener("pointermove", (e) => {
       if (!this.playing) return;
+      if (this._screenTouches.has(e.pointerId)) {
+        const sp = pLocal(e);
+        const sww = this.screenToWorld(sp.x, sp.y);
+        this.hooks.onScreenTouch?.("move", { id: e.pointerId, x: sp.x, y: sp.y, worldX: sww.x, worldY: sww.y });
+      }
       const tid = this._touchNodes.get(e.pointerId);
       if (tid) {
         const p = pLocal(e);
@@ -409,6 +418,11 @@ export class Engine {
       }
     });
     const touchEnd = (e) => {
+      if (this._screenTouches.delete(e.pointerId) && this.playing) {
+        const sp = pLocal(e);
+        const sww = this.screenToWorld(sp.x, sp.y);
+        this.hooks.onScreenTouch?.("end", { id: e.pointerId, x: sp.x, y: sp.y, worldX: sww.x, worldY: sww.y });
+      }
       const tid = this._touchNodes.get(e.pointerId);
       if (!tid) return;
       this._touchNodes.delete(e.pointerId);

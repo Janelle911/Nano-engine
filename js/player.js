@@ -7,7 +7,7 @@ import { Engine } from "./engine.js";
 import {
   initNodeEditor, graphTick, switchGraphFile, resetGraphRuntime,
   uiEvent, joystickEvent, sliderEvent, toggleEvent, inputEvent,
-  nodeTouchEvent, collisionEvent, textChangedEvent,
+  nodeTouchEvent, screenTouchEvent, collisionEvent, textChangedEvent,
 } from "./nodeeditor.js";
 import { attachPhaser } from "./phaser-renderer.js";
 
@@ -32,6 +32,7 @@ const engine = new Engine(canvas, {
   onUIInput: (id) => inputEvent(id),
   onTextChanged: (id, value) => textChangedEvent(id, value),
   onNodeTouch: (phase, nodeId, x, y) => nodeTouchEvent(phase, nodeId, x, y),
+  onScreenTouch: (phase, info) => screenTouchEvent(phase, info),
   onCollision: (phase, aId, bId) => collisionEvent(phase, aId, bId),
 });
 
