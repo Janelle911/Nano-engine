@@ -853,10 +853,50 @@ function handleScriptError(err) {
   badge.classList.remove("hidden");
 }
 
+function suggestedScriptName() {
+  const base = (engine.selected?.name || "myscript").replace(/[^A-Za-z0-9_]/g, "_") || "myscript";
+  const existing = engine.scene.scripts || {};
+  let nm = base, k = 2;
+  while (existing[nm]) nm = base + "_" + k++;
+  return nm;
+}
+
+function refreshScriptList(currentName) {
+  const sel = $("#script-list");
+  if (!sel) return;
+  const scripts = engine.scene.scripts || {};
+  const names = Object.keys(scripts).sort((a, b) => a.localeCompare(b));
+  const usage = (nm) => engine.nodes.filter((n) => n.script === nm).length;
+  sel.innerHTML = `<option value="">— thư viện script (${names.length}) —</option>` + names.map((nm) => {
+    const u = usage(nm);
+    return `<option value="${esc(nm)}" ${nm === currentName ? "selected" : ""}>${esc(nm)}${u ? ` (${u} node)` : " (chưa gắn)"}</option>`;
+  }).join("");
+}
+
+function loadScriptIntoEditor(name) {
+  if (!name) return;
+  editingScript = name;
+  modalAttach = false;
+  $("#script-name").value = name;
+  $("#script-code").value = (engine.scene.scripts || {})[name] || "";
+  $("#script-error").textContent = "";
+  updateScriptGutter();
+  updateScriptPos();
+  refreshScriptList(name);
+}
+
+$("#script-list")?.addEventListener("change", (e) => loadScriptIntoEditor(e.target.value));
+
 function openScriptModal(name, attach) {
   editingScript = name;
   modalAttach = attach;
+  if (!name && attach) {
+    // Goi y ten truoc de nguoi dung thay ten script se luu
+    name = suggestedScriptName();
+    editingScript = name;
+  }
   $("#script-name").value = name;
+  refreshScriptList(name || editingScript);
   $("#script-code").value = (engine.scene.scripts || {})[name] || "";
   $("#script-error").textContent = "";
   $("#script-modal").classList.remove("hidden");
@@ -886,6 +926,7 @@ function saveScript() {
   engine.scene.scripts = engine.scene.scripts || {};
   engine.scene.scripts[name] = $("#script-code").value;
   editingScript = name;
+  refreshScriptList(name);
   engine.reloadScripts();
   if (modalAttach && engine.selected) engine.selected.script = name;
   console.log(`[script] đã lưu "${name}"${modalAttach && engine.selected ? " cho " + (engine.selected.name || engine.selected.id) : ""}`);

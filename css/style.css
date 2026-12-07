@@ -838,6 +838,8 @@ body.child-mode #game-canvas{cursor:crosshair}
 .script-suggest button{display:flex;width:100%;text-align:left;gap:8px;background:none;border:0;color:#cfe3ff;padding:4px 8px;border-radius:5px;font:12px/1.4 ui-monospace,monospace;cursor:pointer}
 .script-suggest button:hover,.script-suggest button.active{background:#1d3442}
 .script-suggest .sg-kind{color:#7ea6ff;font-size:10px;margin-left:auto}
+#script-list{background:#0d1320;border:1px solid #26304a;border-radius:6px;color:#e8edf7;font-size:12px;padding:7px 6px;max-width:190px;min-width:0}
+@media(max-width:560px){#script-list{max-width:120px}}
 .ne-watch{margin:0;padding:8px 12px;max-height:150px;overflow:auto;background:#0a0f18;border-top:1px solid var(--line);color:#9fd0a8;font-size:11px;white-space:pre-wrap}
 .ne-watch.hidden{display:none}
 .ne-minimap{position:absolute;right:10px;bottom:10px;z-index:30;border:1px solid #2b3b52;border-radius:8px;background:rgba(8,12,20,.92);cursor:pointer}
@@ -854,3 +856,5 @@ body.child-mode #game-canvas{cursor:crosshair}
   #ui-bar-create{width:min(232px,58vw)!important}
   #ui-bar-props{width:min(220px,54vw)!important}
 }
+.script-bar{flex-wrap:wrap}
+.script-bar #script-name{flex:1 1 140px;min-width:110px}
