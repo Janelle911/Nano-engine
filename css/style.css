@@ -809,3 +809,6 @@ body.child-mode #game-canvas{cursor:crosshair}
   .ne-key{min-height:26px;padding:3px 0;font-size:12px}
 }
 .tree-row .tag.runtime{color:#ffd166;background:#2a2414}
+.tm-palette{display:flex;flex-wrap:wrap;gap:3px;margin:4px 0}
+.tm-cell{width:32px;height:32px;padding:0;border:1px solid var(--line);border-radius:4px;background-repeat:no-repeat;cursor:pointer}
+.tm-cell.active{outline:2px solid var(--accent)}

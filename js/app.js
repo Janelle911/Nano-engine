@@ -109,7 +109,7 @@ function paramFields(n) {
 /* ---------------- Scene tree ---------------- */
 const collapsedTree = new Set();
 
-const tilePaint = { active: false, erase: false, frame: 1, src: "" };
+const tilePaint = { active: false, erase: false, frame: 1, src: "", flood: false };
 let tilePainting = false;
 
 function paintTileAt(mapNode, e) {
@@ -118,7 +118,10 @@ function paintTileAt(mapNode, e) {
   const cell = engine.cellFromWorld(mapNode, w.x, w.y);
   if (!cell) return;
   const v = tilePaint.erase ? 0 : (tilePaint.src ? tilePaint.src : tilePaint.frame);
-  if (engine.setTile(mapNode, cell.cx, cell.cy, v)) engine.render();
+  const changed = tilePaint.flood
+    ? engine.floodFillTile(mapNode, cell.cx, cell.cy, v) > 0
+    : engine.setTile(mapNode, cell.cx, cell.cy, v);
+  if (changed) engine.render();
 }
 
 function renderTree() {
@@ -232,7 +235,7 @@ function renderInspector() {
     <div class="section">Appearance</div>
     ${field("Name", "name", n.name || "", "text")}
     ${field("Color", "color", n.color || "#ffffff", "color")}
-    ${!["screen", "panel"].includes(n.kind) ? `${field("Collider", "collider", !!n.collider, "checkbox")}${field("Mass", "mass", n.mass ?? 1, "number", "step=0.1")}${["area", "shapeCollision", "circleCollision"].includes(n.kind) || n.collider ? `<div class="grid2">${field("Layer", "layer", n.layer ?? 0, "number")}${field("Mask", "mask", n.mask ?? 65535, "number")}${field("Restitution", "restitution", n.restitution ?? 0.2, "number", "step=0.05")}${field("Friction", "friction", n.friction ?? 0.3, "number", "step=0.05")}</div>` : ""}${field("Dynamic", "dynamic", !!n.dynamic, "checkbox")}${field("Gravity scale", "gravityScale", n.gravityScale ?? 1, "number", "step=0.1")}` : ""}
+    ${!["screen", "panel"].includes(n.kind) ? `${field("Collider", "collider", !!n.collider, "checkbox")}${field("Mass", "mass", n.mass ?? 1, "number", "step=0.1")}${["area", "shapeCollision", "circleCollision"].includes(n.kind) || n.collider ? `<div class="grid2">${field("Layer", "layer", n.layer ?? 0, "number")}${field("Mask", "mask", n.mask ?? 65535, "number")}${field("Restitution", "restitution", n.restitution ?? 0.2, "number", "step=0.05")}${field("Friction", "friction", n.friction ?? 0.3, "number", "step=0.05")}</div>` : ""}${field("Dynamic", "dynamic", !!n.dynamic, "checkbox")}${field("Gravity scale", "gravityScale", n.gravityScale ?? 1, "number", "step=0.1")}${field("Sensor (trigger)", "sensor", !!n.sensor, "checkbox")}` : ""}
     ${n.kind === "audio" ? `<div class="section">Audio</div>${field("Asset URL", "asset", n.asset || "", "text")}${field("Volume", "volume", n.volume ?? 1, "number", "step=0.05")}${field("Pitch", "pitch", n.pitch ?? 1, "number", "step=0.05")}${field("Loop", "loop", !!n.loop, "checkbox")}` : ""}
     ${n.kind === "rect" ? `<div class="grid2">${field("Width", "width", n.width || 80, "number")}${field("Height", "height", n.height || 80, "number")}</div>` : ""}
     ${n.kind === "circle" || n.kind === "ring" ? `<div class="grid2">${field("Radius", "radius", n.radius || 40, "number")}${field("Thickness", "thickness", n.thickness || 3, "number", "step=0.5")}</div>` : ""}
@@ -266,6 +269,7 @@ function renderInspector() {
     ${n.kind === "tilemap" ? `
       <div class="section">Tilemap</div>
       ${field("Tileset URL", "tileset", n.tileset || "", "text")}
+      <div id="tm-palette" class="tm-palette"></div>
       <div class="grid2">${field("Tile W", "tileW", n.tileW || 32, "number")}${field("Tile H", "tileH", n.tileH || 32, "number")}</div>
       <div class="grid2">${field("Cols", "cols", n.cols || 16, "number")}${field("Rows", "rows", n.rows || 12, "number")}</div>
       ${field("Sheet cols (0 = tu dong)", "sheetCols", n.sheetCols || 0, "number")}
@@ -273,7 +277,7 @@ function renderInspector() {
       ${field("Solid tiles (phay)", "solidTilesText", (n.solidTiles || []).join(", "), "text")}
       <div class="section">Son tile</div>
       <button class="mini-btn" id="tm-paint-toggle">${tilePaint.active ? "■ Dang son — bam de tat" : "✎ Son tile"}</button>
-      <div class="grid2"><label class="field"><span>Brush frame</span><input id="tm-brush" type="number" value="${tilePaint.frame}"></label><label class="field check"><input type="checkbox" id="tm-erase" ${tilePaint.erase ? "checked" : ""}><span>Eraser</span></label></div>
+      <div class="grid2"><label class="field"><span>Brush frame</span><input id="tm-brush" type="number" value="${tilePaint.frame}"></label><label class="field check"><input type="checkbox" id="tm-erase" ${tilePaint.erase ? "checked" : ""}><span>Eraser</span></label><label class="field check"><input type="checkbox" id="tm-flood" ${tilePaint.flood ? "checked" : ""}><span>Flood fill</span></label></div>
       <label class="field"><span>Brush asset URL</span><input id="tm-src" type="text" placeholder="trong = dung frame tileset" value="${esc(tilePaint.src || "")}"></label>
       <div class="hint">Frame 1 = tile dau tien trong tileset. Bat Son tile roi keo tren viewport.</div>` : ""}
     ${n.kind === "particles" ? `
@@ -359,6 +363,36 @@ function renderInspector() {
   if (tmErase) tmErase.addEventListener("change", () => { tilePaint.erase = tmErase.checked; });
   const tmSrc = $("#tm-src");
   if (tmSrc) tmSrc.addEventListener("input", () => { tilePaint.src = tmSrc.value.trim(); });
+  const tmFlood = $("#tm-flood");
+  if (tmFlood) tmFlood.addEventListener("change", () => { tilePaint.flood = tmFlood.checked; });
+  const tmPal = $("#tm-palette");
+  if (tmPal && n.tileset) {
+    const drawPal = () => {
+      const img = engine._loadImage(n.tileset);
+      if (!img?.complete || !img.naturalWidth) { tmPal.innerHTML = '<span class="hint">Đang tải tileset…</span>'; return; }
+      const tw = n.tileW || 32, th = n.tileH || 32;
+      const cols = Math.max(1, Math.floor(img.naturalWidth / tw));
+      const rows = Math.max(1, Math.floor(img.naturalHeight / th));
+      const total = Math.min(cols * rows, 256);
+      let html = "";
+      for (let i = 0; i < total; i++) {
+        const cx = i % cols, cy = Math.floor(i / cols);
+        html += `<button type="button" class="tm-cell ${tilePaint.frame === i + 1 ? "active" : ""}" data-frame="${i + 1}" title="Frame ${i + 1}" style="background-image:url('${esc(n.tileset)}');background-size:${cols * tw}px ${rows * th}px;background-position:-${cx * tw}px -${cy * th}px"></button>`;
+      }
+      tmPal.innerHTML = html;
+      tmPal.querySelectorAll("[data-frame]").forEach((b) => b.addEventListener("click", () => {
+        tilePaint.frame = parseInt(b.dataset.frame, 10) || 1;
+        tilePaint.src = ""; tilePaint.erase = false;
+        const br = $("#tm-brush"); if (br) br.value = tilePaint.frame;
+        const er = $("#tm-erase"); if (er) er.checked = false;
+        const sr = $("#tm-src"); if (sr) sr.value = "";
+        tmPal.querySelectorAll(".tm-cell").forEach((x) => x.classList.toggle("active", x === b));
+      }));
+    };
+    drawPal();
+    const timg = engine._loadImage(n.tileset);
+    if (timg && !timg.complete) timg.addEventListener("load", drawPal, { once: true });
+  }
   const tmResize = () => { engine.resizeTilemap(n, n.cols, n.rows); engine.render(); };
   document.querySelector('[data-key="cols"]')?.addEventListener("change", tmResize);
   document.querySelector('[data-key="rows"]')?.addEventListener("change", tmResize);
@@ -571,7 +605,7 @@ const NODE_TYPES = [
   { id: "line", name: "Line2D", cat: "visual", icon: "i-line", desc: "Duong noi cac diem", defaults: { name: "Line2D", points: [[-40, 20], [0, -20], [40, 20]], thickness: 3, color: "#ffc766" } },
   { id: "particles", name: "Particles2D", cat: "visual", icon: "i-particles", desc: "Emitter hat co gravity", defaults: { name: "Particles2D", rate: 24, life: 1.4, speed: 70, spread: 70, gravity: 90, size: 3, color: "#ffd166" } },
   { id: "tilemap", name: "Tilemap", cat: "visual", icon: "i-group", desc: "Luoi tile tu tileset hoac asset theo o", defaults: { name: "Tilemap", x: 0, y: 0, cols: 16, rows: 12, tileW: 32, tileH: 32, tileset: "", tiles: [], solidTiles: [] } },
-  { id: "area", name: "Area2D", cat: "physics", icon: "i-area", desc: "Vung va cham (debug outline)", defaults: { name: "Area2D", shape: "rect", width: 80, height: 50, radius: 40, color: "#ffc766", opacity: 0.12 } },
+  { id: "area", name: "Area2D", cat: "physics", icon: "i-area", desc: "Vung trigger (khong day vat the)", defaults: { name: "Area2D", shape: "rect", width: 80, height: 50, radius: 40, color: "#ffc766", opacity: 0.12, sensor: true } },
   { id: "shapeCollision", name: "ShapeCollision", cat: "physics", icon: "i-area", desc: "Collider hinh hop (debug)", defaults: { name: "ShapeCollision", shape: "rect", width: 80, height: 50, color: "#ffc766", opacity: 0.12 } },
   { id: "circleCollision", name: "CircleCollision", cat: "physics", icon: "i-circle", desc: "Collider hinh tron (debug)", defaults: { name: "CircleCollision", shape: "circle", radius: 40, color: "#ffc766", opacity: 0.12 } },
   { id: "camera2d", name: "Camera2D", cat: "camera", icon: "i-camera", desc: "Camera follow node nay", defaults: { name: "Camera2D", color: "#6ea8ff", zoom: 1 } },

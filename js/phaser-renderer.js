@@ -77,8 +77,10 @@ function nodeEntry(n) {
     .setOrigin(0.5).setVisible(false);
   const img = phScene.add.image(0, 0, "__ph").setVisible(false);
   container.add([gfx, img, txt]);
-  worldLayer.add(container);
-  e = { container, gfx, img, txt, nineImgs: null };
+  // Node fixed nam tren lop UI (man hinh), con lai o world layer
+  const layer = n.bodyType === "fixed" ? uiLayer : worldLayer;
+  layer.add(container);
+  e = { container, gfx, img, txt, nineImgs: null, layer };
   nodeEntries.set(n.id, e);
   return e;
 }
@@ -203,11 +205,25 @@ function drawFrame() {
     }
     seen.add(n.id);
     const e = nodeEntry(n);
-    e.container.setPosition(n.world.x, n.world.y)
-      .setRotation((n.world.r || 0) * DEG)
-      .setScale(n.world.sx ?? n.world.s, n.world.sy ?? n.world.s)
-      .setAlpha(n.opacity ?? 1)
-      .setDepth((n.z || 0) + 100);
+    const desiredLayer = n.bodyType === "fixed" ? uiLayer : worldLayer;
+    if (e.layer !== desiredLayer) {
+      e.layer?.remove(e.container);
+      desiredLayer.add(e.container);
+      e.layer = desiredLayer;
+    }
+    if (n.bodyType === "fixed") {
+      e.container.setPosition(n.x || 0, n.y || 0)
+        .setRotation((n.rotation || 0) * DEG)
+        .setScale(n.scaleX ?? n.scale ?? 1, n.scaleY ?? n.scale ?? 1)
+        .setAlpha(n.opacity ?? 1)
+        .setDepth((n.z || 0) + 100);
+    } else {
+      e.container.setPosition(n.world.x, n.world.y)
+        .setRotation((n.world.r || 0) * DEG)
+        .setScale(n.world.sx ?? n.world.s, n.world.sy ?? n.world.s)
+        .setAlpha(n.opacity ?? 1)
+        .setDepth((n.z || 0) + 100);
+    }
     drawNode(e.gfx, n);
 
     // text

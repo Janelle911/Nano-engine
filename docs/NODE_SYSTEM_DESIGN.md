@@ -1062,3 +1062,14 @@ from the original press point; starting a pinch cancels the long-press timer.
 - Kiem chung: bong roi dung tren hang tile dac y=144; raycast trung tile
   (0,2) dist dung; SetTile/GetTile qua graph; son/xoa bang chuot dung;
   Phaser ve dung vi tri va bong dap dung tren tile.
+
+## 71. Sensor trigger, Phaser fixed parity, palette + flood fill (2026-12-06)
+
+- Sensor: node co sensor=true (Area2D moi mac dinh bat) van phat
+  OnCollisionEnter/Stay/Exit va raycast/overlap nhung solver khong day;
+  di chuyen quet bo qua sensor. Inspector co checkbox Sensor (trigger);
+  script co api.setSensor(id, bool). Tilemap cung co sensor.
+- Phaser: node bodyType=fixed duoc ve tren UI camera tai (x, y) man hinh
+  giong Canvas2D, tu dong doi layer khi bodyType thay doi.
+- Tilemap editor: palette tileset bam-chon frame (tu sinh tu anh), Flood
+  fill 4-huong (engine.floodFillTile) khi ve.

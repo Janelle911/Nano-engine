@@ -133,6 +133,12 @@ export function makeScriptApi(engine) {
       n.restitution = value;
       return true;
     },
+    setSensor: (idOrName, v) => {
+      const n = api.getSprite(idOrName);
+      if (!n) return false;
+      n.sensor = !!v;
+      return true;
+    },
     getTile: (mapId, cx, cy) => engine?.getTile(api.getSprite(mapId), cx, cy) ?? 0,
     setTile: (mapId, cx, cy, v) => engine?.setTile(api.getSprite(mapId), cx, cy, v) || false,
     isTileSolid: (mapId, cx, cy) => engine?.isTileSolid(api.getSprite(mapId), cx, cy) || false,
@@ -1022,7 +1028,7 @@ export class Engine {
         const len = Math.hypot(wdx, wdy);
         let f = 1, hit = null;
         if (len > 2) {
-          hit = this.raycast(w.x, w.y, w.x + wdx, w.y + wdy, { ignore: this._subtreeIds(n), mask: n.mask ?? 0xffff });
+          hit = this.raycast(w.x, w.y, w.x + wdx, w.y + wdy, { ignore: this._subtreeIds(n), mask: n.mask ?? 0xffff, skipSensors: true });
           if (hit) {
             const shape = this._colliderShape(n);
             const ext = shape ? this._shapeRadiusAlong(shape, wdx / len, wdy / len) : this._boundsRadius(n);
@@ -1562,6 +1568,36 @@ export class Engine {
     return true;
   }
 
+  floodFillTile(ref, cx, cy, v) {
+    const n = this._resolveTilemap(ref);
+    if (!n) return 0;
+    const { cols, rows } = this._tilemapSize(n);
+    cx = Math.floor(cx); cy = Math.floor(cy);
+    if (!(cx >= 0 && cy >= 0 && cx < cols && cy < rows)) return 0;
+    this._ensureTiles(n);
+    const target = n.tiles[cy * cols + cx] ?? 0;
+    if (target === v) return 0;
+    let count = 0;
+    const stack = [[cx, cy]];
+    const seen = new Set([cx + "," + cy]);
+    while (stack.length) {
+      const [x, y] = stack.pop();
+      const i = y * cols + x;
+      if (n.tiles[i] !== target) continue;
+      n.tiles[i] = v;
+      count++;
+      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+        const k = nx + "," + ny;
+        if (nx >= 0 && ny >= 0 && nx < cols && ny < rows && !seen.has(k)) {
+          seen.add(k);
+          stack.push([nx, ny]);
+        }
+      }
+    }
+    if (count) delete n._tileCache;
+    return count;
+  }
+
   isTileSolid(ref, cx, cy) {
     const n = this._resolveTilemap(ref);
     if (!n) return false;
@@ -1711,6 +1747,11 @@ export class Engine {
     else { lnx = -ldx; lny = -ldy; const ll = Math.hypot(lnx, lny) || 1; lnx /= ll; lny /= ll; }
     const cc = Math.cos(shape.rot), ss = Math.sin(shape.rot);
     return { dist, nx: lnx * cc - lny * ss, ny: lnx * ss + lny * cc };
+  }
+
+  _isSensor(n) {
+    // Sensor (trigger): van phat su kien va cham/raycast nhung solver khong day.
+    return !!n && n.sensor === true;
   }
 
   _colliderShape(n) {
@@ -1894,6 +1935,7 @@ export class Engine {
       if (!a?.world || !b?.world) continue;
       const contact = this._contactShape(this._colliderShape(a), tile ? this._tileShape(tile.map, tile.cx, tile.cy) : this._colliderShape(b));
       if (!contact) continue;
+      if (this._isSensor(a) || this._isSensor(b)) continue; // sensor: chi phat su kien, khong day
       const { nx, ny } = contact;
       const pen = Math.max(0, contact.depth - 0.01);
       const invA = (a.bodyType === "dynamic" || a.dynamic) ? 1 / (a.mass || 1) : 0;
@@ -2038,6 +2080,7 @@ export class Engine {
       if (opts.ignore?.has?.(n.id)) continue;
       const layer = n.layer ?? 0;
       if (opts.mask !== undefined && !((opts.mask >> layer) & 1)) continue;
+      if (opts.skipSensors && this._isSensor(n)) continue;
       if (n.kind === "tilemap") {
         const sz = this._tilemapSize(n);
         if (!sz.cols || !sz.rows || !n.world) continue;
