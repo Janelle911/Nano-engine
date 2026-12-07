@@ -1377,3 +1377,35 @@ Kiem chung:
   multiply (16,23,46) tren nen (32,36,46); add (96,100,110).
 - Build lai NanoEngine-debug.apk + template.apk (cod Java
   LocalServer doi), apksigner OK ca hai.
+
+## 84. Hieu ung man hinh (FX) + Glow theo node — thay vi GLSL tuy y (2026-12-07)
+
+Quyetch dinh: khong lam shader GLSL tu do vi che do Native (Canvas2D,
+dung de build APK) khong chay duoc GLSL -> se lech parity giua hai
+mode. Thay vao do la he hieu ung dung san, chay ca hai renderer:
+
+- Screen FX (Project settings -> Hieu ung man hinh): vignette,
+  grayscale, sepia, brightness, contrast, saturate. Luu o
+  scene.screenFx (mac dinh thi khong luu).
+  - Canvas2D: ve toan canh vao canvas tam roi ap CSS filter
+    (ctx.filter) khi chong len; vignette ve gradient truc tiep.
+  - Phaser WebGL: ColorMatrix tren worldLayer cho grayscale
+    (qua saturate(-g) vi thang cua Phaser khac CSS: 0=binh thuong,
+    -1=xam), sepia, brightness, saturate (anh xa saturate-1);
+    rieng contrast dung CSS filter tren chinh canvas Phaser vi
+    ColorMatrix lam mat cot offset (thanh nhan sang thuan).
+    Vignette bang CanvasTexture gradient (scrollFactor 0).
+  - Luu y: FX mau o Phaser mat 1 frame dau khi moi bat (pipeline
+    bien dich) — khong dang ke.
+- Glow theo node: Inspector co Glow + mau glow.
+  Canvas2D: shadowBlur/shadowColor khi ve. Phaser: postFX.addGlow
+  (quan ly vong doi theo tung container, doi mau/cuong do thi tao
+  lai FX).
+
+Kiem chung bang pixel probe:
+- Canvas2D: goc man hinh tu (13,16,24) -> xam (16,16,16) khi
+  grayscale=1; vignette 0.9 -> (3,4,5); brightness 0.3 -> (3,4,7).
+- Phaser: thanh mau (255,128,64) -> xam (149,149,149);
+  brightness 0.25 -> (64,32,16); vignette goc (32,36,46)->(10,12,15);
+  glow: sat ngoai mep (255,255,133) so voi nen (32,36,46) khi tat.
+- npm test: 87 passed (them test _screenFxFilter/vignette/glow).

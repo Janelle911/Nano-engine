@@ -522,6 +522,7 @@ function renderInspector() {
     ${field("Name", "name", n.name || "", "text")}
     ${field("Color", "color", n.color || "#ffffff", "color")}
     ${!["screen", "panel"].includes(n.kind) ? selectField("Blend mode", "blend", n.blend || "normal", ["normal", "add", "multiply", "screen", "overlay"]) : ""}
+    ${!["screen", "panel"].includes(n.kind) ? `<div class="grid2">${field("Glow (0 = tắt)", "glow", n.glow || 0, "number", "step=1")}${field("Màu glow", "glowColor", n.glowColor || n.color || "#ffd166", "color")}</div>` : ""}
     ${!["screen", "panel"].includes(n.kind) ? `${field("Collider", "collider", !!n.collider, "checkbox")}${field("Mass", "mass", n.mass ?? 1, "number", "step=0.1")}${["area", "shapeCollision", "circleCollision"].includes(n.kind) || n.collider ? `<div class="grid2">${field("Layer", "layer", n.layer ?? 0, "number")}${field("Mask", "mask", n.mask ?? 65535, "number")}${field("Restitution", "restitution", n.restitution ?? 0.2, "number", "step=0.05")}${field("Friction", "friction", n.friction ?? 0.3, "number", "step=0.05")}</div>` : ""}${field("Dynamic", "dynamic", !!n.dynamic, "checkbox")}${field("Gravity scale", "gravityScale", n.gravityScale ?? 1, "number", "step=0.1")}${field("Sensor (trigger)", "sensor", !!n.sensor, "checkbox")}${field("One-way platform", "oneWay", !!n.oneWay, "checkbox")}${field("Allow sleep (dynamic)", "allowSleep", n.allowSleep !== false, "checkbox")}` : ""}
     ${n.kind === "audio" ? `<div class="section">Audio</div>${field("Asset URL", "asset", n.asset || "", "text")}<div class="script-actions"><button class="mini-btn" id="sound-browse">🔊 Browse sound…</button><button class="mini-btn" id="sound-preview">▶ Preview</button></div>${field("Volume", "volume", n.volume ?? 1, "number", "step=0.05")}${field("Pitch", "pitch", n.pitch ?? 1, "number", "step=0.05")}${field("Loop", "loop", !!n.loop, "checkbox")}${selectField("Bus", "bus", ["music", "sfx", "ui"].includes(n.bus) ? n.bus : "sfx", ["sfx", "music", "ui"])}${field("Âm lượng theo khoảng cách (spatial)", "spatial", !!n.spatial, "checkbox")}${field("Tầm spatial (px)", "spatialRange", n.spatialRange || 600, "number")}` : ""}
     ${n.kind === "rect" ? `<div class="grid2">${field("Width", "width", n.width || 80, "number")}${field("Height", "height", n.height || 80, "number")}</div>` : ""}
@@ -910,7 +911,14 @@ function openProjectSettings() {
   $("#set-name").value = sc.name || "";
   $("#set-orientation").value = sc._meta?.settings?.orientation || "";
   $("#set-gravity").value = sc.gravityY ?? 800;
-  $("#set-darkness").value = sc.darkness ?? 0.82;
+  const sfx = sc.screenFx || {};
+  $("#set-vignette").value = sfx.vignette ?? 0;
+  $("#set-gray").value = sfx.grayscale ?? 0;
+  $("#set-sepia").value = sfx.sepia ?? 0;
+  $("#set-bright").value = sfx.brightness ?? 1;
+  $("#set-contrast").value = sfx.contrast ?? 1;
+  $("#set-saturate").value = sfx.saturate ?? 1;
+    $("#set-darkness").value = sc.darkness ?? 0.82;
   $("#set-iterations").value = sc.physicsIterations ?? 3;
   const bg = sc.background || "#0d1018";
   $("#set-bg").value = /^#[0-9a-f]{6}$/i.test(bg) ? bg : "#0d1018";
@@ -929,7 +937,17 @@ $("#set-save")?.addEventListener("click", () => {
   sc.gravityY = parseFloat($("#set-gravity").value) || 0;
   const dk = parseFloat($("#set-darkness").value);
   sc.darkness = Number.isFinite(dk) ? Math.max(0, Math.min(0.98, dk)) : 0.82;
-  const iters = parseInt($("#set-iterations").value, 10);
+  const sfx = {
+    vignette: Math.max(0, Math.min(1, parseFloat($("#set-vignette").value) || 0)),
+    grayscale: Math.max(0, Math.min(1, parseFloat($("#set-gray").value) || 0)),
+    sepia: Math.max(0, Math.min(1, parseFloat($("#set-sepia").value) || 0)),
+    brightness: Math.max(0, Math.min(2, parseFloat($("#set-bright").value) || 1)),
+    contrast: Math.max(0, Math.min(2, parseFloat($("#set-contrast").value) || 1)),
+    saturate: Math.max(0, Math.min(2, parseFloat($("#set-saturate").value) || 1)),
+  };
+  const sfxDefault = sfx.vignette === 0 && sfx.grayscale === 0 && sfx.sepia === 0 && sfx.brightness === 1 && sfx.contrast === 1 && sfx.saturate === 1;
+  if (sfxDefault) delete sc.screenFx; else sc.screenFx = sfx;
+    const iters = parseInt($("#set-iterations").value, 10);
   sc.physicsIterations = Number.isFinite(iters) ? Math.max(1, Math.min(8, iters)) : 3;
   sc.background = $("#set-bg").value;
   sc._meta = sc._meta || {};

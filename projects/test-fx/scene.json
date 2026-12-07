@@ -1,0 +1,129 @@
+{
+  "name": "test-fx",
+  "background": "#20242e",
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "zoom": 1
+  },
+  "gravityY": 0,
+  "scripts": {},
+  "nodes": [
+    {
+      "id": "bar",
+      "name": "ColorBar",
+      "rotation": 0,
+      "scale": 1,
+      "behaviors": [],
+      "kind": "rect",
+      "x": -140,
+      "y": -120,
+      "z": 1,
+      "width": 100,
+      "height": 60,
+      "color": "#ff8040",
+      "bodyType": "none"
+    },
+    {
+      "id": "glowbar",
+      "name": "GlowBar",
+      "rotation": 0,
+      "scale": 1,
+      "behaviors": [],
+      "kind": "rect",
+      "x": 140,
+      "y": 120,
+      "z": 1,
+      "width": 60,
+      "height": 40,
+      "color": "#4080ff",
+      "glow": 24,
+      "glowColor": "#ffd166",
+      "bodyType": "none"
+    }
+  ],
+  "ui": [],
+  "uiVisible": false,
+  "_meta": {
+    "mode": "phaser"
+  },
+  "_uis": [
+    {
+      "id": "main",
+      "name": "Main UI",
+      "data": []
+    }
+  ],
+  "_activeUI": "main",
+  "screenFx": {
+    "contrast": 1.5
+  },
+  "_scenes": [
+    {
+      "id": "main",
+      "name": "test-fx",
+      "data": {
+        "name": "test-fx",
+        "background": "#20242e",
+        "camera": {
+          "x": 0,
+          "y": 0,
+          "zoom": 1
+        },
+        "gravityY": 0,
+        "scripts": {},
+        "nodes": [
+          {
+            "id": "bar",
+            "name": "ColorBar",
+            "rotation": 0,
+            "scale": 1,
+            "behaviors": [],
+            "kind": "rect",
+            "x": -140,
+            "y": -120,
+            "z": 1,
+            "width": 100,
+            "height": 60,
+            "color": "#ff8040",
+            "bodyType": "none"
+          },
+          {
+            "id": "glowbar",
+            "name": "GlowBar",
+            "rotation": 0,
+            "scale": 1,
+            "behaviors": [],
+            "kind": "rect",
+            "x": 140,
+            "y": 120,
+            "z": 1,
+            "width": 60,
+            "height": 40,
+            "color": "#4080ff",
+            "glow": 24,
+            "glowColor": "#ffd166",
+            "bodyType": "none"
+          }
+        ],
+        "ui": [],
+        "uiVisible": false,
+        "_meta": {
+          "mode": "phaser"
+        },
+        "_uis": [
+          {
+            "id": "main",
+            "name": "Main UI",
+            "data": []
+          }
+        ],
+        "_activeUI": "main",
+        "screenFx": {
+          "contrast": 1.5
+        }
+      }
+    }
+  ],
+  "_activeScene": "main"
+}

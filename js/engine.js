@@ -1414,6 +1414,7 @@ export class Engine {
       ctx.scale(n.scaleX ?? n.scale ?? 1, n.scaleY ?? n.scale ?? 1);
       ctx.globalAlpha = n.opacity ?? 1;
       ctx.globalCompositeOperation = this._blendOp(n);
+      if (n.glow > 0) { ctx.shadowColor = n.glowColor || n.color || "#ffffff"; ctx.shadowBlur = n.glow; }
       this._paintNode(ctx, n, n.color || "#6ea8ff");
       ctx.restore();
       return;
@@ -1424,6 +1425,7 @@ export class Engine {
     ctx.scale(w.sx ?? w.s, w.sy ?? w.s);
     ctx.globalAlpha = n.opacity ?? 1;
     ctx.globalCompositeOperation = this._blendOp(n);
+    if (n.glow > 0) { ctx.shadowColor = n.glowColor || n.color || "#ffffff"; ctx.shadowBlur = n.glow; }
     const color = n.color || "#6ea8ff";
     this._paintNode(ctx, n, color);
     ctx.restore();
@@ -3150,7 +3152,82 @@ export class Engine {
     ctx.restore();
   }
 
+  _screenFx() {
+    const fx = this.scene?.screenFx || {};
+    return {
+      vignette: Math.max(0, Math.min(1, Number(fx.vignette) || 0)),
+      grayscale: Math.max(0, Math.min(1, Number(fx.grayscale) || 0)),
+      sepia: Math.max(0, Math.min(1, Number(fx.sepia) || 0)),
+      brightness: Math.max(0, Math.min(2, fx.brightness === undefined ? 1 : Number(fx.brightness) || 0)),
+      contrast: Math.max(0, Math.min(2, fx.contrast === undefined ? 1 : Number(fx.contrast) || 0)),
+      saturate: Math.max(0, Math.min(2, fx.saturate === undefined ? 1 : Number(fx.saturate) || 0)),
+    };
+  }
+
+  _screenFxFilter() {
+    const fx = this._screenFx();
+    const parts = [];
+    if (fx.grayscale > 0) parts.push(`grayscale(${fx.grayscale})`);
+    if (fx.sepia > 0) parts.push(`sepia(${fx.sepia})`);
+    if (Math.abs(fx.brightness - 1) > 0.001) parts.push(`brightness(${fx.brightness})`);
+    if (Math.abs(fx.contrast - 1) > 0.001) parts.push(`contrast(${fx.contrast})`);
+    if (Math.abs(fx.saturate - 1) > 0.001) parts.push(`saturate(${fx.saturate})`);
+    return parts.join(" ");
+  }
+
+  _drawVignette(ctx) {
+    const v = this._screenFx().vignette;
+    if (!v || this.phaserActive) return;
+    const cx = this.w / 2, cy = this.h / 2;
+    const R = Math.hypot(cx, cy);
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const g = ctx.createRadialGradient(cx, cy, R * 0.42, cx, cy, R);
+    g.addColorStop(0, "rgba(0,0,0,0)");
+    g.addColorStop(1, `rgba(0,0,0,${(v * 0.88).toFixed(3)})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, this.w, this.h);
+    ctx.restore();
+  }
+
+  _ensureFxCanvas() {
+    if (!this._fxCanvas) {
+      this._fxCanvas = document.createElement("canvas");
+      this._fxCtx = this._fxCanvas.getContext("2d");
+    }
+    if (this._fxCanvas.width !== this.canvas.width || this._fxCanvas.height !== this.canvas.height) {
+      this._fxCanvas.width = this.canvas.width;
+      this._fxCanvas.height = this.canvas.height;
+    }
+    return this._fxCtx;
+  }
+
   render() {
+    // Hieu ung mau toan man hinh (Canvas2D): ve vao canvas tam roi ap filter khi chong len.
+    if (!this.phaserActive && this._screenFxFilter()) {
+      let realCtx = this.ctx;
+      try {
+        const fxCtx = this._ensureFxCanvas();
+        realCtx = this.ctx;
+        this.ctx = fxCtx;
+        this._renderScene();
+        this.ctx = realCtx;
+        realCtx.setTransform(1, 0, 0, 1, 0, 0);
+        realCtx.filter = this._screenFxFilter() || "none";
+        realCtx.globalCompositeOperation = "source-over";
+        realCtx.globalAlpha = 1;
+        realCtx.drawImage(this._fxCanvas, 0, 0);
+        realCtx.filter = "none";
+        return;
+      } catch (e) {
+        this.ctx = realCtx;
+        realCtx.filter = "none";
+      }
+    }
+    this._renderScene();
+  }
+
+  _renderScene() {
     const { ctx } = this;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.w, this.h);
@@ -3192,6 +3269,7 @@ export class Engine {
     ctx.restore();
 
     this._drawLighting(ctx);
+    this._drawVignette(ctx);
     for (const n of this.nodes) if (n.screen) this._drawScreenNode(n);
     this._drawUILayer();
     if (!this.playing && ["move", "scale", "rotate"].includes(this.tool)) this._drawGizmo(this.selected);

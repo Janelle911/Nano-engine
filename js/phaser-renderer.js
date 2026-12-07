@@ -16,6 +16,8 @@ let fxGfx = null;
 let lightGfx = null;
 let glowGfx = null;
 let lightRT = null;
+let worldFx = null;
+let vigImg = null;
 let jointGfx = null;
 const BLENDS = { normal: "NORMAL", add: "ADD", multiply: "MULTIPLY", screen: "SCREEN", overlay: "OVERLAY" };
 let engineRef = null;
@@ -203,9 +205,46 @@ function drawNode(g, n) {
   }
 }
 
+function drawScreenFx() {
+  const eng = engineRef;
+  if (!eng || !worldLayer || !phScene) return;
+  const fx = eng._screenFx ? eng._screenFx() : { vignette: 0, grayscale: 0, sepia: 0, brightness: 1, contrast: 1, saturate: 1 };
+  // Mau toan man hinh bang ColorMatrix tren world layer (WebGL)
+  const colorActive = fx.grayscale > 0 || fx.sepia > 0 || Math.abs(fx.brightness - 1) > 0.001 || Math.abs(fx.contrast - 1) > 0.001 || Math.abs(fx.saturate - 1) > 0.001;
+  if (colorActive) {
+    try {
+      if (!worldFx) worldFx = worldLayer.postFX?.addColorMatrix?.() || null;
+      if (worldFx) {
+        worldFx.reset();
+        // Phaser saturate(): 0 = binh thuong, -1 = xam hoan toan, +1 = dam mau hon
+        if (fx.grayscale > 0) worldFx.saturate(-fx.grayscale);
+        if (fx.sepia > 0) worldFx.sepia(fx.sepia);
+        if (Math.abs(fx.brightness - 1) > 0.001) worldFx.brightness(fx.brightness);
+        // Contrast: ColorMatrix cua Phaser lam mat cot offset (thanh nhan sang) -> dung CSS filter tren canvas ben duoi
+        if (Math.abs(fx.saturate - 1) > 0.001) worldFx.saturate(fx.saturate - 1);
+      }
+    } catch {}
+  } else if (worldFx) {
+    try { worldLayer.postFX.remove(worldFx); } catch {}
+    worldFx = null;
+  }
+  // Contrast qua CSS filter tren chinh canvas Phaser (compositor ap dung, khong anh huong overlay editor)
+  if (phCanvas) {
+    const cf = Math.abs(fx.contrast - 1) > 0.001 ? `contrast(${fx.contrast})` : "";
+    if (phCanvas._fxContrast !== cf) { phCanvas._fxContrast = cf; try { phCanvas.style.filter = cf; } catch {} }
+  }
+  // Vignette bang texture gradient che phia tren world, duoi UI
+  if (vigImg) {
+    if (fx.vignette > 0) {
+      vigImg.setVisible(true).setDisplaySize(eng.w, eng.h).setAlpha(fx.vignette);
+    } else vigImg.setVisible(false);
+  }
+}
+
 function drawLightingAndJoints() {
   const eng = engineRef;
   if (!eng) return;
+  drawScreenFx();
   // Joints (world space, ve trong worldLayer)
   if (jointGfx) {
     jointGfx.clear();
@@ -299,6 +338,22 @@ function drawFrame() {
         .setDepth((n.z || 0) + 100);
     }
     try { e.container.setBlendMode(BLENDS[n.blend] || "NORMAL"); } catch {}
+    // Glow theo node bang postFX (WebGL); Canvas du phong bo qua
+    try {
+      const glowAmt = n.glow || 0;
+      if (glowAmt > 0) {
+        const gcol = colorNum(n.glowColor || n.color, 0xffd166);
+        const gkey = gcol + "|" + Math.round(glowAmt);
+        if (e.glowFxKey !== gkey) {
+          if (e.glowFx) { try { e.container.postFX.remove(e.glowFx); } catch {} e.glowFx = null; }
+          e.glowFx = e.container.postFX?.addGlow?.(gcol, Math.max(1, glowAmt), Math.max(1, glowAmt * 0.5), 1.3) || null;
+          e.glowFxKey = e.glowFx ? gkey : null;
+        }
+      } else if (e.glowFx) {
+        try { e.container.postFX.remove(e.glowFx); } catch {}
+        e.glowFx = null; e.glowFxKey = null;
+      }
+    } catch {}
     drawNode(e.gfx, n);
 
     // text
@@ -549,12 +604,22 @@ function onCreate() {
   worldLayer.add(jointGfx);
   lightRT = phScene.add.renderTexture(0, 0, engineRef?.w || 800, engineRef?.h || 600).setScrollFactor(0).setDepth(9500);
   glowGfx = phScene.add.graphics().setDepth(9600).setScrollFactor(0).setBlendMode("ADD");
+  if (!phScene.textures.exists("__vignette")) {
+    const vt = phScene.textures.createCanvas("__vignette", 256, 256);
+    const vc = vt.getContext();
+    const vg = vc.createRadialGradient(128, 128, 256 * 0.3, 128, 128, 256 * 0.72);
+    vg.addColorStop(0, "rgba(0,0,0,0)");
+    vg.addColorStop(1, "rgba(0,0,0,0.88)");
+    vc.fillStyle = vg; vc.fillRect(0, 0, 256, 256);
+    vt.refresh();
+  }
+  vigImg = phScene.add.image(0, 0, "__vignette").setOrigin(0).setScrollFactor(0).setDepth(9700).setVisible(false);
 
   phScene.cameras.main.ignore(uiLayer);
   phScene.cameras.main.ignore(fxGfx);
   uiCam = phScene.cameras.add(0, 0, engineRef?.w || 800, engineRef?.h || 600);
   uiCam.ignore(worldLayer);
-  uiCam.ignore([glowGfx, lightRT]);
+  uiCam.ignore([glowGfx, lightRT, vigImg]);
   uiCam.setScroll(0, 0);
   try { uiCam.setBackgroundColor("rgba(0,0,0,0)"); } catch {}
   if (readyResolve) { readyResolve(); readyResolve = null; }
@@ -630,7 +695,7 @@ export function detachPhaser() {
   nineTexCache.clear();
   if (game) { try { game.destroy(true); } catch {} }
   game = null; phScene = null; uiCam = null; worldLayer = null; uiLayer = null; fxGfx = null;
-  lightGfx = null; glowGfx = null; jointGfx = null; lightRT = null;
+  lightGfx = null; glowGfx = null; jointGfx = null; lightRT = null; worldFx = null; vigImg = null;
   if (phCanvas) { phCanvas.remove(); phCanvas = null; }
   if (engineRef) {
     engineRef.phaserActive = false;

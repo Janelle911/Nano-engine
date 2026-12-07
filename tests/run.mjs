@@ -411,6 +411,22 @@ test("game frame: edit-mode only, off switch works", () => {
   ok(true, "_drawGameFrame disabled does not throw");
 });
 
+test("screen fx: filter string + vignette/glow draw paths", () => {
+  const eng = makeEngine([N("b", "Ball", { kind: "rect", x: 0, y: 0, width: 40, height: 40, glow: 12, glowColor: "#ffd166" })]);
+  ok(eng._screenFxFilter() === "", "no filter by default");
+  eng.scene.screenFx = { grayscale: 0.5, brightness: 1.2 };
+  const f = eng._screenFxFilter();
+  ok(f.includes("grayscale(0.5)") && f.includes("brightness(1.2)"), "filter built: " + f);
+  eng._computeWorld();
+  eng._drawVignette(eng.ctx);
+  ok(true, "_drawVignette no-throw with fx defaults");
+  eng.scene.screenFx = { vignette: 0.7 };
+  eng._drawVignette(eng.ctx);
+  ok(true, "_drawVignette draws with vignette on");
+  eng.render();
+  ok(true, "render with glow node no-throw");
+});
+
 console.log(`\n== Result: ${passed} passed, ${failed} failed ==`);
 if (failures.length) {
   console.log("Failures:");
