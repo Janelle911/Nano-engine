@@ -1020,3 +1020,25 @@ from the original press point; starting a pinch cancels the long-press timer.
   cac node do da la sprite thuong trong file - can xoa thu cong mot lan.
 - Kiem chung: clone -> reset/pause -> mat sach; save giua luc choi van
   khong luu clone vao dia.
+
+## 69. Nang cap physics & va cham (2026-12-06)
+
+- Collider shape that: circle (circle/circleCollision/shape=circle/ring)
+  va OBB co xoay (area/shapeCollision/rect/sprite/animated/ship); kind khac
+  fallback vong tron boundsRadius cu.
+- Phat hien: broadphase spatial hash (cell 192) thay O(n^2); contact dung
+  circle-circle, circle-OBB va SAT cho OBB-OBB => normal/depth dung theo
+  huong tiep xuc that, khong con bao cham gia o goc nhu vong tron bao.
+- Solver giu impulse theo invMass + restitution (0 khi van toc cham nho
+  <= 40 de nghi dung) + ma sat Coulomb theo friction; cap key on dinh theo
+  thu tu node de OnCollisionEnter/Stay/Exit khong bi nhay.
+- Swept move dung raycast theo shape + ban kinh theo huong di chuyen de
+  chong xuyen hap; raycast tra them normal (nx, ny); overlapCircle tinh
+  theo khoang cach toi shape that.
+- Script API: setFriction/setRestitution. Node editor: SetFriction,
+  SetRestitution (nhom Physics). Inspector da co Mass/Restitution/Friction/
+  Layer/Mask tu truoc.
+- Kiem chung: bong (vx=120) dung tai x=60 truoc tuong (me = 80, r = 20);
+  bong roi dung tren san y=60; 2 thanh song song cach nhau 40px khong bi
+  day va khong bao collision (truoc day vong bao bao cham gia);
+  raycast vao tuong dist=280 nx=-1 dung.

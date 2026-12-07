@@ -561,7 +561,7 @@ const NODE_LIBRARY = [
   { id: "scene", name: "Scene", color: "#e8edf7", nodes: ["LoadScene", "ReloadScene", "GetCurrentScene"] },
   { id: "camera", name: "Camera", color: "#6ea8ff", nodes: ["GetCamera", "SetCameraZoom", "CameraZoomTo", "CameraShake", "CameraFlash", "CameraFade", "SetCameraFollow", "StopCameraFollow"] },
   { id: "touch", name: "Touch", color: "#ffa94d", nodes: ["OnTouchStart", "OnTouchMove", "OnTouchEnd", "GetTouchPosition"] },
-  { id: "physics", name: "Physics", color: "#ff8fa3", nodes: ["OnCollisionEnter", "OnCollisionStay", "OnCollisionExit", "SetVelocity", "GetVelocity", "AddForce", "SetGravityScale", "Raycast", "OverlapCircle"] },
+  { id: "physics", name: "Physics", color: "#ff8fa3", nodes: ["OnCollisionEnter", "OnCollisionStay", "OnCollisionExit", "SetVelocity", "GetVelocity", "AddForce", "SetGravityScale", "SetFriction", "SetRestitution", "Raycast", "OverlapCircle"] },
   { id: "audio", name: "Audio", color: "#ffd166", nodes: ["PlaySound", "StopSound", "SetVolume", "SetPitch"] },
   { id: "array", name: "Array", color: "#7cf7c4", nodes: ["ArrayMake", "ArrayGet", "ArrayLength", "ArraySort", "ArrayAdd", "ArraySet", "ArrayShift", "ArrayPop", "Filter", "Slice", "Splice"] },
   { id: "string", name: "String", color: "#a9e6d0", nodes: ["Split", "Uppercase", "Lowercase"] },
@@ -1997,6 +1997,8 @@ export function initNodeEditor(engine) {
   regComp(new (audioExecComponent("SetVolume", (n) => { n.addInput(new Input("value", "Volume", socket)); ensureInputState(n, "value", "number"); }))());
   regComp(new (audioExecComponent("SetPitch", (n) => { n.addInput(new Input("value", "Pitch", socket)); ensureInputState(n, "value", "number"); }))());
   regComp(new (physicsExecComponent("SetGravityScale", (n) => { n.addInput(new Input("scale", "Scale", socket)); ensureInputState(n, "scale", "number"); }))());
+  regComp(new (physicsExecComponent("SetFriction", (n) => { n.addInput(new Input("friction", "Friction", socket)); ensureInputState(n, "friction", "number"); }))());
+  regComp(new (physicsExecComponent("SetRestitution", (n) => { n.addInput(new Input("restitution", "Restitution", socket)); ensureInputState(n, "restitution", "number"); }))());
 }
 
 function centeredPos() {
@@ -3574,6 +3576,8 @@ function executeExecNode(node, depth) {
     case "SetVolume": { const t = targetOf(node); const v = resolveInputOpt(node, "value", new Set()); if (t && v !== undefined) engineRef?.setAudioParam(t, { volume: v }); runExecFrom(node, "execOut", depth); break; }
     case "SetPitch": { const t = targetOf(node); const v = resolveInputOpt(node, "value", new Set()); if (t && v !== undefined) engineRef?.setAudioParam(t, { pitch: v }); runExecFrom(node, "execOut", depth); break; }
     case "SetGravityScale": { const t = targetOf(node); const v = resolveInputOpt(node, "scale", new Set()); if (t && v !== undefined) t.gravityScale = v; runExecFrom(node, "execOut", depth); break; }
+    case "SetFriction": { const t = targetOf(node); const v = resolveInputOpt(node, "friction", new Set()); if (t && v !== undefined) t.friction = v; runExecFrom(node, "execOut", depth); break; }
+    case "SetRestitution": { const t = targetOf(node); const v = resolveInputOpt(node, "restitution", new Set()); if (t && v !== undefined) t.restitution = v; runExecFrom(node, "execOut", depth); break; }
     case "If":
     case "ElseIf": {
       const c = resolveInputOpt(node, "cond", new Set());

@@ -121,6 +121,18 @@ export function makeScriptApi(engine) {
       n.gravityScale = scale;
       return true;
     },
+    setFriction: (idOrName, value) => {
+      const n = api.getSprite(idOrName);
+      if (!n) return false;
+      n.friction = value;
+      return true;
+    },
+    setRestitution: (idOrName, value) => {
+      const n = api.getSprite(idOrName);
+      if (!n) return false;
+      n.restitution = value;
+      return true;
+    },
     raycast: (x1, y1, x2, y2, opts) => engine?.raycast(x1, y1, x2, y2, opts) || null,
     overlap: (x, y, r) => engine?.overlapCircle(x, y, r) || [],
 
@@ -1007,7 +1019,11 @@ export class Engine {
         let f = 1, hit = null;
         if (len > 2) {
           hit = this.raycast(w.x, w.y, w.x + wdx, w.y + wdy, { ignore: this._subtreeIds(n), mask: n.mask ?? 0xffff });
-          if (hit) f = Math.max(0, Math.min(1, (hit.distance - this._boundsRadius(n) - 0.5) / len));
+          if (hit) {
+            const shape = this._colliderShape(n);
+            const ext = shape ? this._shapeRadiusAlong(shape, wdx / len, wdy / len) : this._boundsRadius(n);
+            f = Math.max(0, Math.min(1, (hit.distance - ext - 0.5) / len));
+          }
         }
         const mdx = wdx * f, mdy = wdy * f;
         const a2 = -ang, c2 = Math.cos(a2), s2 = Math.sin(a2);
@@ -1469,53 +1485,166 @@ export class Engine {
     return false;
   }
 
-  _detectCollisions() {
-    const cols = this.nodes.filter((n) => n.world && !n.screen && !n.template && (n.kind === "area" || n.kind === "shapeCollision" || n.kind === "circleCollision" || n.collider === true));
-    const cur = new Map();
-    for (let i = 0; i < cols.length; i++) {
-      for (let j = i + 1; j < cols.length; j++) {
-        const a = cols[i], b = cols[j];
-        if (this._isAncestorOf(a, b) || this._isAncestorOf(b, a)) continue;
-        const la = a.layer ?? 0, lb = b.layer ?? 0;
-        const maskA = a.mask ?? 0xffff, maskB = b.mask ?? 0xffff;
-        if (!((maskA >> lb) & 1) || !((maskB >> la) & 1)) continue;
-        const dx = b.world.x - a.world.x, dy = b.world.y - a.world.y;
-        const rr = this._boundsRadius(a) + this._boundsRadius(b);
-        if (dx * dx + dy * dy < rr * rr) cur.set(a.id + "|" + b.id, [a.id, b.id]);
+  _colliderShape(n) {
+    const w = n.world;
+    if (!w) return null;
+    const sx = Math.abs(w.sx ?? w.s ?? 1), sy = Math.abs(w.sy ?? w.s ?? 1);
+    if (n.kind === "circleCollision" || n.shape === "circle" || n.kind === "circle" || n.kind === "ring") {
+      return { type: "circle", x: w.x, y: w.y, r: (n.radius || 40) * ((sx + sy) / 2) };
+    }
+    let bw = null, bh = null;
+    if (n.kind === "area" || n.kind === "shapeCollision") { bw = n.width || 80; bh = n.height || 50; }
+    else if (n.kind === "rect" || n.kind === "sprite" || n.kind === "animated") { bw = n.width || 64; bh = n.height || 64; }
+    else if (n.kind === "ship") { const k = n.size || 1; bw = 28 * k; bh = 40 * k; }
+    if (bw === null) return { type: "circle", x: w.x, y: w.y, r: this._boundsRadius(n) };
+    return { type: "obb", x: w.x, y: w.y, rot: (w.r || 0) * DEG, hw: bw / 2 * sx, hh: bh / 2 * sy };
+  }
+
+  _shapeAABB(shape) {
+    if (!shape) return null;
+    if (shape.type === "circle") return { minX: shape.x - shape.r, minY: shape.y - shape.r, maxX: shape.x + shape.r, maxY: shape.y + shape.r };
+    const c = Math.abs(Math.cos(shape.rot)), sn = Math.abs(Math.sin(shape.rot));
+    const ex = shape.hw * c + shape.hh * sn, ey = shape.hw * sn + shape.hh * c;
+    return { minX: shape.x - ex, minY: shape.y - ey, maxX: shape.x + ex, maxY: shape.y + ey };
+  }
+
+  _shapeRadiusAlong(shape, dx, dy) {
+    if (!shape) return 0;
+    if (shape.type === "circle") return shape.r;
+    const c = Math.cos(shape.rot), sn = Math.sin(shape.rot);
+    return shape.hw * Math.abs(dx * c + dy * sn) + shape.hh * Math.abs(-dx * sn + dy * c);
+  }
+
+  _pointShapeDist(shape, x, y) {
+    if (!shape) return Infinity;
+    if (shape.type === "circle") return Math.max(0, Math.hypot(x - shape.x, y - shape.y) - shape.r);
+    const c = Math.cos(-shape.rot), sn = Math.sin(-shape.rot);
+    const dx = x - shape.x, dy = y - shape.y;
+    const lx = dx * c - dy * sn, ly = dx * sn + dy * c;
+    const ex = Math.max(Math.abs(lx) - shape.hw, 0), ey = Math.max(Math.abs(ly) - shape.hh, 0);
+    return Math.hypot(ex, ey);
+  }
+
+  _circleObbContact(circle, obb) {
+    const c = Math.cos(-obb.rot), sn = Math.sin(-obb.rot);
+    const dx = circle.x - obb.x, dy = circle.y - obb.y;
+    const lx = dx * c - dy * sn, ly = dx * sn + dy * c;
+    const cx = clampF(lx, -obb.hw, obb.hw), cy = clampF(ly, -obb.hh, obb.hh);
+    const ddx = lx - cx, ddy = ly - cy;
+    const dist2 = ddx * ddx + ddy * ddy;
+    const cc = Math.cos(obb.rot), ss = Math.sin(obb.rot);
+    if (dist2 > 0) {
+      const dist = Math.sqrt(dist2);
+      if (dist > circle.r) return null;
+      const nx = (ddx / dist) * cc - (ddy / dist) * ss;
+      const ny = (ddx / dist) * ss + (ddy / dist) * cc;
+      return { nx, ny, depth: circle.r - dist };
+    }
+    const left = lx + obb.hw, right = obb.hw - lx, top = ly + obb.hh, bottom = obb.hh - ly;
+    const m = Math.min(left, right, top, bottom);
+    let lnx = 0, lny = 0;
+    if (m === left) lnx = -1; else if (m === right) lnx = 1; else if (m === top) lny = -1; else lny = 1;
+    return { nx: lnx * cc - lny * ss, ny: lnx * ss + lny * cc, depth: circle.r + m };
+  }
+
+  _contactShape(a, b) {
+    if (!a || !b) return null;
+    if (a.type === "circle" && b.type === "circle") {
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const dist = Math.hypot(dx, dy);
+      const depth = a.r + b.r - dist;
+      if (depth <= 0) return null;
+      if (dist < 1e-6) return { nx: 1, ny: 0, depth };
+      return { nx: dx / dist, ny: dy / dist, depth };
+    }
+    if (a.type === "circle" && b.type === "obb") {
+      const c = this._circleObbContact(a, b);
+      return c ? { nx: -c.nx, ny: -c.ny, depth: c.depth } : null;
+    }
+    if (a.type === "obb" && b.type === "circle") return this._circleObbContact(b, a);
+    const dx = b.x - a.x, dy = b.y - a.y;
+    let best = null;
+    for (const sh of [a, b]) {
+      const c = Math.cos(sh.rot), sn = Math.sin(sh.rot);
+      for (const [ax, ay] of [[c, sn], [-sn, c]]) {
+        const rad = (s) => {
+          const sc = Math.cos(s.rot), ss = Math.sin(s.rot);
+          return s.hw * Math.abs(ax * sc + ay * ss) + s.hh * Math.abs(-ax * ss + ay * sc);
+        };
+        const overlap = rad(a) + rad(b) - Math.abs(dx * ax + dy * ay);
+        if (overlap <= 0) return null;
+        if (!best || overlap < best.depth) best = { ax, ay, depth: overlap };
       }
     }
-    // Lite solver: day tach theo khoi luong dao nguoc + trieu tieu van toc xuyen (dan truot).
+    const sign = (dx * best.ax + dy * best.ay) < 0 ? -1 : 1;
+    return { nx: best.ax * sign, ny: best.ay * sign, depth: best.depth };
+  }
+
+  _detectCollisions() {
+    const cols = this.nodes.filter((n) => n.world && !n.screen && !n.template && (n.kind === "area" || n.kind === "shapeCollision" || n.kind === "circleCollision" || n.collider === true));
+    const order = new Map(this.nodes.map((n, i) => [n.id, i]));
+    const shapes = new Map(cols.map((n) => [n.id, this._colliderShape(n)]));
+    // Broadphase: spatial hash thay O(n^2)
+    const cell = 192;
+    const grid = new Map();
+    cols.forEach((n, idx) => {
+      const bb = this._shapeAABB(shapes.get(n.id));
+      if (!bb) return;
+      const x0 = Math.floor(bb.minX / cell), x1 = Math.floor(bb.maxX / cell);
+      const y0 = Math.floor(bb.minY / cell), y1 = Math.floor(bb.maxY / cell);
+      for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
+        const k = cx + "," + cy;
+        if (!grid.has(k)) grid.set(k, []);
+        grid.get(k).push(idx);
+      }
+    });
+    const cand = new Set();
+    for (const list of grid.values()) {
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+        cand.add(Math.min(list[i], list[j]) + "|" + Math.max(list[i], list[j]));
+      }
+    }
+    const cur = new Map();
+    for (const key of cand) {
+      const [i, j] = key.split("|").map(Number);
+      let a = cols[i], b = cols[j];
+      if (this._isAncestorOf(a, b) || this._isAncestorOf(b, a)) continue;
+      const la = a.layer ?? 0, lb = b.layer ?? 0;
+      const maskA = a.mask ?? 0xffff, maskB = b.mask ?? 0xffff;
+      if (!((maskA >> lb) & 1) || !((maskB >> la) & 1)) continue;
+      if (!this._contactShape(shapes.get(a.id), shapes.get(b.id))) continue;
+      if ((order.get(a.id) ?? 0) > (order.get(b.id) ?? 0)) { const t = a; a = b; b = t; }
+      cur.set(a.id + "|" + b.id, [a.id, b.id]);
+    }
+    // Solver: day tach theo khoi luong dao nguoc + impulse restitution/friction.
+    const moveBy = (n, mx, my) => {
+      const pw = n.parent?.world || { r: 0, s: 1 };
+      const ang = -(pw.r || 0) * DEG, c = Math.cos(ang), sn = Math.sin(ang), ps = pw.s || 1;
+      const lx = (mx * c - my * sn) / ps, ly = (mx * sn + my * c) / ps;
+      n.x += lx; n.y += ly;
+      if (n._base) { n._base.x += lx; n._base.y += ly; }
+      if (n.world) { n.world.x += mx; n.world.y += my; }
+    };
     for (const [aId, bId] of cur.values()) {
       const a = this.getNode(aId), b = this.getNode(bId);
       if (!a?.world || !b?.world) continue;
-      const dx = b.world.x - a.world.x, dy = b.world.y - a.world.y;
-      const dist = Math.hypot(dx, dy) || 0.001;
-      const rr = this._boundsRadius(a) + this._boundsRadius(b);
-      const pen = rr - dist;
-      if (pen <= 0) continue;
-      const nx = dx / dist, ny = dy / dist;
+      const contact = this._contactShape(this._colliderShape(a), this._colliderShape(b));
+      if (!contact) continue;
+      const { nx, ny } = contact;
+      const pen = Math.max(0, contact.depth - 0.01);
       const invA = (a.bodyType === "dynamic" || a.dynamic) ? 1 / (a.mass || 1) : 0;
       const invB = (b.bodyType === "dynamic" || b.dynamic) ? 1 / (b.mass || 1) : 0;
       const invSum = invA + invB;
       if (!invSum) continue;
-      const move = (n, mx, my) => {
-        const pw = n.parent?.world || { r: 0, s: 1 };
-        const ang = -(pw.r || 0) * DEG, c = Math.cos(ang), sn = Math.sin(ang), ps = pw.s || 1;
-        const lx = (mx * c - my * sn) / ps, ly = (mx * sn + my * c) / ps;
-        n.x += lx; n.y += ly;
-        if (n._base) { n._base.x += lx; n._base.y += ly; }
-        if (n.world) { n.world.x += mx; n.world.y += my; }
-      };
-      move(a, -nx * pen * (invA / invSum), -ny * pen * (invA / invSum));
-      move(b, nx * pen * (invB / invSum), ny * pen * (invB / invSum));
+      moveBy(a, -nx * pen * (invA / invSum), -ny * pen * (invA / invSum));
+      moveBy(b, nx * pen * (invB / invSum), ny * pen * (invB / invSum));
       const rvx = (b.vx || 0) - (a.vx || 0), rvy = (b.vy || 0) - (a.vy || 0);
       const vn = rvx * nx + rvy * ny;
       if (vn < 0) {
-        const e = Math.max(0, Math.min(1, Math.max(a.restitution ?? 0.2, b.restitution ?? 0.2)));
+        const e = Math.abs(vn) > 40 ? Math.max(0, Math.min(1, Math.max(a.restitution ?? 0.2, b.restitution ?? 0.2))) : 0;
         const j = -(1 + e) * vn / invSum;
         a.vx = (a.vx || 0) - j * invA * nx; a.vy = (a.vy || 0) - j * invA * ny;
         b.vx = (b.vx || 0) + j * invB * nx; b.vy = (b.vy || 0) + j * invB * ny;
-        // ma sat tiep tuyen (Coulomb don gian)
         const tx = -ny, ty = nx;
         const vt = (b.vx - a.vx) * tx + (b.vy - a.vy) * ty;
         const mu = Math.max(0, Math.min(1, Math.min(a.friction ?? 0.3, b.friction ?? 0.3)));
@@ -1633,29 +1762,60 @@ export class Engine {
     const dx = x2 - x1, dy = y2 - y1;
     const len = Math.hypot(dx, dy);
     if (!len) return null;
-    const nx = dx / len, ny = dy / len;
+    const dirX = dx / len, dirY = dy / len;
     this._computeWorld();
     let best = null;
     for (const n of this.nodes) {
+      if (n.template) continue;
       if (!(n.kind === "area" || n.kind === "shapeCollision" || n.kind === "circleCollision" || n.collider === true)) continue;
       if (opts.ignore?.has?.(n.id)) continue;
       const layer = n.layer ?? 0;
       if (opts.mask !== undefined && !((opts.mask >> layer) & 1)) continue;
-      const w = n.world;
-      if (!w) continue;
-      const ox = w.x - x1, oy = w.y - y1;
-      const t = ox * nx + oy * ny;
-      const r = this._boundsRadius(n);
-      const h2 = ox * ox + oy * oy - t * t;
-      if (h2 > r * r) continue;
-      let dist = t - Math.sqrt(r * r - h2);
-      if (dist < 0) {
-        // goc tia nam trong hinh tron -> trung tai 0; nguoc lai hinh tron o phia sau -> bo qua
-        if (ox * ox + oy * oy <= r * r) dist = 0;
-        else continue;
+      const shape = this._colliderShape(n);
+      if (!shape) continue;
+      let dist = null, hitNx = -dirX, hitNy = -dirY;
+      if (shape.type === "circle") {
+        const ox = shape.x - x1, oy = shape.y - y1;
+        const t = ox * dirX + oy * dirY;
+        const h2 = ox * ox + oy * oy - t * t;
+        if (h2 <= shape.r * shape.r) {
+          let dd = t - Math.sqrt(Math.max(0, shape.r * shape.r - h2));
+          if (dd < 0) dd = (ox * ox + oy * oy <= shape.r * shape.r) ? 0 : -1;
+          if (dd >= 0) {
+            dist = dd;
+            const hx = x1 + dirX * dd, hy = y1 + dirY * dd;
+            let nnx = hx - shape.x, nny = hy - shape.y;
+            const nl = Math.hypot(nnx, nny);
+            if (nl > 1e-6) { hitNx = nnx / nl; hitNy = nny / nl; }
+          }
+        }
+      } else {
+        const c = Math.cos(-shape.rot), sn = Math.sin(-shape.rot);
+        const ox = x1 - shape.x, oy = y1 - shape.y;
+        const lox = ox * c - oy * sn, loy = ox * sn + oy * c;
+        const ldx = dirX * c - dirY * sn, ldy = dirX * sn + dirY * c;
+        let tmin = -Infinity, tmax = Infinity, enterAxis = 0, enterSign = 1, ok = true;
+        for (const [o, d, half, axis] of [[lox, ldx, shape.hw, 0], [loy, ldy, shape.hh, 1]]) {
+          if (Math.abs(d) < 1e-9) { if (o < -half || o > half) ok = false; continue; }
+          let t1 = (-half - o) / d, t2 = (half - o) / d;
+          if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+          if (t1 > tmin) { tmin = t1; enterAxis = axis; enterSign = d > 0 ? -1 : 1; }
+          tmax = Math.min(tmax, t2);
+          if (tmin > tmax) ok = false;
+        }
+        if (ok && tmax >= 0) {
+          dist = tmin >= 0 ? tmin : 0;
+          let lnx = 0, lny = 0;
+          if (dist > 0) { if (enterAxis === 0) lnx = enterSign; else lny = enterSign; }
+          else { lnx = -ldx; lny = -ldy; const ll = Math.hypot(lnx, lny) || 1; lnx /= ll; lny /= ll; }
+          const cc = Math.cos(shape.rot), ss = Math.sin(shape.rot);
+          hitNx = lnx * cc - lny * ss; hitNy = lnx * ss + lny * cc;
+        }
       }
-      if (dist > len) continue;
-      if (!best || dist < best.distance) best = { node: n, distance: dist, x: x1 + nx * dist, y: y1 + ny * dist };
+      if (dist === null || dist > len) continue;
+      if (!best || dist < best.distance) {
+        best = { node: n, distance: dist, x: x1 + dirX * dist, y: y1 + dirY * dist, nx: hitNx, ny: hitNy, normal: { x: hitNx, y: hitNy } };
+      }
     }
     return best;
   }
@@ -1667,7 +1827,9 @@ export class Engine {
       if (opts.ignore?.has?.(n.id) || !n.world) return false;
       const layer = n.layer ?? 0;
       if (opts.mask !== undefined && !((opts.mask >> layer) & 1)) return false;
-      return Math.hypot(n.world.x - x, n.world.y - y) <= radius + this._boundsRadius(n);
+      if (n.template) return false;
+      const shape = this._colliderShape(n);
+      return shape ? this._pointShapeDist(shape, x, y) <= radius : Math.hypot(n.world.x - x, n.world.y - y) <= radius + this._boundsRadius(n);
     });
   }
 
