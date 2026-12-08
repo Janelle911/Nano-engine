@@ -490,6 +490,8 @@ export class Engine {
       const p0 = pLocal(e);
       const thit = this._screenHit(p0.x, p0.y);
       if (thit) {
+        // Chan hanh vi mac dinh cua trinh duyet (chuyen focus ve body) neu khong ban phim ao chap radioi tat
+        e.preventDefault();
         this._focusTextInputNode(thit);
       } else {
         this._commitKbValue();
@@ -514,6 +516,7 @@ export class Engine {
         hit.value = this._sliderValueAt(hit, p.x, p.y);
         this.hooks.onUISlider?.(hit.id, hit.value);
       } else if (hit.type === "input") {
+        e.preventDefault();
         this._focusedUIInput = hit.id;
         this._focusUIInputEl(hit);
       }
