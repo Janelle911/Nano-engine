@@ -63,6 +63,9 @@ let pendingExec = [];
 let lastFetch = { text: "", ok: false, error: "" };
 let nodeErrors = new Map();
 
+const nanoLang = (() => { try { return localStorage.getItem("nanoengine.lang") || "vi"; } catch { return "vi"; } })();
+const nanoT = (vi, en) => nanoLang === "en" ? en : vi;
+
 const WARN_ICON_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M12 4L21 20H3z"/><path d="M12 10v4.5"/></svg>';
 
 function markNodeError(node, err) {
@@ -591,7 +594,7 @@ const NODE_LIBRARY = [
   { id: "touchscreen", name: "Touchscreen", color: "#ffa94d", nodes: ["TouchDown", "TouchMove", "TouchEnd"] },
   { id: "physics", name: "Physics", color: "#ff8fa3", nodes: ["OnCollisionEnter", "OnCollisionStay", "OnCollisionExit", "SetVelocity", "GetVelocity", "AddForce", "SetGravityScale", "SetFriction", "SetRestitution", "Raycast", "OverlapCircle"] },
   { id: "audio", name: "Audio", color: "#ffd166", nodes: ["PlaySound", "StopSound", "StopAllSounds", "SetVolume", "SetPitch"] },
-  { id: "array", name: "Array", color: "#7cf7c4", nodes: ["ArrayMake", "ArrayGet", "ArrayLength", "ArraySort", "ArrayAdd", "ArraySet", "ArrayShift", "ArrayPop", "Filter", "Slice", "Splice"] },
+  { id: "array", name: "Array", color: "#7cf7c4", nodes: ["ArrayMake", "ArrayGet", "ArrayLength", "ArrayContains", "ArrayIndexOf", "ArrayRandom", "ArraySort", "ArrayAdd", "ArraySet", "ArrayShift", "ArrayPop", "Filter", "Slice", "Splice"] },
   { id: "string", name: "String", color: "#a9e6d0", nodes: ["Split", "Uppercase", "Lowercase"] },
   { id: "source", name: "Source", color: "#c792ea", nodes: ["Source"] },
   { id: "json", name: "JSON", color: "#8b9ab5", nodes: ["JsonParse", "JsonStringify", "JsonGet"] },
@@ -1417,6 +1420,40 @@ class ArrayLengthComponent extends Component {
   }
 }
 
+class ArrayContainsComponent extends Component {
+  constructor() { super("ArrayContains"); }
+  builder(node) {
+    node.addInput(new Input("array", "Array", getSocket("array")));
+    node.addInput(new Input("item", "Item", anySocket));
+    node.addOutput(new Output("out", "Contains", getSocket("boolean")));
+    ensureInputState(node, "array", "array");
+    ensureInputState(node, "item", "any");
+    return node;
+  }
+}
+
+class ArrayIndexOfComponent extends Component {
+  constructor() { super("ArrayIndexOf"); }
+  builder(node) {
+    node.addInput(new Input("array", "Array", getSocket("array")));
+    node.addInput(new Input("item", "Item", anySocket));
+    node.addOutput(new Output("out", "Index", socket));
+    ensureInputState(node, "array", "array");
+    ensureInputState(node, "item", "any");
+    return node;
+  }
+}
+
+class ArrayRandomComponent extends Component {
+  constructor() { super("ArrayRandom"); }
+  builder(node) {
+    node.addInput(new Input("array", "Array", getSocket("array")));
+    node.addOutput(new Output("out", "Value", anySocket));
+    ensureInputState(node, "array", "array");
+    return node;
+  }
+}
+
 class ArraySortComponent extends Component {
   constructor() { super("ArraySort"); }
   builder(node) {
@@ -2020,6 +2057,9 @@ export function initNodeEditor(engine) {
   regComp(new ArrayMakeComponent());
   regComp(new ArrayGetComponent());
   regComp(new ArrayLengthComponent());
+  regComp(new ArrayContainsComponent());
+  regComp(new ArrayIndexOfComponent());
+  regComp(new ArrayRandomComponent());
   regComp(new ArraySortComponent());
   regComp(new (arrayExecComponent("ArrayAdd", (n) => { n.addInput(new Input("array", "Array", getSocket("array"))); n.addInput(new Input("item", "Item", anySocket)); ensureInputState(n, "array", "array"); ensureInputState(n, "item", "any"); }))());
   regComp(new (arrayExecComponent("ArrayShift", (n) => { n.addInput(new Input("array", "Array", getSocket("array"))); ensureInputState(n, "array", "array"); }))());
@@ -2721,6 +2761,38 @@ function render() {
       lab.appendChild(document.createTextNode(" value"));
       body.appendChild(lab);
     }
+    if (node.name === "ArrayMake") {
+      node.data.itemCount = Math.max(3, Math.min(24, node.data.itemCount ?? 3));
+      if (!node.data.extraItems || typeof node.data.extraItems !== "object") node.data.extraItems = {};
+      const row = document.createElement("div");
+      row.className = "ne-port";
+      const dec = document.createElement("button");
+      dec.type = "button";
+      dec.className = "mini-btn";
+      dec.textContent = "−";
+      dec.title = "Bớt phần tử";
+      const lab = document.createElement("span");
+      lab.textContent = " Phần tử: " + node.data.itemCount + " ";
+      const inc = document.createElement("button");
+      inc.type = "button";
+      inc.className = "mini-btn";
+      inc.textContent = "+ Thêm";
+      dec.addEventListener("click", () => { node.data.itemCount = Math.max(3, node.data.itemCount - 1); markDirty(); render(); });
+      inc.addEventListener("click", () => { node.data.itemCount = Math.min(24, node.data.itemCount + 1); markDirty(); render(); });
+      row.appendChild(dec);
+      row.appendChild(lab);
+      row.appendChild(inc);
+      body.appendChild(row);
+      for (let i = 3; i < node.data.itemCount; i++) {
+        const r = document.createElement("div");
+        r.className = "ne-port";
+        const lb = document.createElement("span");
+        lb.textContent = "Item " + i + " ";
+        r.appendChild(lb);
+        r.appendChild(textInput(node.data.extraItems[i] ?? "", (v) => { node.data.extraItems[i] = v; }, "text"));
+        body.appendChild(r);
+      }
+    }
     if (node.name === "GetVariable" || node.name === "SetVariable") {
       const nameInp = document.createElement("input");
       nameInp.type = "text";
@@ -3076,6 +3148,53 @@ function evalNumberExpr(raw, node) {
 }
 
 /** Resolve mot input: co day -> upstream; khong day -> theo mode. undefined = bo qua. */
+function evalArrayElement(token, node) {
+  const t = String(token).trim();
+  if (!t) return undefined;
+  if (t.length >= 2 && ((t[0] === '"' && t[t.length - 1] === '"') || (t[0] === "'" && t[t.length - 1] === "'"))) {
+    try { return JSON.parse(t[0] === "'" ? '"' + t.slice(1, -1).replace(/"/g, '\\"') + '"' : t); }
+    catch { return t.slice(1, -1); }
+  }
+  if (t === "true") return true;
+  if (t === "false") return false;
+  const objM = t.match(/^obj\(\s*"([^"]+)"\s*\)$/) || t.match(/^obj\(\s*'([^']+)'\s*\)$/);
+  if (objM) return engineRef?.nodes?.find((n) => n.name === objM[1] || n.id === objM[1]) || null;
+  const num = evalNumberExpr(t, node);
+  return num !== undefined ? num : t;
+}
+
+function evalArrayLiteral(raw, node) {
+  const str = String(raw ?? "").trim();
+  if (!str) return [];
+  try { const pp = JSON.parse(str); if (Array.isArray(pp)) return pp; } catch {}
+  const inner = str.startsWith("[") && str.endsWith("]") ? str.slice(1, -1).trim() : str;
+  if (!inner) return [];
+  const parts = [];
+  let depth = 0, cur = "", quote = null;
+  for (let i = 0; i < inner.length; i++) {
+    const c = inner[i];
+    if (quote) {
+      cur += c;
+      if (c === "\\" && i + 1 < inner.length) cur += inner[++i];
+      else if (c === quote) quote = null;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === "`") { quote = c; cur += c; continue; }
+    if ("([{-".includes(c)) depth++;
+    else if (")]}".includes(c)) depth = Math.max(0, depth - 1);
+    if (c === "," && depth === 0) { parts.push(cur); cur = ""; continue; }
+    cur += c;
+  }
+  if (cur.trim() !== "") parts.push(cur);
+  return parts.map((tok) => evalArrayElement(tok, node)).filter((v) => v !== undefined);
+}
+
+function sameArrayValue(a, b) {
+  if (a === b) return true;
+  if (a && b && typeof a === "object" && typeof b === "object" && a.id && b.id) return a.id === b.id;
+  return false;
+}
+
 function resolveInputOpt(node, key, seen) {
   const input = node.inputs.get(key);
   const conn = input?.connections?.[0];
@@ -3113,10 +3232,7 @@ function resolveInputOpt(node, key, seen) {
       if (type === "boolean") return !!st.value;
       if (type === "string") return String(st.value ?? "");
       if (type === "array") {
-        const raw = String(st.value ?? "");
-        if (!raw.trim()) return [];
-        try { const pp = JSON.parse(raw); if (Array.isArray(pp)) return pp; } catch {}
-        return raw.split(",").map((x) => x.trim()).filter(Boolean);
+        return evalArrayLiteral(st.value ?? "", node);
       }
       if (type === "json") {
         try { return JSON.parse(String(st.value ?? "")); } catch { return undefined; }
@@ -3261,17 +3377,39 @@ function valueOf(node, outKey = "out", seen = new Set()) {
     return node.name === "GetX" ? (o.x || 0) : node.name === "GetY" ? (o.y || 0) : (o.rotation || 0);
   }
   if (node.name === "ArrayMake") {
+    const count = Math.max(0, Math.min(24, node.data.itemCount ?? 3));
     const vals = [];
-    for (const k of ["item0", "item1", "item2"]) {
-      const v = resolveInputOpt(node, k, seen);
+    for (let i = 0; i < count; i++) {
+      let v;
+      if (i < 3) {
+        v = resolveInputOpt(node, "item" + i, seen);
+      } else if (node.data.extraItems && node.data.extraItems[i] !== undefined) {
+        v = evalArrayElement(node.data.extraItems[i], node);
+      }
       if (v !== undefined) vals.push(v);
     }
     return vals;
   }
   if (node.name === "ArrayGet") {
     const arr = resolveInputOpt(node, "array", seen);
-    const idx = Math.round(resolveInputOpt(node, "index", seen) ?? 0);
-    return Array.isArray(arr) ? (arr[idx] ?? null) : null;
+    const rawIdx = Math.round(resolveInputOpt(node, "index", seen) ?? 0);
+    if (!Array.isArray(arr)) return null;
+    const idx = rawIdx < 0 ? arr.length + rawIdx : rawIdx;
+    return (idx >= 0 && idx < arr.length) ? arr[idx] : null;
+  }
+  if (node.name === "ArrayContains") {
+    const arr = resolveInputOpt(node, "array", seen);
+    const item = resolveInputOpt(node, "item", seen);
+    return Array.isArray(arr) ? arr.some((v) => sameArrayValue(v, item)) : false;
+  }
+  if (node.name === "ArrayIndexOf") {
+    const arr = resolveInputOpt(node, "array", seen);
+    const item = resolveInputOpt(node, "item", seen);
+    return Array.isArray(arr) ? arr.findIndex((v) => sameArrayValue(v, item)) : -1;
+  }
+  if (node.name === "ArrayRandom") {
+    const arr = resolveInputOpt(node, "array", seen);
+    return Array.isArray(arr) && arr.length ? arr[Math.floor(Math.random() * arr.length)] : null;
   }
   if (node.name === "ArrayLength") {
     const arr = resolveInputOpt(node, "array", seen);
@@ -4430,7 +4568,7 @@ function renderLibraryGroups(query) {
 function buildLibrary() {
   const box = document.querySelector("#ne-library");
   if (!box) return;
-  box.innerHTML = `<div class="ne-library-head">Node Library</div><div class="ne-library-search"><input id="ne-lib-search" type="text" placeholder="Tìm node… (vd: button, and)" spellcheck="false"></div><div class="ne-library-body" id="ne-library-body"></div>`;
+  box.innerHTML = `<div class="ne-library-head">Node Library</div><div class="ne-library-search"><input id="ne-lib-search" type="text" placeholder="${nanoT('Tìm node… (vd: button, and)', 'Search nodes… (e.g. button, and)')}" spellcheck="false"></div><div class="ne-library-body" id="ne-library-body"></div>`;
   const search = box.querySelector("#ne-lib-search");
   search.addEventListener("input", () => renderLibraryGroups(search.value));
   renderLibraryGroups("");

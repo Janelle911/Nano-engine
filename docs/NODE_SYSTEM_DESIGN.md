@@ -1571,3 +1571,35 @@ focus); trinh duyet: cham TextInput -> o an la activeElement,
 go dong bo value, Enter ban onTextChanged dung 1 lan; node
 CloneSprite co 8 o nhap tat ca inputMode=none, focus o ten mo
 keypad tab Text voi 26 ph marked letter chips.
+
+## 92. Ngon ngu cho toan bo editor (VI/EN dung chung voi Home) (2026-12-07)
+
+- Editor doc cung khoa nanoengine.lang voi Home; nut doi ngon ngu
+  (qua cau SVG) tren topbar editor. applyEditorLang() ap dung cho
+  data-i18n/data-i18n-ph/data-i18n-title tren index.html (~110 khoa:
+  menu File/Scene/Edit/View/Tools, panel, cac modal, Script editor,
+  Settings, Import, UI editor, Node editor static) + cac chuoi dong
+  trong app.js (Inspector, multi-select, joints, watch panel...).
+- Nhan field cua Inspector dich hai chieu qua FLABELS gan trong
+  field(): ban VI nhan tieng Anh thanh tieng Viet va nguoc lai.
+- Node editor: o tim kiem thu vien dung ngon ngu da chon.
+- Ten node/graph la dinh danh ky thuat nen giu nguyen tieng Anh.
+- Kiem chung: tai trang o ca hai ngon ngu deu ap dung ngay tu luc
+  khoi dong; o EN quet DOM khong con chu tieng Viet nao ngoai ten
+  project/node do nguoi dung dat.
+
+## 93. Nang cap Array node cho thuc dung voi game (2026-12-07)
+
+- ArrayMake: them duoc toi 24 phan tu bang nut ± trong than node
+  (3 o dau van la socket noi duoc, tu phan tu thu 4 tro di la o
+  nhap noi truc tiep luu o data.extraItems).
+- Literal mang inline "[10, 20, \"hi\"]" duoc phan tich dung cach:
+  tach dau phay cap tren cung (trong ngoac/chuoi), tung phan tu la
+  so (eval bieu thuc), chuoi co dau nhay, true/false hoac obj("Ten").
+- ArrayGet nhan chi so am (-1 = phan tu cuoi).
+- Them node ArrayContains (kiem tra phan tu, so sanh ca object
+  theo id), ArrayIndexOf (tim vi tri, -1 neu khong co),
+  ArrayRandom (lay ngau nhien mot phan tu — dung cho loot/spawn).
+- Kiem chung bang graph that: mang 5 phan tu (10,20,99,30,"hello")
+  -> Length=5, Get(-1)="hello", Contains(20)=true, Random in ra
+  mot phan tu, literal inline dai 3. npm test 108 passed.

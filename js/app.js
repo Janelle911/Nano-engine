@@ -360,11 +360,167 @@ window.addEventListener("pointerup", clearTreeLp);
 window.addEventListener("pointercancel", clearTreeLp);
 
 /* ---------------- Inspector ---------------- */
+/* ---------------- Ngon ngu editor (VI/EN, dung chung khoa voi Home) ---------------- */
+let editorLang = "vi";
+try { editorLang = localStorage.getItem("nanoengine.lang") || "vi"; } catch {}
+
+const FLABELS = {
+  vi: { "Color": "Màu", "Name": "Tên", "Width": "Rộng", "Height": "Cao", "Radius": "Bán kính", "Rotation": "Xoay", "Scale": "Tỉ lệ", "Scale X": "Tỉ lệ X", "Scale Y": "Tỉ lệ Y", "Z order": "Thứ tự Z", "Text": "Chữ", "Font size": "Cỡ chữ", "Value": "Giá trị", "Placeholder": "Chữ gợi ý", "Volume": "Âm lượng", "Pitch": "Cao độ", "Loop": "Lặp", "Mass": "Khối lượng", "Layer": "Lớp", "Mask": "Mặt nạ", "Restitution": "Độ nảy", "Friction": "Ma sát", "Gravity scale": "Hệ số trọng lực", "Sensor (trigger)": "Cảm biến (trigger)", "One-way platform": "Sàn một chiều", "Collider": "Va chạm", "Dynamic": "Động lực", "Thickness": "Độ dày", "Zoom": "Thu phóng", "Show UI": "Hiện UI", "Asset URL": "URL tài nguyên", "Tileset URL": "URL tileset", "Cols": "Cột", "Rows": "Hàng", "Sheet cols (0 = tu dong)": "Cột sheet (0 = tự động)", "Solid all": "Cứng tất cả", "Solid tiles (phay)": "Tile cứng (phẩy)", "Rate": "Tốc độ phát", "Life": "Tuổi thọ", "Speed": "Tốc độ", "Spread": "Tản", "Gravity": "Trọng lực", "Size": "Kích cỡ", "Direction (°)": "Hướng (°)", "Burst": "Bùng nổ", "Gap": "Khoảng cách", "Padding": "Đệm", "Layout": "Bố cục", "Offset X": "Lệch X", "Offset Y": "Lệch Y", "Points (x,y;…)": "Điểm (x,y,…)", "Allow sleep (dynamic)": "Cho ngủ (dynamic)" },
+  en: { "Tên": "Name", "Màu": "Color", "Bán kính sáng": "Light radius", "Cường độ": "Intensity", "Color cuối": "End color", "Độ dài line": "Line length", "Góc line (°)": "Line angle (°)", "Drag (cản gió)": "Drag", "Màu glow": "Glow color", "Glow (0 = tắt)": "Glow (0 = off)", "Tầm spatial (px)": "Spatial range (px)", "Âm lượng theo khoảng cách (spatial)": "Volume by distance (spatial)", "Size cuối (px, trống=đầu)": "End size (px, empty = start)", "Frames (phẩy)": "Frames (comma-separated)", "Sheet cols (0 = tu dong)": "Sheet cols (0 = auto)", "Solid tiles (phay)": "Solid tiles (comma-separated)" },
+};
+
+const EDITOR_I18N = {
+  vi: {
+    langTitle: "Ngôn ngữ / Language", homeTitle: "Về Home",
+    menuFile: "File", menuScene: "Scene", menuEdit: "Edit", menuView: "View", menuTools: "Tools",
+    fileNewProject: "Project mới", fileSave: "Lưu", fileProjectSettings: "Cài đặt project…", fileExportScene: "Xuất scene JSON", fileBuildZip: "Build ZIP", fileImportAsset: "Nhập tài nguyên…", fileProjectLabel: "Project",
+    menuScenesLabel: "Các cảnh trong project", menuNewScene: "Cảnh mới…", menuDupScene: "Nhân bản cảnh", menuImportScene: "Import từ cảnh khác…", menuDelScene: "Xóa cảnh",
+    menuCreateNode: "Tạo node…", menuDuplicate: "Nhân bản", menuDeleteSelected: "Xóa đã chọn", menuScriptEditor: "Trình soạn script",
+    viewShowGrid: "Hiện lưới", viewGameFrame: "Khung màn hình game", viewSnap: "Bám lưới (8px)", viewZoomIn: "Phóng to", viewZoomOut: "Thu nhỏ", viewFit: "Vừa khung", viewFrameSel: "Khung đối tượng chọn",
+    toolsLabel: "Công cụ biến đổi", toolSelect: "Chọn", toolMove: "Di chuyển", toolScale: "Co giãn", toolRotate: "Xoay", toolPan: "Kéo khung",
+    createBtnTop: "Tạo", tgLeftTitle: "Ẩn/hiện panel trái", tgRightTitle: "Ẩn/hiện panel phải", tgOutputTitle: "Ẩn/hiện thanh Output", tgAssetsTitle: "Ẩn/hiện thanh Tài nguyên",
+    lockViewTitle: "Khóa zoom/pan/pinch của editor khi đang chạy game", uiModeTitle: "Trình soạn UI", nodeEditorTitle: "Trình soạn node (Rete)", fullscreenTitle: "Toàn màn hình game (F)",
+    playTitle: "Chạy / Tạm dừng (Space)", stepTitle: "Đi 1 frame", resetTitle: "Đặt lại", projectMenuTitle: "Đổi / tạo project",
+    graphFilesLabel: "File graph — chọn để mở", graphNew: "Graph mới…", projectsLabel: "Dự án", newProjectSection: "Tạo project mới",
+    sceneSearchPh: "Tìm node…", viewportTip: "click chọn · kéo pan · cuộn/pinch zoom · W/E/R biến đổi",
+    assetNewPh: "tên file/folder", createGeneric: "Tạo", cancelGeneric: "Hủy",
+    floatExitTitle: "Thoát fullscreen — kéo để di chuyển", floatUiTitle: "Mở UI Editor — kéo để di chuyển",
+    neHint: "Thêm node từ Library bên trái", neGraphTitle: "File graph đang mở", neNewVar: "Biến", neDelGraphTitle: "Xóa file graph đang mở",
+    neWatchTitle: "Xem biến toàn cục/địa phương lúc chạy", neMinimapTitle: "Bản đồ thu nhỏ", neUndoTitle: "Hoàn tác (Ctrl+Z)", neRedoTitle: "Làm lại (Ctrl+Shift+Z)",
+    neProcess: "Process", neSaveGraph: "Lưu graph",
+    neStatus: "Click một output rồi click input để nối · kéo đầu node để di chuyển",
+    neWatchPanelTitle: "Biến lúc chạy (cập nhật liên tục khi game đang chạy)", neMinimapPanelTitle: "Minimap — bấm để nhảy tới vùng",
+    ctxOpen: "Mở", ctxDelete: "Xóa", ctxCopy: "Sao chép", ctxPaste: "Dán", ctxGroup: "Tạo Group cha", ctxChild: "Child…", ctxToWorld: "To World", ctxPrefab: "Lưu thành Prefab",
+    graphNewTitle: "Graph mới", graphNamePh: "tên_graph", graphCreateBtn: "Tạo & mở",
+    varTitle: "Tạo biến", varNamePh: "tên_biến", varDefPh: "giá trị mặc định",
+    createNodeTitle: "Tạo node", createSearchPh: "Tìm loại node…",
+    catAll: "Tất cả", catVisual: "Hình ảnh", catPhysics: "Vật lý", catCamera: "Camera", catUi: "Giao diện", catCustom: "Tùy chỉnh", catPrefab: "Prefab",
+    createDesc: "Chọn một loại node để thêm vào scene.",
+    soundTitle: "Chọn âm thanh", loading: "Đang tải…", soundImport: "Nhập file âm thanh…",
+    spriteHint: "Kéo trên ảnh để chọn vùng crop. Atlas chia lưới frame cho AnimatedSprite2D. Nine-slice co giữ 4 góc.",
+    uiEditorHint: "giao diện riêng · khác game editor", exitUiEditor: "Thoát UI Editor",
+    uiAddElement: "Thêm phần tử", uiToolsTitle: "Công cụ", uiSnapTitle: "Bám lưới 8px",
+    alignLeftTitle: "Căn trái", alignCenterHTitle: "Căn giữa ngang", alignRightTitle: "Căn phải", alignTopTitle: "Căn trên", alignCenterVTitle: "Căn giữa dọc", alignBottomTitle: "Căn dưới",
+    uiSavedTitle: "UI đã lưu", uiShowInGame: "Hiện trong game", uiHierarchy: "Phân cấp",
+    uiHint: "Kéo đầu dòng để di chuyển thanh · chạm đúp lên phần tử để chọn nhanh · phím mũi tên dịch 8px.",
+    uiPropsEmpty: "Chọn một phần tử trên canvas để sửa thuộc tính.",
+    uiCreateView: "Tạo / Xem", uiProperties: "Thuộc tính",
+    scriptListTitle: "Thư viện script trong scene — chọn để mở", hlTitle: "Bật/tắt tô màu cú pháp", testTitle: "Chạy thử code với node đang chọn (60 frame)", findTitle: "Tìm trong code (Ctrl+F)",
+    saveRun: "Lưu & chạy", findPh: "Tìm trong code… (Enter: tiếp · Shift+Enter: trước · Esc: đóng)", findPrevTitle: "Kết quả trước", findNextTitle: "Kết quả tiếp", closeTitle: "Đóng",
+    apiInsertTitle: "API (bấm để chèn)", scriptPh: "// chạy mỗi frame\n// tham số: n, dt, time, api, vars, engine",
+    setName: "Tên project", setOrient: "Hướng mặc định khi build APK", setOrientAuto: "Theo lựa chọn lúc build (mặc định Ngang)", orientLand: "Ngang", orientPort: "Dọc",
+    setGravity: "Trọng lực Y (px/s²)", setBg: "Màu nền", setDarkness: "Độ tối ánh sáng (0–0.98)", setIterations: "Vòng lặp solver vật lý (1–8)",
+    fxTitle: "Hiệu ứng màn hình (FX)", fxVignette: "Vignette tối góc (0–1)", fxGray: "Đen trắng (0–1)", fxSepia: "Sepia vàng cũ (0–1)", fxBright: "Độ sáng (1 = thường)", fxContrast: "Tương phản (1 = thường)", fxSaturate: "Độ bão hòa màu (1 = thường)",
+    setHint: "Hướng mặc định chỉ áp dụng khi build APK từ Home (vẫn đổi được trong lúc build).", setSaveBtn: "Lưu cài đặt",
+    importTitle: "Import từ cảnh khác", importSource: "Cảnh nguồn", importNodes: "Sprite / Node", importGraphs: "Node graph", importBtn: "Import vào cảnh này",
+    exportCopy: "Sao chép", exportDownload: "Tải .json",
+    inspEmpty: "Chọn một node trong Scene tree để sửa thuộc tính",
+    inspLocalNone: "Chưa có local graph.", inspJointsNone: "Chưa có khớp nối cho node này.",
+    inspScriptHint: "Script chạy mỗi frame. Biến <b>vars</b> tồn tại giữa các frame.",
+    camUiSection: "UI theo Camera", camUiUnanchor: "Gỡ neo", camUiAdd: "＋ Thêm UI neo vào Camera2D",
+    tilePaintSection: "Sơn tile", tilePaintOn: "Đang sơn — bấm để tắt", tilePaintOff: "Sơn tile",
+    tileHint: "Frame 1 = tile đầu tiên trong tileset. Bật Sơn tile rồi kéo trên viewport.",
+    jointsSectionTitle: "Khớp nối (Joints)", jointSpringBtn: "＋ Spring tới…", jointDistanceBtn: "＋ Thanh cứng tới…",
+    jointHint: "Bấm nút rồi chạm vào node đích trong viewport. Script: api.createSpring/createDistanceJoint.",
+    multiTitle: (n) => `Đã chọn ${n} node`, multiSub: (n) => `${n} node gốc`,
+    multiAlignTitle: "Căn hàng (theo tâm)", actionsTitle: "Thao tác",
+    mbAlignLeft: "Trái", mbAlignCenter: "Giữa", mbAlignRight: "Phải", mbAlignTop: "Trên", mbAlignMiddle: "Giữa", mbAlignBottom: "Dưới",
+    multiGroup: "＋ Tạo Group cha", multiDeleteNodes: (n) => `Xóa ${n} node gốc`, multiPrefabName: "Tên prefab", multiSavePrefab: "Lưu thành prefab",
+    multiHint: "Chèn prefab: mở Create Node → mục Prefab. Kéo thả nhiều node: chọn rồi kéo một node bất kỳ.",
+    watchEmpty: "(chưa có biến nào — bấm ＋ Biến để tạo)",
+    hlBtn: "Màu", findBtn: "Tìm", neWatchBtn: "Biến",
+    assetsEmpty: "Thư mục trống · bấm ＋ để import file",
+    mainBadge: "chính",
+  },
+  en: {
+    langTitle: "Ngôn ngữ / Language", homeTitle: "Go to Home",
+    menuFile: "File", menuScene: "Scene", menuEdit: "Edit", menuView: "View", menuTools: "Tools",
+    fileNewProject: "New project", fileSave: "Save", fileProjectSettings: "Project settings…", fileExportScene: "Export scene JSON", fileBuildZip: "Build ZIP", fileImportAsset: "Import asset…", fileProjectLabel: "Project",
+    menuScenesLabel: "Scenes in project", menuNewScene: "New scene…", menuDupScene: "Duplicate scene", menuImportScene: "Import from another scene…", menuDelScene: "Delete scene",
+    menuCreateNode: "Create Node…", menuDuplicate: "Duplicate", menuDeleteSelected: "Delete selected", menuScriptEditor: "Script editor",
+    viewShowGrid: "Show grid", viewGameFrame: "Game screen frame", viewSnap: "Snap to grid (8px)", viewZoomIn: "Zoom in", viewZoomOut: "Zoom out", viewFit: "Fit view", viewFrameSel: "Frame selected",
+    toolsLabel: "Transform tool", toolSelect: "Select", toolMove: "Move", toolScale: "Scale", toolRotate: "Rotate", toolPan: "Pan",
+    createBtnTop: "Create", tgLeftTitle: "Toggle left panel", tgRightTitle: "Toggle right panel", tgOutputTitle: "Toggle output bar", tgAssetsTitle: "Toggle assets bar",
+    lockViewTitle: "Lock editor zoom/pan/pinch while game is running", uiModeTitle: "UI editor", nodeEditorTitle: "Node editor (Rete)", fullscreenTitle: "Fullscreen game (F)",
+    playTitle: "Play / Pause (Space)", stepTitle: "Step 1 frame", resetTitle: "Reset", projectMenuTitle: "Switch / create project",
+    graphFilesLabel: "Graph files — pick one to open", graphNew: "New graph…", projectsLabel: "Projects", newProjectSection: "Create new project",
+    sceneSearchPh: "Search node…", viewportTip: "click to select · drag to pan · scroll/pinch to zoom · W/E/R transform",
+    assetNewPh: "file/folder name", createGeneric: "Create", cancelGeneric: "Cancel",
+    floatExitTitle: "Exit fullscreen — drag to move", floatUiTitle: "Open UI Editor — drag to move",
+    neHint: "Add nodes from the Library on the left", neGraphTitle: "Open graph file", neNewVar: "Variable", neDelGraphTitle: "Delete open graph file",
+    neWatchTitle: "Watch global/local variables at runtime", neMinimapTitle: "Minimap", neUndoTitle: "Undo (Ctrl+Z)", neRedoTitle: "Redo (Ctrl+Shift+Z)",
+    neProcess: "Process", neSaveGraph: "Save graph",
+    neStatus: "Click an output then an input to connect · drag node heads to move",
+    neWatchPanelTitle: "Runtime variables (updates live while the game runs)", neMinimapPanelTitle: "Minimap — click to jump",
+    ctxOpen: "Open", ctxDelete: "Delete", ctxCopy: "Copy", ctxPaste: "Paste", ctxGroup: "Create parent Group", ctxChild: "Child…", ctxToWorld: "To World", ctxPrefab: "Save as Prefab",
+    graphNewTitle: "New graph", graphNamePh: "graph_name", graphCreateBtn: "Create & open",
+    varTitle: "Create variable", varNamePh: "var_name", varDefPh: "default value",
+    createNodeTitle: "Create Node", createSearchPh: "Search node type…",
+    catAll: "All", catVisual: "Visual", catPhysics: "Physics", catCamera: "Camera", catUi: "UI", catCustom: "Custom", catPrefab: "Prefab",
+    createDesc: "Pick a node type to add to the scene.",
+    soundTitle: "Choose sound", loading: "Loading…", soundImport: "Import sound file…",
+    spriteHint: "Drag on the image to select a crop. Atlas splits the frame grid for AnimatedSprite2D. Nine-slice keeps the 4 corners.",
+    uiEditorHint: "separate UI · not the game editor", exitUiEditor: "Exit UI Editor",
+    uiAddElement: "Add element", uiToolsTitle: "Tools", uiSnapTitle: "Snap to 8px grid",
+    alignLeftTitle: "Align left", alignCenterHTitle: "Center horizontally", alignRightTitle: "Align right", alignTopTitle: "Align top", alignCenterVTitle: "Center vertically", alignBottomTitle: "Align bottom",
+    uiSavedTitle: "Saved UIs", uiShowInGame: "Show in game", uiHierarchy: "Hierarchy",
+    uiHint: "Drag a bar's handle to move it · double-tap an element to select quickly · arrow keys nudge 8px.",
+    uiPropsEmpty: "Select an element on the canvas to edit its properties.",
+    uiCreateView: "Create / View", uiProperties: "Properties",
+    scriptListTitle: "Script library in this scene — pick to open", hlTitle: "Toggle syntax highlighting", testTitle: "Test-run code on the selected node (60 frames)", findTitle: "Find in code (Ctrl+F)",
+    saveRun: "Save & run", findPh: "Find in code… (Enter: next · Shift+Enter: previous · Esc: close)", findPrevTitle: "Previous match", findNextTitle: "Next match", closeTitle: "Close",
+    apiInsertTitle: "API (click to insert)", scriptPh: "// runs every frame\n// params: n, dt, time, api, vars, engine",
+    setName: "Project name", setOrient: "Default orientation for APK builds", setOrientAuto: "Follow choice at build time (default Landscape)", orientLand: "Landscape", orientPort: "Portrait",
+    setGravity: "Gravity Y (px/s²)", setBg: "Background color", setDarkness: "Lighting darkness (0–0.98)", setIterations: "Physics solver iterations (1–8)",
+    fxTitle: "Screen effects (FX)", fxVignette: "Vignette (0–1)", fxGray: "Grayscale (0–1)", fxSepia: "Sepia (0–1)", fxBright: "Brightness (1 = normal)", fxContrast: "Contrast (1 = normal)", fxSaturate: "Saturation (1 = normal)",
+    setHint: "Default orientation only applies when building an APK from Home (still changeable during build).", setSaveBtn: "Save settings",
+    importTitle: "Import from another scene", importSource: "Source scene", importNodes: "Sprite / Node", importGraphs: "Node graph", importBtn: "Import into this scene",
+    exportCopy: "Copy", exportDownload: "Download .json",
+    inspEmpty: "Select a node in the Scene tree to edit its properties",
+    inspLocalNone: "No local graph yet.", inspJointsNone: "No joints for this node yet.",
+    inspScriptHint: "The script runs every frame. Variables in <b>vars</b> persist between frames.",
+    camUiSection: "Camera UI", camUiUnanchor: "Unanchor", camUiAdd: "＋ Add UI anchored to Camera2D",
+    tilePaintSection: "Tile painting", tilePaintOn: "Painting — tap to stop", tilePaintOff: "Paint tile",
+    tileHint: "Frame 1 = the first tile in the tileset. Turn on tile painting and drag on the viewport.",
+    jointsSectionTitle: "Joints", jointSpringBtn: "＋ Spring to…", jointDistanceBtn: "＋ Rigid bar to…",
+    jointHint: "Tap the button, then tap the target node in the viewport. Script: api.createSpring/createDistanceJoint.",
+    multiTitle: (n) => `${n} nodes selected`, multiSub: (n) => `${n} root node(s)`,
+    multiAlignTitle: "Align (by center)", actionsTitle: "Actions",
+    mbAlignLeft: "Left", mbAlignCenter: "Center", mbAlignRight: "Right", mbAlignTop: "Top", mbAlignMiddle: "Middle", mbAlignBottom: "Bottom",
+    multiGroup: "＋ Create parent Group", multiDeleteNodes: (n) => `Delete ${n} root node(s)`, multiPrefabName: "Prefab name", multiSavePrefab: "Save as prefab",
+    multiHint: "Insert a prefab: open Create Node → Prefab. Dragging multiple nodes: select them, then drag any one.",
+    watchEmpty: "(no variables yet — tap ＋ Variable to create)",
+    hlBtn: "Color", findBtn: "Find", neWatchBtn: "Watch",
+    assetsEmpty: "Folder is empty · tap ＋ to import a file",
+    mainBadge: "main",
+  },
+};
+
+function et(key, ...args) {
+  const v = EDITOR_I18N[editorLang]?.[key] ?? EDITOR_I18N.vi[key];
+  return typeof v === "function" ? v(...args) : (v ?? key);
+}
+
+function applyEditorLang() {
+  document.documentElement.lang = editorLang;
+  document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = et(el.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-ph]").forEach((el) => { el.placeholder = et(el.dataset.i18nPh); });
+  document.querySelectorAll("[data-i18n-title]").forEach((el) => { el.title = et(el.dataset.i18nTitle); });
+  const cur = $("#lang-editor-current");
+  if (cur) cur.textContent = editorLang.toUpperCase();
+  defaultTip = et("viewportTip");
+  if (viewportTip && !childModeSourceId) viewportTip.textContent = defaultTip;
+  renderInspector();
+  renderTree();
+  syncStatus();
+}
+
 function field(label, key, value, type = "text", extra = "") {
+  const lbl = FLABELS[editorLang]?.[label] || label;
   if (type === "checkbox") {
-    return `<label class="field check"><input type="checkbox" data-key="${esc(key)}" ${value ? "checked" : ""}><span>${esc(label)}</span></label>`;
+    return `<label class="field check"><input type="checkbox" data-key="${esc(key)}" ${value ? "checked" : ""}><span>${esc(lbl)}</span></label>`;
   }
-  return `<label class="field"><span>${esc(label)}</span><input data-key="${esc(key)}" type="${type}" value="${esc(value)}" ${extra}></label>`;
+  return `<label class="field"><span>${esc(lbl)}</span><input data-key="${esc(key)}" type="${type}" value="${esc(value)}" ${extra}></label>`;
 }
 
 let soundPickTarget = null;
@@ -449,27 +605,27 @@ function renderMultiInspector() {
   const roots = multiRoots();
   pruneMultiSel();
   $("#inspector").innerHTML = `
-    <div class="obj-head">${icon("i-group")}<div><b>Đã chọn ${multiSel.size} node</b><small>${roots.length} node gốc</small></div></div>
+    <div class="obj-head">${icon("i-group")}<div><b>${et("multiTitle", multiSel.size)}</b><small>${et("multiSub", roots.length)}</small></div></div>
     <div class="hint">${roots.map((r) => esc(r.name || r.kind)).join(" · ")}</div>
-    <div class="section">Căn hàng (theo tâm)</div>
+    <div class="section">${et("multiAlignTitle")}</div>
     <div class="script-actions" style="flex-wrap:wrap">
-      <button class="mini-btn" data-align="left">|◀ Trái</button>
-      <button class="mini-btn" data-align="center">↔ Giữa</button>
-      <button class="mini-btn" data-align="right">▶| Phải</button>
-      <button class="mini-btn" data-align="top">▲ Trên</button>
-      <button class="mini-btn" data-align="middle">↕ Giữa</button>
-      <button class="mini-btn" data-align="bottom">▼ Dưới</button>
+      <button class="mini-btn" data-align="left">|◀ ${et("mbAlignLeft")}</button>
+      <button class="mini-btn" data-align="center">↔ ${et("mbAlignCenter")}</button>
+      <button class="mini-btn" data-align="right">▶| ${et("mbAlignRight")}</button>
+      <button class="mini-btn" data-align="top">▲ ${et("mbAlignTop")}</button>
+      <button class="mini-btn" data-align="middle">↕ ${et("mbAlignMiddle")}</button>
+      <button class="mini-btn" data-align="bottom">▼ ${et("mbAlignBottom")}</button>
     </div>
-    <div class="section">Thao tác</div>
+    <div class="section">${et("actionsTitle")}</div>
     <div class="script-actions" style="flex-wrap:wrap">
-      <button class="mini-btn" id="multi-group">＋ Tạo Group cha</button>
+      <button class="mini-btn" id="multi-group">${et("multiGroup")}</button>
       <button class="mini-btn" id="multi-duplicate">⧉ Nhân bản</button>
-      <button class="mini-btn" id="multi-delete" style="color:#ff8fa3">${icon("i-trash")} Xóa ${roots.length} node gốc</button>
+      <button class="mini-btn" id="multi-delete" style="color:#ff8fa3">${icon("i-trash")} ${et("multiDeleteNodes", roots.length)}</button>
     </div>
     <div class="section">Prefab</div>
-    <label class="field"><span>Tên prefab</span><input id="prefab-name" type="text" placeholder="tên prefab"/></label>
-    <div class="script-actions"><button class="mini-btn" id="multi-prefab">${icon("i-star")} Lưu thành prefab</button></div>
-    <div class="hint">Chèn prefab: mở Create Node → mục Prefab. Kéo thả nhiều node: chọn rồi kéo một node bất kỳ.</div>`;
+    <label class="field"><span>${et("multiPrefabName")}</span><input id="prefab-name" type="text" placeholder="prefab"/></label>
+    <div class="script-actions"><button class="mini-btn" id="multi-prefab">${icon("i-star")} ${et("multiSavePrefab")}</button></div>
+    <div class="hint">${et("multiHint")}</div>`;
   $("#inspector").querySelectorAll("[data-align]").forEach((b) => b.addEventListener("click", () => alignMulti(b.dataset.align)));
   $("#multi-delete").addEventListener("click", () => deleteSelection());
   $("#multi-duplicate").addEventListener("click", () => duplicateSelection());
@@ -496,7 +652,7 @@ function renderInspector() {
   if (multiSel.size > 1) { renderMultiInspector(); return; }
   const n = engine.selected;
   if (!n) {
-    $("#inspector").innerHTML = `<div class="empty">Chọn một node trong Scene tree để sửa thuộc tính</div>`;
+    $("#inspector").innerHTML = `<div class="empty">${et("inspEmpty")}</div>`;
     return;
   }
   $("#inspector").innerHTML = `
@@ -532,10 +688,10 @@ function renderInspector() {
     ${n.kind === "textinput" ? `<div class="section">Text Input</div>${field("Value", "value", n.value || "", "text")}${field("Placeholder", "placeholder", n.placeholder || "", "text")}<div class="grid2">${field("Width", "width", n.width || 200, "number")}${field("Height", "height", n.height || 36, "number")}</div>` : ""}
     ${n.kind === "camera2d" ? field("Zoom", "zoom", n.zoom ?? 1, "number", "step=0.05") : ""}
     ${n.kind === "camera2d" ? `
-      <div class="section">UI theo Camera</div>
+      <div class="section">${et("camUiSection")}</div>
       ${field("Show UI", "__uiVisible", !!engine.scene.uiVisible, "checkbox")}
-      ${(engine.scene.ui || []).filter((u) => u.anchorNode === n.id).map((u) => `<div class="field"><span>${esc(u.name || u.text || u.type)}</span><button class="mini-btn" data-unanchor="${esc(u.id)}">Gỡ neo</button></div>`).join("")}
-      <button class="mini-btn" id="cam-add-ui">＋ Thêm UI neo vào Camera2D</button>` : ""}
+      ${(engine.scene.ui || []).filter((u) => u.anchorNode === n.id).map((u) => `<div class="field"><span>${esc(u.name || u.text || u.type)}</span><button class="mini-btn" data-unanchor="${esc(u.id)}">${et("camUiUnanchor")}</button></div>`).join("")}
+      <button class="mini-btn" id="cam-add-ui">${et("camUiAdd")}</button>` : ""}
     ${["sprite", "animated"].includes(n.kind) ? `
       <div class="section">Sprite</div>
       ${field("Asset URL", "asset", n.asset || "", "text")}
@@ -563,11 +719,11 @@ function renderInspector() {
       ${field("Sheet cols (0 = tu dong)", "sheetCols", n.sheetCols || 0, "number")}
       ${field("Solid all", "solidAll", !!n.solidAll, "checkbox")}
       ${field("Solid tiles (phay)", "solidTilesText", (n.solidTiles || []).join(", "), "text")}
-      <div class="section">Son tile</div>
+      <div class="section">${et("tilePaintSection")}</div>
       <button class="mini-btn" id="tm-paint-toggle">${tilePaint.active ? "Đang sơn — bấm để tắt" : icon("i-edit") + " Sơn tile"}</button>
       <div class="grid2"><label class="field"><span>Brush frame</span><input id="tm-brush" type="number" value="${tilePaint.frame}"></label><label class="field check"><input type="checkbox" id="tm-erase" ${tilePaint.erase ? "checked" : ""}><span>Eraser</span></label><label class="field check"><input type="checkbox" id="tm-flood" ${tilePaint.flood ? "checked" : ""}><span>Flood fill</span></label></div>
       <label class="field"><span>Brush asset URL</span><input id="tm-src" type="text" placeholder="trong = dung frame tileset" value="${esc(tilePaint.src || "")}"></label>
-      <div class="hint">Frame 1 = tile dau tien trong tileset. Bat Son tile roi keo tren viewport.</div>` : ""}
+      <div class="hint">${et("tileHint")}</div>` : ""}
     ${n.kind === "particles" ? `
       <div class="section">Particles</div>
       <div class="particle-presets"><select id="particle-preset">${Object.keys(PARTICLE_PRESETS).map((k) => `<option value="${esc(k)}">${esc(k)}</option>`).join("")}</select><button class="mini-btn" id="particle-preset-apply">Áp dụng preset</button></div>
@@ -593,10 +749,10 @@ function renderInspector() {
       ${selectField("Shape", "shape", n.shape || "rect", ["rect", "circle"])}
       <div class="grid2">${field("Width", "width", n.width || 80, "number")}${field("Height", "height", n.height || 50, "number")}${field("Radius", "radius", n.radius || 40, "number")}</div>` : ""}
     ${n.kind === "panel" ? `<div class="section">Panel</div><div class="grid2">${field("Width", "width", n.width || 160, "number")}${field("Height", "height", n.height || 60, "number")}</div>` : ""}
-    <div class="section">Khớp nối (Joints)</div>
-    ${(engine.scene.joints || []).filter((j) => j.a === n.id || j.b === n.id).map((j) => `<div class="local-row"><span>${esc(j.type === "distance" ? "Thanh cứng" : "Spring")} · ${esc(engine.getNode(j.a === n.id ? j.b : j.a)?.name || "?")} (dài ${Math.round(j.restLength ?? 0)})</span><button data-del-joint="${esc(j.id)}">×</button></div>`).join("") || `<div class="hint">Chưa có khớp nối cho node này.</div>`}
-    <div class="script-actions"><button class="mini-btn" id="joint-spring">＋ Spring tới…</button><button class="mini-btn" id="joint-distance">＋ Thanh cứng tới…</button></div>
-    <div class="hint">Bấm nút rồi chạm vào node đích trong viewport. Script: api.createSpring/createDistanceJoint.</div>
+    <div class="section">${et("jointsSectionTitle")}</div>
+    ${(engine.scene.joints || []).filter((j) => j.a === n.id || j.b === n.id).map((j) => `<div class="local-row"><span>${esc(j.type === "distance" ? "Thanh cứng" : "Spring")} · ${esc(engine.getNode(j.a === n.id ? j.b : j.a)?.name || "?")} (dài ${Math.round(j.restLength ?? 0)})</span><button data-del-joint="${esc(j.id)}">×</button></div>`).join("") || `<div class="hint">${et("inspJointsNone")}</div>`}
+    <div class="script-actions"><button class="mini-btn" id="joint-spring">${et("jointSpringBtn")}</button><button class="mini-btn" id="joint-distance">${et("jointDistanceBtn")}</button></div>
+    <div class="hint">${et("jointHint")}</div>
     <div class="section">Behaviors</div>
     <div class="checks">${Object.keys(BEHAVIORS).map((b) => field(b, "behavior:" + b, (n.behaviors || []).includes(b), "checkbox")).join("")}</div>
     ${paramFields(n)}
@@ -612,14 +768,14 @@ function renderInspector() {
     </select></label>
     <div class="section">Local Graphs</div>
     <div class="local-list">
-      ${Object.keys(n.localGraphs || {}).map((gname) => `<div class="local-row"><span>${esc(gname)}</span><button data-open-local="${esc(gname)}">Mở</button><button data-del-local="${esc(gname)}">×</button></div>`).join("") || `<div class="hint">Chưa có local graph.</div>`}
+      ${Object.keys(n.localGraphs || {}).map((gname) => `<div class="local-row"><span>${esc(gname)}</span><button data-open-local="${esc(gname)}">Mở</button><button data-del-local="${esc(gname)}">×</button></div>`).join("") || `<div class="hint">${et("inspLocalNone")}</div>`}
     </div>
     <div class="local-new"><input id="new-local-name" placeholder="tên graph mới"/><button id="new-local-graph" class="mini-btn">＋</button></div>
     <div class="script-actions">
       <button id="script-edit" class="attach">${icon("i-edit")} Edit</button>
       <button id="script-new">＋ New</button>
     </div>
-    <div class="hint">Script chạy mỗi frame. Biến <b>vars</b> tồn tại giữa các frame.</div>`;
+    <div class="hint">${et("inspScriptHint")}</div>`;
 
   $("#inspector").querySelectorAll("[data-key]").forEach((input) => {
     const applyField = () => {
@@ -2236,7 +2392,7 @@ function renderSceneMenu() {
   if (!box) return;
   box.innerHTML = sceneLibrary.map((s) => {
     const isMain = s.id === (mainSceneId || activeSceneId);
-    return `<div class="graph-row"><button class="project-item ${s.id === activeSceneId ? "current" : ""}" data-scene="${esc(s.id)}">${icon("i-film")}<span>${esc(s.name)}${isMain ? ' <span class="main-badge" title="Cảnh chính — game mở cảnh này đầu tiên">' + icon("i-star", "ico star-ico") + 'chính</span>' : ""}</span></button><button class="scene-main-btn ${isMain ? "active" : ""}" data-main-scene="${esc(s.id)}" title="${isMain ? "Đang là cảnh chính" : "Đặt làm cảnh chính"}">${icon("i-star")}</button></div>`;
+    return `<div class="graph-row"><button class="project-item ${s.id === activeSceneId ? "current" : ""}" data-scene="${esc(s.id)}">${icon("i-film")}<span>${esc(s.name)}${isMain ? ' <span class="main-badge" title="Cảnh chính — game mở cảnh này đầu tiên">' + icon("i-star", "ico star-ico") + et("mainBadge") + '</span>' : ""}</span></button><button class="scene-main-btn ${isMain ? "active" : ""}" data-main-scene="${esc(s.id)}" title="${isMain ? "Đang là cảnh chính" : "Đặt làm cảnh chính"}">${icon("i-star")}</button></div>`;
   }).join("");
   box.querySelectorAll("[data-main-scene]").forEach((b) => b.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -2593,6 +2749,13 @@ $("#graph-create").addEventListener("click", async () => {
   await switchGraphFile(clean);
   openNodeEditor();
 });
+$("#btn-lang-editor")?.addEventListener("click", () => {
+  editorLang = editorLang === "vi" ? "en" : "vi";
+  try { localStorage.setItem("nanoengine.lang", editorLang); } catch {}
+  applyEditorLang();
+});
+
+applyEditorLang();
 initBridge();
 
 // expose cho debug / devtools
@@ -2707,7 +2870,7 @@ async function renderAssets() {
         : isImg ? `<img src="${esc(assetUrl(x.name))}" alt=""/>` : `<div class="asset-ico">▤</div>`;
       return `<div class="asset-item ${x.type === "folder" ? "folder" : ""}" data-name="${esc(x.name)}" data-type="${x.type}" draggable="${x.type === "file"}">${inner}<div>${esc(x.name)}</div></div>`;
     }).join("")
-    : `<div class="assets-empty">Thư mục trống · bấm ＋ để import file</div>`;
+    : `<div class="assets-empty">${et("assetsEmpty")}</div>`;
   box.querySelectorAll(".asset-item").forEach(attachAssetItem);
 }
 
@@ -4017,7 +4180,7 @@ function refreshWatch() {
   const lines = [];
   for (const [k, v] of bb.global || []) lines.push(`global.${k} = ${fmtWatchVal(v)}`);
   for (const [k, v] of bb.local || []) lines.push(`local ${k} = ${fmtWatchVal(v)}`);
-  el.textContent = lines.length ? lines.join("\n") : "(chưa có biến nào — bấm ＋ Biến để tạo)";
+  el.textContent = lines.length ? lines.join("\n") : et("watchEmpty");
 }
 
 let minimapBounds = null;
