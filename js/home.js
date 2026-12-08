@@ -18,12 +18,12 @@ let buildOrientation = "landscape";
 /* ---------------- Ngon ngu (VI/EN) ---------------- */
 const I18N = {
   vi: {
-    brandSub: "dự án", newProject: "New project", heroTitle: "Dự án của bạn",
+    brandSub: "dự án", newProject: "Project mới", heroTitle: "Dự án của bạn",
     heroSub: "Chọn một project để mở editor — hoặc tạo mới để bắt đầu làm game ngay.",
     projectsUnit: "project", searchPh: "Tìm project…", sortUpdated: "Mới cập nhật", sortName: "Tên A–Z",
     storageBridge: (b) => `Lưu tại: ${b}`,
     storageOffline: "Bridge chưa chạy · mở app/editor kèm bridge để quản lý project",
-    emptyNone: "Chưa có project nào · bấm “New project” để bắt đầu",
+    emptyNone: "Chưa có project nào · bấm nút “Project mới” ở trên để bắt đầu",
     emptyOffline: "Không kết nối được bridge · kiểm tra server đang chạy",
     emptyNoMatch: (q) => `Không tìm thấy project nào khớp “${q}”`,
     menuRename: "Đổi tên", menuExportJson: "Export JSON", menuExportZip: "Export ZIP", menuBuild: "Build APK…", menuWebBuild: "Build Web (Phaser)…",
@@ -43,6 +43,15 @@ const I18N = {
     toastWebErr: (m) => "Build web lỗi: " + m,
     toastZipOk: (f) => `Đã export ZIP → ${f}`,
     toastZipErr: (m) => "Export ZIP lỗi: " + m,
+    title: "NanoEngine — Dự án", sortTitle: "Sắp xếp project", menuOptions: "Tùy chọn",
+    errStartBuild: "Không bắt đầu được build",
+    buildStatusErr: "Không đọc được trạng thái build",
+    errBuild: (m) => "Build lỗi: " + m,
+    savedAt: "lưu tại", downloadApk: "Tải APK",
+    toastApkOk: (n) => "Build APK thành công: " + n,
+    renameErrInvalid: "Tên không hợp lệ", renameErrFailed: "Đổi tên thất bại",
+    toastRenamed: (id) => `Đã đổi tên → ${id}`,
+    errEnterName: "Nhập tên project", errExists: "Project đã tồn tại", errCreateFailed: "Tạo thất bại",
   },
   en: {
     brandSub: "projects", newProject: "New project", heroTitle: "Your projects",
@@ -70,8 +79,64 @@ const I18N = {
     toastWebErr: (m) => "Web build failed: " + m,
     toastZipOk: (f) => `Exported ZIP → ${f}`,
     toastZipErr: (m) => "Export ZIP failed: " + m,
+    title: "NanoEngine — Projects", sortTitle: "Sort projects", menuOptions: "Options",
+    errStartBuild: "Couldn't start the build",
+    buildStatusErr: "Couldn't read build status",
+    errBuild: (m) => "Build failed: " + m,
+    savedAt: "saved to", downloadApk: "Download APK",
+    toastApkOk: (n) => "APK built successfully: " + n,
+    renameErrInvalid: "Invalid name", renameErrFailed: "Rename failed",
+    toastRenamed: (id) => `Renamed to ${id}`,
+    errEnterName: "Enter a project name", errExists: "Project already exists", errCreateFailed: "Create failed",
   },
 };
+
+// Dich tam cac thong diep tien trinh build tu bridge/Java sang tieng Anh khi dang o EN
+const BUILD_PHRASES = [
+  ["Chưa có quyền truy cập bộ nhớ (MANAGE_EXTERNAL_STORAGE)", "No storage access (MANAGE_EXTERNAL_STORAGE)"],
+  ["Thiếu template APK (android/template.apk)", "Missing APK template (android/template.apk)"],
+  ["Template APK không hợp lệ (thiếu EOCD)", "Invalid APK template (missing EOCD)"],
+  ["Project không tồn tại", "Project does not exist"],
+  ["Không tạo được thư mục Game", "Cannot create the Game folder"],
+  ["Không tìm thấy key trong keystore", "Key not found in keystore"],
+  ["Keystore thiếu certificate", "Keystore is missing its certificate"],
+  ["Đã giải nén template", "Template extracted"],
+  ["Đã đóng gói project…", "Packaging project…"],
+  ["Đã đóng gói project", "Project packaged"],
+  ["Đã đóng gói scene…", "Scene packaged…"],
+  ["Đã đóng gói scene", "Scene packaged"],
+  ["Đã đóng gói APK", "APK packaged"],
+  ["Đã căn chỉnh (zipalign)", "Aligned (zipalign)"],
+  ["Đã tạo thư mục Game…", "Game folder created…"],
+  ["Đã bundle runtime…", "Runtime bundled…"],
+  ["Đã copy runtime", "Runtime copied"],
+  ["Đã copy assets…", "Assets copied…"],
+  ["Đã dọn template", "Template cleaned"],
+  ["Đóng gói assets…", "Packaging assets…"],
+  ["Đóng gói project…", "Packaging project…"],
+  ["Đọc danh sách file…", "Reading file list…"],
+  ["Đọc template…", "Reading template…"],
+  ["Chuẩn bị thư mục…", "Preparing folders…"],
+  ["Chuẩn bị…", "Preparing…"],
+  ["Ký APK…", "Signing APK…"],
+  ["Đã ký APK", "APK signed"],
+  ["Template APK hỏng", "Corrupt APK template"],
+  ["Central directory hỏng", "Corrupt central directory"],
+  ["module thiếu:", "missing module:"],
+  ["Thiếu runtime:", "Missing runtime:"],
+  ["Import chưa hỗ trợ:", "Unsupported import:"],
+  ["Hoàn tất", "Done"],
+  ["Bắt đầu…", "Starting…"],
+  [" lỗi:", " failed:"],
+  ["Build lỗi: ", "Build failed: "],
+];
+
+function translateBuildText(text) {
+  let out = String(text ?? "");
+  if (lang !== "en" || !out) return out;
+  for (const [vi, en] of BUILD_PHRASES) out = out.split(vi).join(en);
+  return out;
+}
 
 let lang = "vi";
 try { lang = localStorage.getItem("nanoengine.lang") || "vi"; } catch {}
@@ -82,6 +147,8 @@ const t = (k, ...args) => {
 
 function applyLang() {
   document.documentElement.lang = lang;
+  document.title = t("title");
+  document.querySelectorAll("[data-i18n-title]").forEach((el) => { el.title = t(el.dataset.i18nTitle); });
   document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll("[data-i18n-ph]").forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
   const cur = $("#lang-current");
@@ -171,7 +238,7 @@ function renderProjects() {
   empty.classList.add("hidden");
   grid.innerHTML = list.map((p) => `
     <div class="project-card" data-project="${esc(p.id)}">
-      <button class="dots" data-dots="${esc(p.id)}" title="Tùy chọn"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+      <button class="dots" data-dots="${esc(p.id)}" title="${t("menuOptions")}"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
       <div class="pc-head"><span class="pc-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l7 9-7 9-7-9z"/><path d="M12 8l3.5 4L12 16l-3.5-4z"/></svg></span><span class="pc-name">${esc(p.id)}</span></div>
       <div class="pc-meta">
         <span class="mode-chip ${p.mode === "phaser" ? "phaser" : ""}">${p.mode === "phaser" ? "Web · Phaser" : "Native"}</span>
@@ -288,7 +355,7 @@ $("#build-confirm").addEventListener("click", async () => {
       body: JSON.stringify({ orientation: buildOrientation }),
     });
     const j = await r.json();
-    if (!r.ok) throw new Error(j.error || "Không bắt đầu được build");
+    if (!r.ok) throw new Error(translateBuildText(j.error) || t("errStartBuild"));
     if (buildPoll) clearInterval(buildPoll);
     buildPoll = setInterval(() => pollBuild(j.job, buildTarget.id), 600);
     pollBuild(j.job, buildTarget.id);
@@ -304,7 +371,7 @@ function startNativeWebBuild(target) {
     toast(t("toastWebBuilding", target.id));
     const timer = setInterval(() => {
       let st = {};
-      try { st = JSON.parse(window.NanoNative.getWebBuildStatus(job) || "{}"); } catch { st = { done: true, error: "status lỗi" }; }
+      try { st = JSON.parse(window.NanoNative.getWebBuildStatus(job) || "{}"); } catch { st = { done: true, error: t("buildStatusErr") }; }
       if (!st.done) return;
       clearInterval(timer);
       if (st.error) toast(t("toastWebErr", st.error), true);
@@ -344,40 +411,40 @@ function pollNativeBuild(jobId) {
     return;
   }
   $("#build-progress").style.width = (job.percent || 0) + "%";
-  $("#build-status").textContent = `${job.percent || 0}% · ${job.stage || ""}`;
+  $("#build-status").textContent = `${job.percent || 0}% · ${translateBuildText(job.stage || "")}`;
   if (Array.isArray(job.log)) {
-    $("#build-log").textContent = job.log.join("\n");
+    $("#build-log").textContent = job.log.map(translateBuildText).join("\n");
     $("#build-log").scrollTop = $("#build-log").scrollHeight;
   }
   if (!job.done) return;
   clearInterval(buildPoll);
   buildPoll = null;
   $("#build-confirm").disabled = false;
-  if (job.error) { $("#build-error").textContent = "Build lỗi: " + job.error; return; }
-  $("#build-result").innerHTML = `${CHECK_SVG} ${esc(job.apkName)} (${Math.round((job.size || 0) / 1024)} KB) · lưu tại <code>${esc(job.path)}</code>`;
+  if (job.error) { $("#build-error").textContent = t("errBuild", translateBuildText(job.error)); return; }
+  $("#build-result").innerHTML = `${CHECK_SVG} ${esc(job.apkName)} (${Math.round((job.size || 0) / 1024)} KB) · ${t("savedAt")} <code>${esc(job.path)}</code>`;
   $("#build-result").classList.remove("hidden");
-  toast("Build APK thành công: " + job.apkName);
+  toast(t("toastApkOk", job.apkName));
 }
 
 async function pollBuild(jobId, projectId) {
   try {
     const job = await (await fetch(`${BRIDGE}/api/apk/job/${encodeURIComponent(jobId)}`)).json();
     $("#build-progress").style.width = (job.percent || 0) + "%";
-    $("#build-status").textContent = `${job.percent || 0}% · ${job.stage || ""}`;
-    $("#build-log").textContent = (job.log || []).join("\n");
+    $("#build-status").textContent = `${job.percent || 0}% · ${translateBuildText(job.stage || "")}`;
+    $("#build-log").textContent = (job.log || []).map(translateBuildText).join("\n");
     $("#build-log").scrollTop = $("#build-log").scrollHeight;
     if (!job.done) return;
     clearInterval(buildPoll);
     buildPoll = null;
     $("#build-confirm").disabled = false;
     if (job.error) {
-      $("#build-error").textContent = "Build lỗi: " + job.error;
+      $("#build-error").textContent = t("errBuild", translateBuildText(job.error));
       return;
     }
     const url = `${BRIDGE}/api/apk/${encodeURIComponent(projectId)}/file?name=${encodeURIComponent(job.apkName)}`;
-    $("#build-result").innerHTML = `${CHECK_SVG} ${esc(job.apkName)} (${Math.round((job.size || 0) / 1024)} KB) · <a href="${url}" target="_blank" rel="noopener">Tải APK</a>`;
+    $("#build-result").innerHTML = `${CHECK_SVG} ${esc(job.apkName)} (${Math.round((job.size || 0) / 1024)} KB) · <a href="${url}" target="_blank" rel="noopener">${t("downloadApk")}</a>`;
     $("#build-result").classList.remove("hidden");
-    toast("Build APK thành công: " + job.apkName);
+    toast(t("toastApkOk", job.apkName));
   } catch (err) {
     clearInterval(buildPoll);
     buildPoll = null;
@@ -389,17 +456,16 @@ async function pollBuild(jobId, projectId) {
 $("#rename-confirm").addEventListener("click", async () => {
   if (!renameTarget) return;
   const name = $("#rename-input").value.trim().replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64);
-  if (!name) { $("#rename-error").textContent = "Tên không hợp lệ"; return; }
+  if (!name) { $("#rename-error").textContent = t("renameErrInvalid"); return; }
   try {
     const r = await fetch(`${BRIDGE}/api/projects/${encodeURIComponent(renameTarget.id)}?op=rename`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }),
     });
     const j = await r.json();
-    if (!r.ok) { $("#rename-error").textContent = j.error || "Đổi tên thất bại"; return; }
+    if (!r.ok) { $("#rename-error").textContent = translateBuildText(j.error) || t("renameErrFailed"); return; }
     $("#rename-modal").classList.add("hidden");
-    toast(`Đã đổi tên → ${j.id}`);
-    await applyLang();
-loadProjects();
+    toast(t("toastRenamed", j.id));
+    loadProjects();
   } catch (err) { $("#rename-error").textContent = err.message; }
 });
 
@@ -413,7 +479,7 @@ $("#btn-new-project").addEventListener("click", () => {
 
 $("#create-confirm").addEventListener("click", async () => {
   const id = $("#new-project-name").value.trim().replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64);
-  if (!id) { $("#create-error").textContent = "Nhập tên project"; return; }
+  if (!id) { $("#create-error").textContent = t("errEnterName"); return; }
   const mode = document.querySelector('input[name="mode"]:checked')?.value || "native";
   const scene = {
     name: id, background: "#0d1018", camera: { x: 0, y: 0, zoom: 1 },
@@ -426,7 +492,7 @@ $("#create-confirm").addEventListener("click", async () => {
       body: JSON.stringify({ id, scene }),
     });
     const j = await r.json();
-    if (!r.ok) { $("#create-error").textContent = j.error === "exists" ? "Project đã tồn tại" : (j.error || "Tạo thất bại"); return; }
+    if (!r.ok) { $("#create-error").textContent = j.error === "exists" ? t("errExists") : (translateBuildText(j.error) || t("errCreateFailed")); return; }
     $("#create-modal").classList.add("hidden");
     await loadProjects();
     location.href = `./index.html?project=${encodeURIComponent(id)}`;
@@ -436,4 +502,5 @@ $("#create-confirm").addEventListener("click", async () => {
 document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => $("#" + b.dataset.close).classList.add("hidden")));
 document.querySelectorAll(".modal").forEach((m) => m.addEventListener("pointerdown", (e) => { if (e.target === m) m.classList.add("hidden"); }));
 
+applyLang();
 loadProjects();

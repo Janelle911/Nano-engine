@@ -1500,3 +1500,24 @@ Kiem chung chu trinh tren trinh duyet (khong loi console nao):
 - Phaser: helper an o run thuong (pixel = nen), hien khi debug;
   chuyen Native<->Phaser detach gon, khong ro ri canvas.
 - npm test: 102 passed (them test debug overlay 4 truong hop).
+
+## 90. Dich Home tron ca hai chieu VI/EN (2026-12-07)
+
+- Loi goc: applyLang() luc khoi tao bi chen nham vao nhanh doi ten
+  (trung chuoi "loadProjects();") nen ngon ngu da luu khong duoc ap
+  dung khi tai trang — chi an khi bam nut chuyen. Da sua: goi
+  applyLang() dung truoc loadProjects() cuoi file.
+- Dich not cac chuoi dong con sot trong home.js: loi bat dau build,
+  doc trang thai build, loi build, ket qua build (luu tai/Tai APK),
+  toast thanh cong, loi doi ten/tao project.
+- Them bo dich thong diep tien trinh build tu bridge/Java
+  (translateBuildText): toan bo stage/log/error da biet cua
+  server.mjs, build-apk.mjs, build-web.mjs, NativeBridge.java,
+  ApkBuilder.java duoc dich khi dang o EN.
+- Ban VI: nut tao moi doi "New project" -> "Project moi"; title
+  trinh duyet cung dich theo ngon ngu; thuoc tinh title cua select
+  sap xep cung dich (data-i18n-title).
+- Kiem chung: tai trang voi lang da luu o ca hai chieu — EN khong
+  con chu tieng Viet nao trong text hien thi (quet DOM), VI dung
+  het nhan tieng Viet. Editor giu nguyen tieng Viet (nut doi ngon
+  ngu chi o Home).
