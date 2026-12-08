@@ -1603,3 +1603,16 @@ keypad tab Text voi 26 ph marked letter chips.
 - Kiem chung bang graph that: mang 5 phan tu (10,20,99,30,"hello")
   -> Length=5, Get(-1)="hello", Contains(20)=true, Random in ra
   mot phan tu, literal inline dai 3. npm test 108 passed.
+
+## 94. Tu debug vong 3 truoc build (2026-12-07)
+
+- Ban phim ao cua TextInput nam o goc duoi-trai (160x34) co the chan
+  cham vao canvas o vung do -> them pointer-events:none (focus bang
+  lap trinh khong phu thuoc pointer-events nen ban phim van hien).
+- Kiem tra do phu i18n: 153 khoa data-i18n trong index.html deu co
+  trong tu dien editor (quet chuong trinh); editor doc chung khoa
+  nanoengine.lang voi Home va co nut doi ngon ngu rieng tren topbar.
+- Chu trinh trinh duyet: doi ngon ngu trong editor ca hai chieu
+  (EN->VI->EN dung), tap TextInput giu focus qua chuoi
+  pointerdown/up/click sau khi them pointer-events:none.
+- npm test: 108 passed (ke ca test debug overlay + focus textinput).

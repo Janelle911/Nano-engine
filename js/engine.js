@@ -1699,7 +1699,7 @@ export class Engine {
       kb.autocapitalize = "off";
       kb.spellcheck = false;
       kb.setAttribute("aria-label", "Bàn phím nhập liệu");
-      kb.style.cssText = "position:fixed;left:8px;bottom:8px;width:160px;height:34px;opacity:0.01;z-index:9999;font-size:16px;border:0;padding:0;background:transparent;color:transparent";
+      kb.style.cssText = "position:fixed;left:8px;bottom:8px;width:160px;height:34px;opacity:0.01;z-index:9999;font-size:16px;border:0;padding:0;background:transparent;color:transparent;pointer-events:none";
       kb.addEventListener("input", () => {
         kb.dataset.dirty = "1";
         if (this._kbUiId) {
