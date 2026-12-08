@@ -1907,6 +1907,47 @@ export function initNodeEditor(engine) {
   host.style.display = "none";
   document.body.appendChild(host);
   editor = new NodeEditor("nanoengine@1.0.0", host);
+  // Graph viet tay/import (MCP) co the chi khai bao ket noi o phia input:
+  // sau moi fromJSON, bo sung chieu nguoc o phia output de khong mat day.
+  const origFromJSON = editor.fromJSON.bind(editor);
+  editor.fromJSON = async (data) => {
+    // Graph viet tay/import co the chi khai bao ket noi o phia input:
+    // bo sung chieu nguoc o phia output NGAY trong JSON truoc khi nap.
+    try {
+      const nodesObj = data?.nodes || {};
+      for (const [nodeId, node] of Object.entries(nodesObj)) {
+        for (const [key, input] of Object.entries(node.inputs || {})) {
+          for (const conn of input.connections || []) {
+            const src = nodesObj[conn.node];
+            const outKey = conn.output;
+            if (!src || !outKey) continue;
+            src.outputs = src.outputs || {};
+            src.outputs[outKey] = src.outputs[outKey] || { connections: [] };
+            src.outputs[outKey].connections = src.outputs[outKey].connections || [];
+            if (!src.outputs[outKey].connections.some((c) => c.input === key && String(c.node) === String(nodeId))) {
+              src.outputs[outKey].connections.push({ node: Number(nodeId), input: key, data: {} });
+            }
+          }
+        }
+      }
+    } catch {}
+    const result = await origFromJSON(data);
+    try {
+      for (const node of editor.nodes || []) {
+        for (const [key, input] of node.inputs || []) {
+          for (const conn of input.connections || []) {
+            const srcNode = conn.output?.node;
+            const srcKey = conn.output?.key;
+            const out = srcNode?.outputs?.get?.(srcKey);
+            if (out && Array.isArray(out.connections) && !out.connections.some((c) => c.input?.node === node && c.input?.key === key)) {
+              out.connections.push({ output: { node: srcNode, key: srcKey }, input: { node, key } });
+            }
+          }
+        }
+      }
+    } catch {}
+    return result;
+  };
   if (engineRef?.scene?.activeGraph) activeGraphName = engineRef.scene.activeGraph;
   lastGraphJson = JSON.stringify(graphJsonFor(activeGraphName) || {});
   regComp(new NumComponent());

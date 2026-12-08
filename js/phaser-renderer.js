@@ -130,10 +130,31 @@ function nineTextures(url, img, nine) {
   return keys;
 }
 
+const rectTexCache = new Map();
+
+/** Cat mot vung (crop/atlas frame) cua anh thanh texture rieng, nhu Canvas2D _spriteRect. */
+function rectTexture(url, img, r) {
+  if (!url || !img || !r || !phScene) return null;
+  const sw = Math.max(1, Math.round(r.sw || img.naturalWidth)), sh = Math.max(1, Math.round(r.sh || img.naturalHeight));
+  if (r.sx === 0 && r.sy === 0 && sw === img.naturalWidth && sh === img.naturalHeight) return textureFor(url);
+  const key = `rect:${url}|${r.sx},${r.sy},${sw},${sh}`;
+  if (!phScene.textures.exists(key)) {
+    try {
+      const tex = phScene.textures.createCanvas(key, sw, sh);
+      tex.getContext().drawImage(img, r.sx, r.sy, r.sw, r.sh, 0, 0, sw, sh);
+      tex.refresh();
+    } catch { return null; }
+  }
+  rectTexCache.set(key, key);
+  return key;
+}
+
 function drawNode(g, n) {
   g.clear();
   const color = colorNum(n.color, 0x6ea8ff);
-  const alpha = n.opacity ?? 1;
+  // Container da nhan opacity o drawFrame: khong nhan them o day (tranh opacity^2, lech Canvas2D).
+  // Rieng area/shapeCollision thi container giu alpha=1 va dung n.opacity lam mau nen ben duoi.
+  const alpha = 1;
   switch (n.kind) {
     case "rect": {
       const w = n.width || 80, h = n.height || 80;
@@ -148,10 +169,11 @@ function drawNode(g, n) {
       break;
     }
     case "ring":
+      if (n.filled) { g.fillStyle(color, alpha); g.fillCircle(0, 0, n.radius || 60); }
       g.lineStyle(n.thickness || 3, color, alpha); g.strokeCircle(0, 0, n.radius || 60);
       break;
     case "polygon": {
-      const pts = (n.points || []).map(([x, y]) => ({ x, y }));
+      const pts = (n.points || []).filter((pt) => Array.isArray(pt) && pt.length >= 2 && Number.isFinite(Number(pt[0])) && Number.isFinite(Number(pt[1]))).map(([x, y]) => ({ x, y }));
       if (pts.length) {
         g.fillStyle(color, alpha); g.fillPoints(pts, true);
         g.lineStyle(1.5, 0xffffff, 0.3); g.strokePoints(pts, true);
@@ -159,7 +181,7 @@ function drawNode(g, n) {
       break;
     }
     case "line": {
-      const pts = (n.points || []).map(([x, y]) => ({ x, y }));
+      const pts = (n.points || []).filter((pt) => Array.isArray(pt) && pt.length >= 2 && Number.isFinite(Number(pt[0])) && Number.isFinite(Number(pt[1]))).map(([x, y]) => ({ x, y }));
       if (pts.length >= 2) { g.lineStyle(n.thickness || 3, color, alpha); g.strokePoints(pts, false); }
       break;
     }
@@ -333,17 +355,19 @@ function drawFrame() {
       desiredLayer.add(e.container);
       e.layer = desiredLayer;
     }
+    const isDebugShape = n.kind === "area" || n.kind === "shapeCollision" || n.kind === "circleCollision";
+    const contAlpha = isDebugShape ? 1 : (n.opacity ?? 1); // collision helper: nen dung n.opacity, net scale phai ro nhu Canvas2D
     if (n.bodyType === "fixed") {
       e.container.setPosition(n.x || 0, n.y || 0)
         .setRotation((n.rotation || 0) * DEG)
         .setScale(n.scaleX ?? n.scale ?? 1, n.scaleY ?? n.scale ?? 1)
-        .setAlpha(n.opacity ?? 1)
+        .setAlpha(contAlpha)
         .setDepth((n.z || 0) + 100);
     } else {
       e.container.setPosition(n.world.x, n.world.y)
         .setRotation((n.world.r || 0) * DEG)
         .setScale(n.world.sx ?? n.world.s, n.world.sy ?? n.world.s)
-        .setAlpha(n.opacity ?? 1)
+        .setAlpha(contAlpha)
         .setDepth((n.z || 0) + 100);
     }
     try { e.container.setBlendMode(BLENDS[n.blend] || "NORMAL"); } catch {}
@@ -400,6 +424,14 @@ function drawFrame() {
     else if (key) {
       const dw = n.width || img.naturalWidth || 64;
       const dh = n.height || img.naturalHeight || 64;
+      // Crop/atlas nhu Canvas2D: cat vung hien thi thanh texture, khong ve ca anh goc
+      let baseKey = key;
+      if (n.kind === "sprite" || n.kind === "animated") {
+        const r0 = eng._spriteRect(img, n);
+        if (!(r0.sx === 0 && r0.sy === 0 && r0.sw === img.naturalWidth && r0.sh === img.naturalHeight)) {
+          baseKey = rectTexture(url, img, r0) || key;
+        }
+      }
       let usedNine = false;
       if (n.nine && n.kind === "sprite") {
         const r = eng._spriteRect(img, n);
@@ -424,7 +456,7 @@ function drawFrame() {
               const im = e.nineImgs[row * 3 + col];
               const key = keys[row * 3 + col];
               if (!key || ws[col] <= 0 || hs[row] <= 0) { im.setVisible(false); continue; }
-              im.setVisible(true).setTexture(key).setPosition(xs[col], ys[row]).setDisplaySize(ws[col], hs[row]);
+              im.setVisible(true).setTexture(key).setPosition(xs[col], ys[row]).setDisplaySize(ws[col], hs[row]).setFlip(!!n.flipH, !!n.flipV);
             }
             usedNine = true;
           }
@@ -433,7 +465,7 @@ function drawFrame() {
       if (e.nineImgs && !usedNine) for (const im of e.nineImgs) im.setVisible(false);
       if (usedNine) e.img.setVisible(false);
       else {
-        e.img.setVisible(true).setTexture(key);
+        e.img.setVisible(true).setTexture(baseKey);
         e.img.setDisplaySize(dw, dh);
         e.img.setFlip(n.flipH ? true : false, n.flipV ? true : false);
       }
@@ -471,12 +503,15 @@ function drawScreenNodes(eng) {
     seen.add(n.id);
     const e = screenEntry(n);
     const x = n.x || 0, y = n.y || 0;
+    // Opacity + z nhu Canvas2D (_drawScreenNode): mac dinh textinput .95, panel .85, label 1
+    const scrAlpha = n.opacity ?? (n.kind === "textinput" ? 0.95 : n.kind === "panel" ? 0.85 : 1);
+    e.container.setAlpha(scrAlpha).setDepth(1000 + (n.z || 0));
     e.gfx.clear();
     e.txt.setVisible(false);
     if (n.kind === "textinput") {
       const tw = n.width || 200, th = n.height || 36;
       e.container.setPosition(x, y);
-      e.gfx.fillStyle(colorNum(n.color, 0x121722), n.opacity ?? 0.95);
+      e.gfx.fillStyle(colorNum(n.color, 0x121722), 1);
       e.gfx.fillRoundedRect(0, 0, tw, th, 8);
       e.gfx.lineStyle(1.5, eng._focusedInput === n.id ? 0x7cf7c4 : 0x2a3553, 1);
       e.gfx.strokeRoundedRect(0, 0, tw, th, 8);
@@ -485,7 +520,7 @@ function drawScreenNodes(eng) {
         .setOrigin(0, 0.5).setPosition(10, th / 2 + 1);
     } else if (n.kind === "panel") {
       e.container.setPosition(x, y);
-      e.gfx.fillStyle(colorNum(n.color, 0x121722), n.opacity ?? 0.85);
+      e.gfx.fillStyle(colorNum(n.color, 0x121722), 1);
       e.gfx.fillRoundedRect(0, 0, n.width || 160, n.height || 60, n.radius ?? 8);
     } else {
       const fs = n.fontSize || 14;

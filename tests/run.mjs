@@ -342,6 +342,7 @@ test("lighting: lights found, radius positive, draw does not throw", () => {
   ok(eng._lightRadiusPx(eng.getNode("lamp")) > 0, "light radius px > 0");
   eng._drawLighting(eng.ctx);
   ok(true, "_drawLighting runs on stub ctx");
+  ok(!!eng._lightCanvas && eng._lightCanvas.width === eng.canvas.width, "darkness overlay drawn on offscreen canvas (not destination-out on main canvas)");
 });
 
 test("serialize excludes runtime/sleep fields", () => {
@@ -534,6 +535,104 @@ test("rotated box settles on floor without deep penetration", () => {
   ok(depth < 3, "settled penetration depth small (got " + depth.toFixed(2) + ")");
   const box = eng.getNode("box");
   ok(Math.hypot(box.vx || 0, box.vy || 0) < 30, "box settled (speed low)");
+});
+
+test("sprite pick: polygon/line/group/camera/screen geometry", () => {
+  // Polygon tam giac: diem trong tam giac hit, diem duoi day (trong hop 80x80 cu) khong hit
+  const tri = makeEngine([N("tri", "Tri", { kind: "polygon", x: 0, y: 0, points: [[-60, 0], [60, 0], [0, -60]] })]);
+  tri._computeWorld();
+  ok(tri.pick(400, 290)?.id === "tri", "triangle interior picks");
+  ok(tri.pick(400, 340) === null, "below triangle base does not pick");
+  // Line ngang: tren duong hit, lech 30px khong hit
+  const line = makeEngine([N("ln", "Ln", { kind: "line", x: 0, y: 0, points: [[-100, 0], [100, 0]], thickness: 3 })]);
+  line._computeWorld();
+  ok(line.pick(400, 300)?.id === "ln", "on the line picks");
+  ok(line.pick(400, 330) === null, "30px off the line does not pick");
+  // Group khong chan click cua con (box 80x80 cu se nuot diem nay)
+  const grp = makeEngine([
+    N("g", "G", { kind: "group", x: 0, y: 0 }),
+    N("ch", "Ch", { kind: "rect", parentId: "g", x: 40, y: 0, width: 20, height: 20 }),
+  ]);
+  grp._computeWorld();
+  ok(grp.pick(440, 300)?.id === "ch", "child picks through group area");
+  ok(grp.pick(400, 300)?.id === "g", "group origin still picks group");
+  // Camera/Audio khong ve gi: khong duoc chan vat phia sau
+  const cam = makeEngine([
+    N("rc", "Rc", { kind: "rect", x: 0, y: 0, width: 40, height: 40, z: 0 }),
+    N("cm", "Cam", { kind: "camera2d", x: 0, y: 0, z: 10 }),
+    N("au", "Au", { kind: "audio", x: 0, y: 0, z: 20 }),
+  ]);
+  cam._computeWorld();
+  ok(cam.pick(400, 300)?.id === "rc", "camera/audio do not block picking");
+  // Panel screen-space: hit theo toa do man hinh du camera da dich
+  const pan = makeEngine([N("pn", "Pn", { kind: "panel", screen: true, x: 16, y: 16, width: 100, height: 50 })]);
+  pan._computeWorld();
+  pan.view.x = 500; pan.view.y = 300;
+  ok(pan.pick(50, 30)?.id === "pn", "screen panel picks in screen coords");
+  // HUD label (kind screen) chon duoc tren canvas
+  const hud = makeEngine([N("hud", "Hud", { kind: "screen", screen: true, x: 16, y: 16, text: "HELLO", fontSize: 14 })]);
+  hud._computeWorld();
+  ok(hud.pick(40, 22)?.id === "hud", "screen label picks on canvas");
+  // Ship theo size, Area tron theo ban kinh (khong phai hop)
+  const ship = makeEngine([N("sh", "Sh", { kind: "ship", x: 0, y: 0, size: 2 })]);
+  ship._computeWorld();
+  ok(ship.pick(430, 300)?.id === "sh", "scaled ship picks at 30px");
+  const area = makeEngine([N("ar", "Ar", { kind: "area", x: 0, y: 0, shape: "circle", radius: 30, width: 80, height: 80 })]);
+  area._computeWorld();
+  ok(area.pick(435, 300) === null, "outside circle area (inside its box) does not pick");
+});
+
+test("polygon collider: true shape resting + raycast", () => {
+  const eng = makeEngine([
+    N("floor", "Floor", { kind: "polygon", x: 0, y: 100, points: [[-80, -10], [80, -10], [80, 10], [-80, 10]], bodyType: "static", restitution: 0 }),
+    N("ball", "Ball", { kind: "circle", x: 0, y: 0, radius: 20, bodyType: "dynamic", collider: true, restitution: 0, gravityScale: 1 }),
+  ]);
+  eng._computeWorld();
+  const shape = eng._colliderShape(eng.getNode("floor"));
+  ok(shape && shape.type === "poly", "convex polygon uses poly collider shape");
+  eng.play(); step(eng, 180);
+  approx(eng.getNode("ball").y, 70, 2.5, "ball rests on polygon top edge (y=70)");
+  const eng2 = makeEngine([N("tri", "Tri", { kind: "polygon", x: 0, y: 0, points: [[-30, 20], [0, -30], [30, 20]], bodyType: "static" })]);
+  const hit = eng2.raycast(-100, 0, 100, 0);
+  ok(hit && hit.node.id === "tri", "raycast hits triangle slope");
+  if (hit) approx(hit.distance, 82, 2, "raycast distance to slope ~82");
+});
+
+test("sprite kinds: bounds for line/text, serialize + paint all kinds", () => {
+  const eng = makeEngine([
+    N("line", "Line", { kind: "line", x: 0, y: 0, points: [[-40, 20], [0, -20], [40, 20]], thickness: 3 }),
+    N("txt", "Txt", { kind: "text", x: 0, y: 0, text: "abcdefghij", fontSize: 20 }),
+  ]);
+  eng._computeWorld();
+  ok(eng._boundsRadius(eng.getNode("line")) > 44, "line bounds covers endpoints (Phaser culling)");
+  ok(eng._boundsRadius(eng.getNode("txt")) > 60, "long text bounds covers text width");
+  const kindDefs = [
+    ["group", {}], ["rect", { width: 80, height: 40 }], ["circle", { radius: 20 }],
+    ["ring", { radius: 30, thickness: 3, filled: true }], ["sprite", { width: 10, height: 10 }],
+    ["animated", { width: 10, height: 10, frames: [] }],
+    ["polygon", { points: [[-30, 20], [0, -30], [30, 20]] }],
+    ["line", { points: [[-40, 20], [40, 20]], thickness: 3 }],
+    ["particles", { rate: 1 }], ["light", { radius: 50 }],
+    ["tilemap", { cols: 2, rows: 2, tileW: 16, tileH: 16, tiles: [1, 0, 0, 2], tileset: "" }],
+    ["area", { width: 20, height: 20 }], ["shapeCollision", { width: 20, height: 20 }],
+    ["circleCollision", { radius: 10 }], ["camera2d", { zoom: 1 }],
+    ["text", { text: "Hi", fontSize: 20 }],
+    ["screen", { screen: true, x: 10, y: 10, text: "HUD", fontSize: 14 }],
+    ["panel", { screen: true, x: 10, y: 10, width: 50, height: 20 }],
+    ["textinput", { screen: true, x: 10, y: 10, width: 50, height: 20, value: "a" }],
+    ["ship", { size: 1 }], ["audio", { asset: "" }],
+  ];
+  const eng2 = makeEngine(kindDefs.map(([k, extra], i) => N("k" + i, k, { kind: k, x: i * 20, y: 0, ...extra })));
+  eng2._computeWorld();
+  const parsed = JSON.parse(eng2.serialize());
+  ok(parsed.nodes.length === kindDefs.length, "serialize keeps all sprite kinds (" + parsed.nodes.length + "/" + kindDefs.length + ")");
+  let paintOk = true;
+  try {
+    for (const n of eng2.nodes) {
+      if (n.screen) eng2._drawScreenNode(n); else eng2._paintNode(eng2.ctx, n, n.color || "#ffffff");
+    }
+  } catch (e) { paintOk = false; console.log("paint error:", e.stack); }
+  ok(paintOk, "paint all sprite kinds no-throw");
 });
 
 console.log(`\n== Result: ${passed} passed, ${failed} failed ==`);

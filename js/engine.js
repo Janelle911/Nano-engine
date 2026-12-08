@@ -317,12 +317,75 @@ function roundRect(ctx, x, y, w, h, r = 8) {
   ctx.closePath();
 }
 
+/** Lam sach mang diem [[x,y],...]: chi giu cap so huu han, bo diem cuoi trung diem dau (dong kin). */
+function cleanPoints(points) {
+  if (!Array.isArray(points)) return [];
+  const out = [];
+  for (const pt of points) {
+    if (!Array.isArray(pt) || pt.length < 2) continue;
+    const x = Number(pt[0]), y = Number(pt[1]);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    out.push([x, y]);
+  }
+  if (out.length > 1) {
+    const a = out[0], b = out[out.length - 1];
+    if (a[0] === b[0] && a[1] === b[1]) out.pop();
+  }
+  return out;
+}
+
+function pointInPolygon(x, y, pts) {
+  if (!pts || pts.length < 3) return false;
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function closestOnSegment(px, py, x1, y1, x2, y2) {
+  const ex = x2 - x1, ey = y2 - y1;
+  const len2 = ex * ex + ey * ey;
+  let t = len2 > 0 ? ((px - x1) * ex + (py - y1) * ey) / len2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  const cx = x1 + ex * t, cy = y1 + ey * t;
+  return { x: cx, y: cy, dist: Math.hypot(px - cx, py - cy) };
+}
+
+function distToPolyline(px, py, pts, close = false) {
+  if (!pts?.length) return Infinity;
+  if (pts.length === 1) return Math.hypot(px - pts[0][0], py - pts[0][1]);
+  let best = Infinity;
+  const segs = close ? pts.length : pts.length - 1;
+  for (let i = 0; i < segs; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    best = Math.min(best, closestOnSegment(px, py, a[0], a[1], b[0], b[1]).dist);
+  }
+  return best;
+}
+
+function isConvexPoints(pts) {
+  if (!pts || pts.length < 3) return false;
+  let sign = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length], c = pts[(i + 2) % pts.length];
+    const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    if (Math.abs(cross) < 1e-9) continue;
+    const s = cross > 0 ? 1 : -1;
+    if (sign !== 0 && s !== sign) return false;
+    sign = s;
+  }
+  return sign !== 0;
+}
+
 function polygonPath(ctx, points, close = true) {
-  if (!points?.length) return false;
+  const pts = cleanPoints(points);
+  if (!pts.length) return false;
   ctx.beginPath();
-  ctx.moveTo(points[0][0], points[0][1]);
-  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
-  if (close) ctx.closePath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  if (close && pts.length > 2) ctx.closePath();
   return true;
 }
 
@@ -1226,23 +1289,56 @@ export class Engine {
 
   pick(sx, sy, exclude = null) {
     const p = this.screenToWorld(sx, sy);
-    const list = [...this.nodes].filter((n) => n.world && n.kind !== "screen" && n.visible !== false && !n.template && (this.playing || (!n._editorHidden && !n._editorLocked)) && (!exclude || !exclude.has(n.id))).sort((a, b) => (b.z || 0) - (a.z || 0));
+    const list = [...this.nodes].filter((n) => n.world && n.visible !== false && !n.template && (this.playing || (!n._editorHidden && !n._editorLocked)) && (!exclude || !exclude.has(n.id))).sort((a, b) => (b.z || 0) - (a.z || 0));
     for (const n of list) {
-      if (n.kind === "textinput" && n.screen) {
-        const hitScr = sx >= (n.x || 0) && sx <= (n.x || 0) + (n.width || 200) && sy >= (n.y || 0) && sy <= (n.y || 0) + (n.height || 36);
-        if (hitScr) return n;
+      // Node screen-space (HUD): toa do man hinh that, khong phu thuoc camera.
+      if (n.screen) {
+        const fs = n.fontSize || 14;
+        if (n.kind === "panel" || n.kind === "textinput") {
+          const w = n.width || (n.kind === "panel" ? 160 : 200), h = n.height || (n.kind === "panel" ? 60 : 36);
+          if (sx >= (n.x || 0) && sx <= (n.x || 0) + w && sy >= (n.y || 0) && sy <= (n.y || 0) + h) return n;
+        } else if (n.kind === "screen") {
+          const tw = Math.max(fs, (n.text || "").length * fs * 0.62);
+          const right = n.align === "right";
+          const x0 = right ? this.w - (n.x || 16) - tw : (n.x || 16);
+          const x1 = x0 + tw;
+          const y0 = n.anchor === "bottom" ? this.h - (n.y || 16) - fs : (n.y || 16);
+          if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y0 + fs * 1.4) return n;
+        }
         continue;
       }
       const w = n.world;
       const dx = p.x - w.x, dy = p.y - w.y;
       const c = Math.cos(-(w.r || 0) * DEG), s = Math.sin(-(w.r || 0) * DEG);
-      const lx = (dx * c - dy * s) / w.s, ly = (dx * s + dy * c) / w.s;
+      const lsx = (w.sx ?? w.s) || 1, lsy = (w.sy ?? w.s) || 1;
+      const lx = (dx * c - dy * s) / lsx, ly = (dx * s + dy * c) / lsy;
       let hit = false;
-      if (n.kind === "circle" || n.kind === "ring") hit = Math.abs(Math.hypot(lx, ly) - (n.kind === "ring" ? n.radius || 40 : 0)) <= (n.kind === "ring" ? 12 : (n.radius || 40));
-      else if (n.kind === "text") hit = Math.abs(lx) < (n.text || "").length * (n.fontSize || 22) * 0.3 && Math.abs(ly) < (n.fontSize || 22);
+      if (n.kind === "circle") hit = Math.hypot(lx, ly) <= (n.radius || 40);
+      else if (n.kind === "ring") hit = n.filled ? Math.hypot(lx, ly) <= (n.radius || 40) : Math.abs(Math.hypot(lx, ly) - (n.radius || 40)) <= Math.max(12, (n.thickness || 3) / 2 + 6);
+      else if (n.kind === "polygon") {
+        const pts = cleanPoints(n.points);
+        hit = pts.length >= 3 ? pointInPolygon(lx, ly, pts) : distToPolyline(lx, ly, pts, true) <= 10;
+      } else if (n.kind === "line") {
+        const pts = cleanPoints(n.points);
+        hit = pts.length ? distToPolyline(lx, ly, pts, false) <= Math.max((n.thickness || 3) / 2, 8) : false;
+      } else if (n.kind === "text") {
+        const fs = n.fontSize || 22;
+        hit = Math.abs(lx) < Math.max(fs, (n.text || "").length * fs * 0.3) && Math.abs(ly) < fs;
+      }
       else if (n.kind === "tilemap") hit = lx >= 0 && ly >= 0 && lx <= (n.cols || 0) * (n.tileW || 32) && ly <= (n.rows || 0) * (n.tileH || 32);
-      else if (n.kind === "ship") hit = Math.abs(lx) < 18 && Math.abs(ly) < 22;
-      else hit = Math.abs(lx) <= (n.width || 80) / 2 && Math.abs(ly) <= (n.height || 80) / 2;
+      else if (n.kind === "ship") { const k = Math.abs(n.size || 1); hit = Math.abs(lx) < 18 * k && Math.abs(ly) < 22 * k; }
+      else if (n.kind === "group") hit = Math.hypot(lx, ly) <= 10; // group chi la neo transform: khong chan click cua con
+      else if (n.kind === "camera2d" || n.kind === "audio") hit = false; // khong ve gi: chon qua cay scene
+      else if (n.kind === "light") hit = Math.hypot(lx, ly) <= (n.width || 24) / 2 + 4;
+      else if (n.kind === "particles") {
+        if (n.emitShape === "rect") hit = Math.abs(lx) <= (n.emitW || 100) / 2 && Math.abs(ly) <= (n.emitH || 100) / 2;
+        else if (n.emitShape === "line") {
+          const a = (n.emitAngle || 0) * DEG, hl = (n.emitLen || 200) / 2;
+          hit = closestOnSegment(lx, ly, -Math.cos(a) * hl, -Math.sin(a) * hl, Math.cos(a) * hl, Math.sin(a) * hl).dist <= 10;
+        } else hit = Math.hypot(lx, ly) <= 12;
+      }
+      else if (n.kind === "circleCollision" || n.shape === "circle") hit = Math.hypot(lx, ly) <= (n.radius || 40);
+      else hit = Math.abs(lx) <= (n.width || (n.kind === "sprite" || n.kind === "animated" ? 64 : 80)) / 2 && Math.abs(ly) <= (n.height || (n.kind === "sprite" || n.kind === "animated" ? 64 : 80)) / 2;
       if (hit) return n;
     }
     return null;
@@ -1417,6 +1513,9 @@ export class Engine {
       ctx.beginPath();
       if (shape.type === "circle") {
         ctx.arc(shape.x, shape.y, shape.r, 0, Math.PI * 2);
+      } else if (shape.type === "poly") {
+        shape.pts.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+        ctx.closePath();
       } else {
         const c = Math.cos(shape.rot), sn = Math.sin(shape.rot);
         const corners = [[-shape.hw, -shape.hh], [shape.hw, -shape.hh], [shape.hw, shape.hh], [-shape.hw, shape.hh]];
@@ -1545,7 +1644,9 @@ export class Engine {
         break;
       case "ring":
         ctx.strokeStyle = color; ctx.lineWidth = n.thickness || 3;
-        ctx.beginPath(); ctx.arc(0, 0, n.radius || 60, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, n.radius || 60, 0, Math.PI * 2);
+        if (n.filled) { ctx.fillStyle = color; ctx.fill(); }
+        ctx.stroke();
         break;
       case "text":
         ctx.fillStyle = color;
@@ -1588,7 +1689,7 @@ export class Engine {
         }
         break;
       case "line":
-        if ((n.points || []).length >= 2) {
+        if (cleanPoints(n.points).length >= 2) {
           ctx.strokeStyle = color; ctx.lineWidth = n.thickness || 3;
           ctx.lineCap = "round"; ctx.lineJoin = "round";
           polygonPath(ctx, n.points, false); ctx.stroke();
@@ -1847,8 +1948,17 @@ export class Engine {
       roundRect(ctx, -(n.text || "").length * (n.fontSize || 22) * 0.32, -(n.fontSize || 22) * 0.8,
         (n.text || "").length * (n.fontSize || 22) * 0.64, (n.fontSize || 22) * 1.6, 4);
       ctx.stroke();
+    } else if (n.kind === "polygon") {
+      if (polygonPath(ctx, n.points)) ctx.stroke();
+    } else if (n.kind === "line") {
+      if (cleanPoints(n.points).length >= 2 && polygonPath(ctx, n.points, false)) ctx.stroke();
+    } else if (n.kind === "tilemap") {
+      ctx.strokeRect(0, 0, (n.cols || 0) * (n.tileW || 32), (n.rows || 0) * (n.tileH || 32));
+    } else if (n.kind === "circleCollision" || n.shape === "circle") {
+      ctx.beginPath(); ctx.arc(0, 0, (n.radius || 40) + 8, 0, Math.PI * 2); ctx.stroke();
     } else if (n.kind === "ship") {
-      roundRect(ctx, -20, -28, 40, 50, 4); ctx.stroke();
+      const sk = n.size || 1;
+      roundRect(ctx, -20 * sk, -28 * sk, 40 * sk, 56 * sk, 4); ctx.stroke();
     } else if (n.kind !== "group") {
       roundRect(ctx, -(n.width || 80) / 2 - 8, -(n.height || 80) / 2 - 8, (n.width || 80) + 16, (n.height || 80) + 16, 6);
       ctx.stroke();
@@ -1990,26 +2100,41 @@ export class Engine {
     if (!lights.length) return;
     this._computeWorld();
     const darkness = Math.max(0, Math.min(0.98, this.scene?.darkness ?? 0.82));
-    ctx.save();
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = `rgba(0,0,0,${darkness})`;
-    ctx.fillRect(0, 0, this.w, this.h);
-    ctx.globalCompositeOperation = "destination-out";
+    // Ve lop toi tren canvas phu roi moi ghep len: destination-out truc tiep tren
+    // canvas chinh se xoa luon sprite/nen trong vung sang (loi da sua).
+    if (!this._lightCanvas) this._lightCanvas = document.createElement("canvas");
+    const lc = this._lightCanvas;
+    if (lc.width !== this.canvas.width || lc.height !== this.canvas.height) { lc.width = this.canvas.width; lc.height = this.canvas.height; }
+    const lctx = lc.getContext("2d");
+    lctx.setTransform(1, 0, 0, 1, 0, 0);
+    lctx.clearRect(0, 0, lc.width, lc.height);
+    lctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    lctx.globalCompositeOperation = "source-over";
+    lctx.globalAlpha = 1;
+    lctx.fillStyle = `rgba(0,0,0,${darkness})`;
+    lctx.fillRect(0, 0, this.w, this.h);
+    lctx.globalCompositeOperation = "destination-out";
     for (const n of lights) {
       const fixedL = n.bodyType === "fixed";
       const sx = fixedL ? (n.x || 0) : this.w / 2 + this.view.x + n.world.x * (this.view.zoom || 1);
       const sy = fixedL ? (n.y || 0) : this.h / 2 + this.view.y + n.world.y * (this.view.zoom || 1);
       const R = this._lightRadiusPx(n);
       const inten = Math.max(0, Math.min(1, n.intensity ?? 1));
-      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, R);
+      const g = lctx.createRadialGradient(sx, sy, 0, sx, sy, R);
       g.addColorStop(0, `rgba(255,255,255,${Math.max(0.15, inten)})`);
       g.addColorStop(0.55, `rgba(255,255,255,${0.75 * inten})`);
       g.addColorStop(1, "rgba(255,255,255,0)");
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(sx, sy, R, 0, Math.PI * 2); ctx.fill();
+      lctx.fillStyle = g;
+      lctx.beginPath(); lctx.arc(sx, sy, R, 0, Math.PI * 2); lctx.fill();
     }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+    ctx.drawImage(lc, 0, 0);
+    ctx.restore();
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.globalCompositeOperation = "lighter";
     for (const n of lights) {
       const fixedL = n.bodyType === "fixed";
@@ -2083,8 +2208,25 @@ export class Engine {
       case "ring": return r;
       case "ship": return 22 * (n.size || 1) * (n.world?.s || 1);
       case "tilemap": return Math.hypot((n.cols || 0) * (n.tileW || 32), (n.rows || 0) * (n.tileH || 32)) * (n.world?.s || 1);
-      case "polygon": return Math.max(10, ...(n.points || [[0, 30]]).map((pt) => Math.hypot(pt[0], pt[1]))) * (n.world?.s || 1);
-      case "text": return (n.fontSize || 22) * 2 * (n.world?.s || 1);
+      case "polygon": {
+        const pp = cleanPoints(n.points);
+        return (pp.length ? Math.max(10, ...pp.map((pt) => Math.hypot(pt[0], pt[1]))) : 30) * (n.world?.s || 1);
+      }
+      case "line": {
+        const lp = cleanPoints(n.points);
+        return (lp.length ? Math.max(10, ...lp.map((pt) => Math.hypot(pt[0], pt[1]))) + (n.thickness || 3) / 2 : 30) * (n.world?.s || 1);
+      }
+      case "text": {
+        const fs = n.fontSize || 22;
+        return Math.hypot(Math.max(fs, (n.text || "").length * fs * 0.32), fs) * (n.world?.s || 1);
+      }
+      case "particles": {
+        let pr = 12;
+        if (n.emitShape === "rect") pr = Math.hypot(n.emitW || 100, n.emitH || 100) / 2;
+        else if (n.emitShape === "line") pr = (n.emitLen || 200) / 2 + 10;
+        return pr * (n.world?.s || 1);
+      }
+      case "panel": return Math.hypot(n.width || 160, n.height || 60) / 2 * (n.world?.s || 1);
       case "light": return (n.radius || 180) * (n.world?.s || 1);
       default: return 30 * (n.world?.s || 1);
     }
@@ -2552,6 +2694,16 @@ export class Engine {
     if (n.kind === "circleCollision" || n.shape === "circle" || n.kind === "circle" || n.kind === "ring") {
       return { type: "circle", x: w.x, y: w.y, r: (n.radius || 40) * ((sx + sy) / 2) };
     }
+    if (n.kind === "polygon") {
+      const lp = cleanPoints(n.points);
+      // Polygon loi: va cham that theo tung canh (SAT). Polygon lom/bi loi: roi xuong circle bao ben duoi.
+      if (lp.length >= 3 && isConvexPoints(lp)) {
+        const rr = (w.r || 0) * DEG, c = Math.cos(rr), sn = Math.sin(rr);
+        const tsx = w.sx ?? w.s ?? 1, tsy = w.sy ?? w.s ?? 1;
+        const pts = lp.map(([lx, ly]) => ({ x: w.x + (lx * c - ly * sn) * tsx, y: w.y + (lx * sn + ly * c) * tsy }));
+        return { type: "poly", x: w.x, y: w.y, rot: rr, pts };
+      }
+    }
     let bw = null, bh = null;
     if (n.kind === "area" || n.kind === "shapeCollision") { bw = n.width || 80; bh = n.height || 50; }
     else if (n.kind === "rect" || n.kind === "sprite" || n.kind === "animated") { bw = n.width || 64; bh = n.height || 64; }
@@ -2563,6 +2715,11 @@ export class Engine {
   _shapeAABB(shape) {
     if (!shape) return null;
     if (shape.type === "circle") return { minX: shape.x - shape.r, minY: shape.y - shape.r, maxX: shape.x + shape.r, maxY: shape.y + shape.r };
+    if (shape.type === "poly") {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const p of shape.pts) { minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y); }
+      return { minX, minY, maxX, maxY };
+    }
     const c = Math.abs(Math.cos(shape.rot)), sn = Math.abs(Math.sin(shape.rot));
     const ex = shape.hw * c + shape.hh * sn, ey = shape.hw * sn + shape.hh * c;
     return { minX: shape.x - ex, minY: shape.y - ey, maxX: shape.x + ex, maxY: shape.y + ey };
@@ -2571,6 +2728,11 @@ export class Engine {
   _supportPoint(shape, dx, dy) {
     if (!shape) return null;
     if (shape.type === "circle") return { x: shape.x + dx * shape.r, y: shape.y + dy * shape.r };
+    if (shape.type === "poly") {
+      let best = shape.pts[0], bv = -Infinity;
+      for (const p of shape.pts) { const v = (p.x - shape.x) * dx + (p.y - shape.y) * dy; if (v > bv) { bv = v; best = p; } }
+      return { x: best.x, y: best.y };
+    }
     const c = Math.cos(shape.rot), sn = Math.sin(shape.rot);
     const lx = dx * c + dy * sn, ly = -dx * sn + dy * c;
     const px = Math.sign(lx) * shape.hw, py = Math.sign(ly) * shape.hh;
@@ -2580,6 +2742,11 @@ export class Engine {
   _shapeRadiusAlong(shape, dx, dy) {
     if (!shape) return 0;
     if (shape.type === "circle") return shape.r;
+    if (shape.type === "poly") {
+      let m = -Infinity;
+      for (const p of shape.pts) m = Math.max(m, (p.x - shape.x) * dx + (p.y - shape.y) * dy);
+      return m;
+    }
     const c = Math.cos(shape.rot), sn = Math.sin(shape.rot);
     return shape.hw * Math.abs(dx * c + dy * sn) + shape.hh * Math.abs(-dx * sn + dy * c);
   }
@@ -2587,6 +2754,11 @@ export class Engine {
   _pointShapeDist(shape, x, y) {
     if (!shape) return Infinity;
     if (shape.type === "circle") return Math.max(0, Math.hypot(x - shape.x, y - shape.y) - shape.r);
+    if (shape.type === "poly") {
+      const arr = shape.pts.map((p) => [p.x, p.y]);
+      if (pointInPolygon(x, y, arr)) return 0;
+      return distToPolyline(x, y, arr, true);
+    }
     const c = Math.cos(-shape.rot), sn = Math.sin(-shape.rot);
     const dx = x - shape.x, dy = y - shape.y;
     const lx = dx * c - dy * sn, ly = dx * sn + dy * c;
@@ -2616,6 +2788,60 @@ export class Engine {
     return { nx: lnx * cc - lny * ss, ny: lnx * ss + lny * cc, depth: circle.r + m };
   }
 
+  _shapeCorners(shape) {
+    if (shape.type === "poly") return shape.pts;
+    const c = Math.cos(shape.rot), sn = Math.sin(shape.rot);
+    return [[-shape.hw, -shape.hh], [shape.hw, -shape.hh], [shape.hw, shape.hh], [-shape.hw, shape.hh]]
+      .map(([lx, ly]) => ({ x: shape.x + lx * c - ly * sn, y: shape.y + lx * sn + ly * c }));
+  }
+
+  /** Tiep xuc polygon (loi) voi hinh tron. Tra ve normal huong tu polygon sang tron (a -> b). */
+  _polyCircleContact(poly, circle) {
+    const pts = poly.pts;
+    const cen = { x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length };
+    let best = null;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      const near = closestOnSegment(circle.x, circle.y, a.x, a.y, b.x, b.y);
+      // normal ngoai cua canh (xa trong tam)
+      let nx = -(b.y - a.y), ny = b.x - a.x;
+      const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+      const mx = (a.x + b.x) / 2 - cen.x, my = (a.y + b.y) / 2 - cen.y;
+      if (nx * mx + ny * my < 0) { nx = -nx; ny = -ny; }
+      if (!best || near.dist < best.dist) best = { ...near, nx, ny };
+    }
+    if (!best) return null;
+    const inside = pointInPolygon(circle.x, circle.y, pts.map((p) => [p.x, p.y]));
+    if (inside) return { nx: best.nx, ny: best.ny, depth: circle.r + best.dist };
+    if (best.dist >= circle.r) return null;
+    if (best.dist < 1e-6) return { nx: best.nx, ny: best.ny, depth: circle.r };
+    return { nx: (circle.x - best.x) / best.dist, ny: (circle.y - best.y) / best.dist, depth: circle.r - best.dist };
+  }
+
+  _rayVsPoly(shape, ox, oy, dx, dy) {
+    const pts = shape.pts;
+    if (pointInPolygon(ox, oy, pts.map((p) => [p.x, p.y]))) return { dist: 0, nx: -dx, ny: -dy };
+    const cen = { x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length };
+    let bestT = Infinity, bnx = -dx, bny = -dy;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      const ex = b.x - a.x, ey = b.y - a.y;
+      const denom = dx * ey - dy * ex;
+      if (Math.abs(denom) < 1e-9) continue;
+      const t = ((a.x - ox) * ey - (a.y - oy) * ex) / denom;
+      const u = ((a.x - ox) * dy - (a.y - oy) * dx) / denom;
+      if (t < 0 || u < 0 || u > 1) continue;
+      if (t < bestT) {
+        let nx = -ey, ny = ex;
+        const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+        const mx = (a.x + b.x) / 2 - cen.x, my = (a.y + b.y) / 2 - cen.y;
+        if (nx * mx + ny * my < 0) { nx = -nx; ny = -ny; }
+        bestT = t; bnx = nx; bny = ny;
+      }
+    }
+    return bestT === Infinity ? null : { dist: bestT, nx: bnx, ny: bny };
+  }
+
   _contactShape(a, b) {
     if (!a || !b) return null;
     if (a.type === "circle" && b.type === "circle") {
@@ -2631,6 +2857,37 @@ export class Engine {
       return c ? { nx: -c.nx, ny: -c.ny, depth: c.depth } : null;
     }
     if (a.type === "obb" && b.type === "circle") return this._circleObbContact(b, a);
+    if (a.type === "poly" && b.type === "circle") return this._polyCircleContact(a, b);
+    if (a.type === "circle" && b.type === "poly") {
+      const pc = this._polyCircleContact(b, a);
+      return pc ? { nx: -pc.nx, ny: -pc.ny, depth: pc.depth } : null;
+    }
+    if (a.type === "poly" || b.type === "poly") {
+      // SAT tong quat: chieu ca hai hinh len cac phap tuyen canh
+      const pa = this._shapeCorners(a), pb = this._shapeCorners(b);
+      let best = null;
+      const proj = (pts, ax, ay) => {
+        let mn = Infinity, mx = -Infinity;
+        for (const p of pts) { const v = p.x * ax + p.y * ay; mn = Math.min(mn, v); mx = Math.max(mx, v); }
+        return [mn, mx];
+      };
+      for (const pts of [pa, pb]) {
+        for (let i = 0; i < pts.length; i++) {
+          const p1 = pts[i], p2 = pts[(i + 1) % pts.length];
+          let ax = -(p2.y - p1.y), ay = p2.x - p1.x;
+          const al = Math.hypot(ax, ay);
+          if (al < 1e-9) continue;
+          ax /= al; ay /= al;
+          const [a0, a1] = proj(pa, ax, ay), [b0, b1] = proj(pb, ax, ay);
+          const overlap = Math.min(a1, b1) - Math.max(a0, b0);
+          if (overlap <= 0) return null;
+          if (!best || overlap < best.depth) best = { ax, ay, depth: overlap };
+        }
+      }
+      if (!best) return null;
+      const sign = ((b.x - a.x) * best.ax + (b.y - a.y) * best.ay) < 0 ? -1 : 1;
+      return { nx: best.ax * sign, ny: best.ay * sign, depth: best.depth };
+    }
     const dx = b.x - a.x, dy = b.y - a.y;
     let best = null;
     for (const sh of [a, b]) {
@@ -3151,7 +3408,7 @@ export class Engine {
           }
         }
       } else {
-        const hit = this._rayVsObb(shape, x1, y1, dirX, dirY);
+        const hit = shape.type === "poly" ? this._rayVsPoly(shape, x1, y1, dirX, dirY) : this._rayVsObb(shape, x1, y1, dirX, dirY);
         if (hit) { dist = hit.dist; hitNx = hit.nx; hitNy = hit.ny; }
       }
       if (dist === null || dist > len) continue;

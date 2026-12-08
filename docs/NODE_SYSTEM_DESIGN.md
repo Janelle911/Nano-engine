@@ -1634,3 +1634,35 @@ keypad tab Text voi 26 ph marked letter chips.
 - Kiem chung Array node tren trinh duyet: ArrayMake nut +Them tang
   so phan tu len 4 kem hang nhap moi; ArrayContains/IndexOf/Random
   them duoc tu thu vien, khong loi console. npm test: 112 passed.
+
+## 96. Kiem tra tong the node editor + sprite, sua loi va bo sung (2026-12-08)
+
+- Node editor: sinh graph test hang loat 77 node (them gia tri/exec,
+  Delay, If, Source, bien global/local...) chay tren trinh duyet:
+  35 gia tri deu dung (gomp ArrayLength/JsonGet). Phat hien graph
+  viet tay/import (MCP) chi khai bao ket noi o phia input se mat day
+  khi fromJSON chi doc phia output -> them lop sua JSON truoc khi
+  nap (bo sung chieu nguoc o phia output) ke ca sau khi nap.
+  Doi chieu tinh: du 216 node trong thu vien deu da dang ky va co
+  xu ly exec/value (tru Note la ghi chu thuan tuy).
+- Sprite pick theo hinh that: Polygon dung point-in-polygon, Line
+  dung khoang cach toi doan thang, Group chi pick o tam (khong chan
+  con), Camera2D/Audio khong chan vat sau, Panel/label HUD pick
+  theo toa do man hinh, Ship theo size, Area tron theo ban kinh.
+- Polygon loi co collider that theo canh (SAT + raycast theo canh +
+  overlapCircle); polygon lom tu dong ve circle bao. Bounds radius
+  cua Line/Text dai/Particles tinh dung de Phaser khong cat mat.
+- Phaser: sua nhan opacity hai lan (container x hinh ve) lech
+  Canvas2D; collision helper giu net ro; sprite/animated cat theo
+  crop/atlas nhu Canvas2D; nine-slice them lat H/V; node man hinh
+  co opacity + thu tu Z.
+- Inspector bo sung: Opacity dung chung, Corner radius (Rect/Panel),
+  Font size (TextInput), Align/Anchor (HUD label); Ring them tuy
+  chon Filled (vec ca hai renderer) va chi sua Thickness o Ring.
+- Sua loi lon o Canvas2D lighting: destination-out dung truc tiep
+  tren canvas chinh lam xoa luon sprite/nen trong vung sang; lop
+  toi nay ve tren canvas phu roi ghep len (kiem chung pixel: alpha
+  toan man hinh = 255, sprite ngoai vung sang khong con trong suot).
+- npm test: 132 passed (them test pick hinh hoc, polygon collider/
+  raycast, bounds, serialize+paint du 21 loai sprite, lighting
+  offscreen). Khong build APK theo yeu cau.
