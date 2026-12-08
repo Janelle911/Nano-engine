@@ -1521,3 +1521,23 @@ Kiem chung chu trinh tren trinh duyet (khong loi console nao):
   con chu tieng Viet nao trong text hien thi (quet DOM), VI dung
   het nhan tieng Viet. Editor giu nguyen tieng Viet (nut doi ngon
   ngu chi o Home).
+
+## 91. MCP server cho OpenCode/agent ben ngoai dieu khien engine (2026-12-07)
+
+- mcp/server.mjs: JSON-RPC 2.0 qua stdio (newline-delimited), khong
+  dependency, log chi ra stderr. 25 tool: project/scene (list, read,
+  create, set-main, switch), node (list/read/add/update/delete/
+  duplicate ca cay), script (list/read/write co kiem tra cu phap/
+  delete), graph (list/read/write), UI layout (list/read/write),
+  build_web/build_apk, run_tests.
+- Ghi file nguyen tu (tmp + rename); sua scene nao thi data cua
+  scene do thay doi, root luon dong bo theo _activeScene.
+- Mac dinh projects o <repo>/projects; --projects <dir> hoac bien
+  NANOENGINE_PROJECTS tro toi thu muc project that tren dien thoai
+  (Documents/NanoEngine/projects). Build tool chi dung duoc khi
+  projects nam trong repo (can android/template.apk).
+- Kiem chung bang phien JSON-RPC thu cong: initialize/ping/
+  tools-list (25), them node, viet script gan vao node, script loi
+  cu phap bi tu choi khong ghi, nhan ban ca cay, tao canh, build
+  web 4 file — deu dung tren dia. Xem docs/MCP.md de cau hinh
+  OpenCode trong Termux.

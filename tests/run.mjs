@@ -34,7 +34,7 @@ console.log("== Syntax check ==");
 try {
   const files = [
     ...fs.readdirSync(path.join(ROOT, "js")).filter((f) => f.endsWith(".js")).map((f) => path.join("js", f)),
-    "server.mjs", "build-apk.mjs", "build-web.mjs",
+    "server.mjs", "build-apk.mjs", "build-web.mjs", "mcp/server.mjs",
   ].filter((f) => fs.existsSync(path.join(ROOT, f)));
   for (const rel of files) {
     const src = fs.readFileSync(path.join(ROOT, rel), "utf8");

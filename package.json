@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "bridge": "node server.mjs",
-    "test": "node tests/run.mjs"
+    "test": "node tests/run.mjs",
+    "mcp": "node mcp/server.mjs"
   },
   "dependencies": {
     "rete": "1.5.2"
