@@ -509,6 +509,33 @@ test("textinput: hit test (screen + world) and focus path", () => {
   eng.pause();
 });
 
+test("sleeping body wakes when slow kinematic platform pushes it", () => {
+  const eng = makeEngine([
+    N("floor", "Floor", { kind: "rect", x: 0, y: 150, width: 600, height: 20, bodyType: "static", restitution: 0 }),
+    N("ball", "Ball", { kind: "circle", x: 0, y: 110, radius: 18, bodyType: "dynamic", collider: true, gravityScale: 1, restitution: 0, friction: 0.2 }),
+    N("plat", "Plat", { kind: "rect", x: -140, y: 122, width: 40, height: 40, vx: 15, bodyType: "kinematic", gravityScale: 0 }),
+  ]);
+  eng.play(); step(eng, 180);
+  const ball = eng.getNode("ball");
+  ok(ball._sleeping === true, "ball asleep before platform arrives");
+  step(eng, 420);
+  ok(ball._sleeping !== true || ball.x > 5, "slow platform woke/pushed the ball (x=" + ball.x.toFixed(1) + ", sleeping=" + !!ball._sleeping + ")");
+});
+
+test("rotated box settles on floor without deep penetration", () => {
+  const eng = makeEngine([
+    N("floor", "Floor", { kind: "rect", x: 0, y: 150, width: 600, height: 20, bodyType: "static", restitution: 0 }),
+    N("box", "Box", { kind: "rect", x: 0, y: -60, width: 60, height: 60, rotation: 30, bodyType: "dynamic", collider: true, gravityScale: 1, restitution: 0, friction: 0.6 }),
+  ]);
+  eng.play(); step(eng, 240);
+  eng._computeWorld();
+  const contact = eng._contactShape(eng._colliderShape(eng.getNode("box")), eng._colliderShape(eng.getNode("floor")));
+  const depth = contact ? contact.depth : 0;
+  ok(depth < 3, "settled penetration depth small (got " + depth.toFixed(2) + ")");
+  const box = eng.getNode("box");
+  ok(Math.hypot(box.vx || 0, box.vy || 0) < 30, "box settled (speed low)");
+});
+
 console.log(`\n== Result: ${passed} passed, ${failed} failed ==`);
 if (failures.length) {
   console.log("Failures:");

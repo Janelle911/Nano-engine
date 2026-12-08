@@ -2767,7 +2767,7 @@ export class Engine {
       this._contactIds.add(a.id); this._contactIds.add(b.id);
       if (iter === 0 && (a._sleeping || b._sleeping)) {
         const rvx0 = (b.vx || 0) - (a.vx || 0), rvy0 = (b.vy || 0) - (a.vy || 0);
-        if (rvx0 * nx + rvy0 * ny < -25) { this._wake(a); this._wake(b); }
+        if (rvx0 * nx + rvy0 * ny < -3) { this._wake(a); this._wake(b); }
       }
       const pen = Math.max(0, contact.depth - 0.01);
       const invA = this._effInvMass(a);

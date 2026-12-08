@@ -298,10 +298,18 @@ function drawFrame() {
   eng._computeWorld();
 
   const w = eng.w, h = eng.h;
+  // Tu resize khi editor doi kich thuoc (dong panel...) ma khong co su kien resize cua so
+  if (game && phScene.scale && (Math.abs(phScene.scale.width - w) > 1 || Math.abs(phScene.scale.height - h) > 1)) {
+    try { game.scale.resize(w, h); } catch {}
+    if (uiCam) try { uiCam.setSize(w, h); } catch {}
+  }
   const cam = phScene.cameras.main;
-  cam.setZoom(eng.view.zoom);
-  cam.scrollX = -(eng.view.x + (eng.camFx?.shakeX || 0)) / eng.view.zoom - w / 2;
-  cam.scrollY = -(eng.view.y + (eng.camFx?.shakeY || 0)) / eng.view.zoom - h / 2;
+  const vz = eng.view.zoom || 1;
+  cam.setZoom(vz);
+  // Phaser zoom quanh tam camera: midPoint = scroll + size/2 (khong chia zoom)
+  // -> scroll = -(view+shake)/zoom - size/2 de khop bien doi Canvas2D o moi zoom
+  cam.scrollX = -(eng.view.x + (eng.camFx?.shakeX || 0)) / vz - w / 2;
+  cam.scrollY = -(eng.view.y + (eng.camFx?.shakeY || 0)) / vz - h / 2;
   cam.setBackgroundColor(eng.scene.background || "#0d1018");
 
   // Culling theo khung nhin (giu node screen/fixed luon ve)

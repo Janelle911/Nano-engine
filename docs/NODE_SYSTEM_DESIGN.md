@@ -1616,3 +1616,21 @@ keypad tab Text voi 26 ph marked letter chips.
   (EN->VI->EN dung), tap TextInput giu focus qua chuoi
   pointerdown/up/click sau khi them pointer-events:none.
 - npm test: 108 passed (ke ca test debug overlay + focus textinput).
+
+## 95. Tu debug vong 4: Phaser camera + sleeping wake (2026-12-07)
+
+- Phaser camera: zoom cua Phaser xoay quanh tam camera
+  (midPoint = scroll + size/2 khong chia zoom) nen cong thuc dung
+  la scroll = -(view+shake)/zoom - size/2. Thu sua theo kieu
+  top-left lam lech tam marker -106/-160px o zoom 1.6 (do bang
+  pixel probe hai marker) -> da hoan nguyen cong thuc cu va them
+  ghi chu; sau khi hoan nguyen, marker khop tuyet doi (lech 0px)
+  o zoom 1.6. Them tu-resize Phaser canvas theo kich thuoc editor
+  (phong khi doi panel/zoom khong co su kien resize cua so).
+- Sleeping: nguong danh thuc khi va cham manh (vn < -25) lam nen
+  kinematic cham (15px/s) xuyen qua vat dang ngu -> ha xuong -3.
+  Test moi: bong ngu tran san duoc nen cham 15px/s day day di
+  (x=48 sau 420 frame, truoc day dung yen 0).
+- Kiem chung Array node tren trinh duyet: ArrayMake nut +Them tang
+  so phan tu len 4 kem hang nhap moi; ArrayContains/IndexOf/Random
+  them duoc tu thu vien, khong loi console. npm test: 112 passed.
