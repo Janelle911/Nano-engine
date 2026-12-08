@@ -83,3 +83,16 @@ không truyền thì dùng **cảnh chính**, thiếu nữa thì cảnh đầu t
   các tool còn lại vẫn hoạt động, riêng build sẽ báo lỗi rõ ràng.
 - Server ghi log ra stderr, stdout dành riêng cho giao thức MCP — đừng thêm
   `console.log` vào server.
+
+## Dùng ngay trong AntiGem
+
+AntiGem chạy OpenCode sẵn trong app. Trên máy này đã đăng ký sẵn server ở
+config global `~/.config/opencode/opencode.json` (đường dẫn tuyệt đối tới
+`mcp/server.mjs` trong repo) và config theo thư mục `opencode.json` ngay
+trong repo (đường dẫn tương đối `./mcp/server.mjs` — dùng khi khởi động
+OpenCode từ thư mục repo).
+
+Lưu ý: MCP được nạp lúc **khởi động phiên** — phiên đang mở sẽ không có thêm
+tool giữa chừng. Mở một phiên OpenCode mới trong AntiGem (tại thư mục
+`game-engine-prototype`) thì các tool `nanoengine_*` sẽ xuất hiện trong
+danh sách tool của agent.
