@@ -2252,18 +2252,22 @@ function openModePopupFor(node, key, type, anchor) {
   }));
 }
 
+function attachKeypad(inp, tab) {
+  inp.inputMode = "none"; // ban phim cua engine (ne-keypad) thay vi ban phim ao mac dinh
+  inp.autocomplete = "off";
+  inp.spellcheck = false;
+  inp.addEventListener("focus", () => openKeypad(inp, tab));
+  return inp;
+}
+
 function numInput(value, onChange) {
   const inp = document.createElement("input");
   inp.type = "text";
-  inp.inputMode = "none"; // ban phim so cua minh (ne-keypad)
-  inp.autocomplete = "off";
-  inp.spellcheck = false;
   inp.className = "ne-inline-num";
   inp.value = value ?? "";
   inp.placeholder = "·";
   inp.addEventListener("input", () => { onChange(inp.value); markDirty(); });
-  inp.addEventListener("focus", () => openKeypad(inp));
-  return inp;
+  return attachKeypad(inp);
 }
 
 /* ---- Ban phim toan hoc cho o input so (bam vao la hien) ---- */
@@ -2332,7 +2336,11 @@ function renderKeypadTab() {
   if (!box) return;
   const parts = [];
   if (keypadTab === "math") parts.push(...KEYPAD_MATH.map((t) => chip(t)));
-  else if (keypadTab === "text") parts.push(chip('"', '\u0022'), chip("len(", "len("), chip("str(", "str("), chip("upper(", "upper("), chip("lower(", "lower("));
+  else if (keypadTab === "text") {
+    parts.push(chip('"', '\u0022'), chip("len(", "len("), chip("str(", "str("), chip("upper(", "upper("), chip("lower(", "lower("));
+    for (const ch of "abcdefghijklmnopqrstuvwxyz") parts.push(chip(ch));
+    parts.push(chip("␣", " "), chip("_"), chip("-"), chip("."), chip("/", "/"));
+  }
   else if (keypadTab === "props") parts.push(...["self.x","self.y","self.rotation","self.vx","self.vy","self.scale","dt","time"].map((t) => chip(t)));
   else if (keypadTab === "objects") {
     parts.push(...[".x",".y",".rotation",".vx",".vy",".scale"].map((t) => chip(t)));
@@ -2377,7 +2385,8 @@ function renderKeypadTab() {
   box.scrollLeft = 0;
 }
 
-function openKeypad(inp) {
+function openKeypad(inp, tab) {
+  if (tab) keypadTab = tab;
   buildKeypad();
   if (keypadInput && keypadSync) keypadInput.removeEventListener("input", keypadSync);
   keypadInput = inp;
@@ -2442,7 +2451,7 @@ function textInput(value, onChange, placeholder) {
   inp.value = value ?? "";
   inp.placeholder = placeholder || "·";
   inp.addEventListener("input", () => { onChange(inp.value); markDirty(); });
-  return inp;
+  return attachKeypad(inp, "text");
 }
 
 function objectSelect(ref, onChange) {
@@ -2694,7 +2703,8 @@ function render() {
     if (node.name === "Number") {
       const input = document.createElement("input");
       input.className = "ne-input";
-      input.type = "number";
+      input.type = "text";
+      attachKeypad(input);
       input.step = "1";
       input.value = node.data.num ?? 1;
       input.addEventListener("input", () => { node.data.num = parseFloat(input.value) || 0; });
@@ -2714,6 +2724,7 @@ function render() {
     if (node.name === "GetVariable" || node.name === "SetVariable") {
       const nameInp = document.createElement("input");
       nameInp.type = "text";
+      attachKeypad(nameInp, "text");
       nameInp.className = "ne-input";
       nameInp.value = node.data.varName || "";
       nameInp.placeholder = "tên biến";
@@ -2728,6 +2739,7 @@ function render() {
     if (node.name === "FindObject") {
       const nameInp = document.createElement("input");
       nameInp.type = "text";
+      attachKeypad(nameInp, "text");
       nameInp.className = "ne-input";
       nameInp.value = node.data.objName || "";
       nameInp.placeholder = "tên object trong scene";
@@ -2767,6 +2779,7 @@ function render() {
       for (const f of TEXT_FIELDS[node.name]) {
         const inp = document.createElement("input");
         inp.type = "text";
+        attachKeypad(inp, "text");
         inp.className = "ne-input";
         inp.value = node.data[f] || "";
         inp.placeholder = f;

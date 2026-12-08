@@ -488,6 +488,27 @@ test("debug overlay draws only while debug-running", () => {
   ok(true, "overlay no-op after pause");
 });
 
+test("textinput: hit test (screen + world) and focus path", () => {
+  const eng = makeEngine([
+    N("ti1", "TI Screen", { kind: "textinput", screen: true, x: 16, y: 16, width: 200, height: 36, value: "hi" }),
+    N("ti2", "TI World", { kind: "textinput", x: 300, y: 0, width: 120, height: 30, value: "yo" }),
+  ]);
+  eng._computeWorld();
+  ok(eng._screenHit(20, 20)?.id === "ti1", "screen textinput hit inside rect");
+  ok(eng._screenHit(15, 15) === null, "miss outside rect returns null");
+  const wx = 300, wy = 0;
+  const sx = eng.w / 2 + eng.view.x + wx * eng.view.zoom;
+  const sy = eng.h / 2 + eng.view.y + wy * eng.view.zoom;
+  ok(eng._screenHit(sx, sy)?.id === "ti2", "world textinput hit at its center");
+  eng.play();
+  eng._focusTextInputNode(eng.getNode("ti1"));
+  ok(eng._focusedInput === "ti1", "focus sets _focusedInput");
+  eng._drawScreenNode(eng.getNode("ti1"));
+  eng._paintNode(eng.ctx, eng.getNode("ti2"), "#ffffff");
+  ok(true, "textinput draw paths (screen + world) no-throw");
+  eng.pause();
+});
+
 console.log(`\n== Result: ${passed} passed, ${failed} failed ==`);
 if (failures.length) {
   console.log("Failures:");

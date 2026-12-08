@@ -489,7 +489,16 @@ export class Engine {
       if (!this.playing) return;
       const p0 = pLocal(e);
       const thit = this._screenHit(p0.x, p0.y);
-      this._focusedInput = thit?.kind === "textinput" ? thit.id : null;
+      if (thit) {
+        this._focusTextInputNode(thit);
+      } else {
+        this._commitKbValue();
+        this._kbUiId = null;
+        this._focusedInput = null;
+        if (this._kbInput && document.activeElement === this._kbInput) {
+          try { this._kbInput.blur(); } catch {}
+        }
+      }
     });
     canvas.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -506,6 +515,7 @@ export class Engine {
         this.hooks.onUISlider?.(hit.id, hit.value);
       } else if (hit.type === "input") {
         this._focusedUIInput = hit.id;
+        this._focusUIInputEl(hit);
       }
     });
     this._touchNodes = new Map();
@@ -658,6 +668,8 @@ export class Engine {
     this._collisionPairs = new Map();
     this._touchNodes?.clear();
     this._focusedInput = null;
+    this._kbUiId = null;
+    if (this._kbInput) { try { this._kbInput.blur(); } catch {} }
     this._zoomOverride = false;
     this._panOverride = false;
     this._resetCameraFx();
@@ -1213,6 +1225,11 @@ export class Engine {
     const p = this.screenToWorld(sx, sy);
     const list = [...this.nodes].filter((n) => n.world && n.kind !== "screen" && n.visible !== false && !n.template && (this.playing || (!n._editorHidden && !n._editorLocked)) && (!exclude || !exclude.has(n.id))).sort((a, b) => (b.z || 0) - (a.z || 0));
     for (const n of list) {
+      if (n.kind === "textinput" && n.screen) {
+        const hitScr = sx >= (n.x || 0) && sx <= (n.x || 0) + (n.width || 200) && sy >= (n.y || 0) && sy <= (n.y || 0) + (n.height || 36);
+        if (hitScr) return n;
+        continue;
+      }
       const w = n.world;
       const dx = p.x - w.x, dy = p.y - w.y;
       const c = Math.cos(-(w.r || 0) * DEG), s = Math.sin(-(w.r || 0) * DEG);
@@ -1609,6 +1626,25 @@ export class Engine {
         ctx.beginPath(); ctx.arc(0, 0, 3.5, 0, Math.PI * 2); ctx.fill();
         break;
       }
+      case "textinput": {
+        const w2 = n.width || 200, h2 = n.height || 36;
+        ctx.fillStyle = n.color || "#121722";
+        roundRect(ctx, -w2 / 2, -h2 / 2, w2, h2, 8);
+        ctx.fill();
+        ctx.strokeStyle = this._focusedInput === n.id ? "#7cf7c4" : "#2a3553";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.save();
+        roundRect(ctx, -w2 / 2, -h2 / 2, w2, h2, 8);
+        ctx.clip();
+        ctx.fillStyle = n.value ? "#e8edf7" : "#5d6b85";
+        ctx.font = `${n.fontSize || 14}px system-ui, sans-serif`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(n.value ? String(n.value) : (n.placeholder || "Nhập..."), -w2 / 2 + 10, 1);
+        ctx.restore();
+        break;
+      }
       case "camera2d":
       case "audio":
         break;
@@ -1646,11 +1682,102 @@ export class Engine {
     }
   }
 
+  _ensureKbInput() {
+    if (this._kbInput !== undefined) return this._kbInput;
+    this._kbInput = null;
+    try {
+      if (typeof document === "undefined" || !document.createElement || !document.body) return null;
+      const kb = document.createElement("input");
+      if (typeof kb.addEventListener !== "function") return null;
+      try { if (!kb.dataset) kb.dataset = {}; } catch {}
+      kb.type = "text";
+      kb.autocomplete = "off";
+      kb.autocorrect = "off";
+      kb.autocapitalize = "off";
+      kb.spellcheck = false;
+      kb.setAttribute("aria-label", "Bàn phím nhập liệu");
+      kb.style.cssText = "position:fixed;left:8px;bottom:8px;width:160px;height:34px;opacity:0.01;z-index:9999;font-size:16px;border:0;padding:0;background:transparent;color:transparent";
+      kb.addEventListener("input", () => {
+        kb.dataset.dirty = "1";
+        if (this._kbUiId) {
+          const u = (this.scene?.ui || []).find((x) => x.id === this._kbUiId);
+          if (u) u.value = kb.value;
+          return;
+        }
+        const node = this._focusedInput ? this.getNode(this._focusedInput) : null;
+        if (node) node.value = kb.value;
+      });
+      kb.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter") return;
+        this._commitKbValue();
+        try { kb.blur(); } catch {}
+      });
+      kb.addEventListener("blur", () => {
+        this._commitKbValue();
+        this._kbUiId = null;
+        this._focusedInput = null;
+      });
+      document.body.appendChild(kb);
+      this._kbInput = kb;
+      return kb;
+    } catch {
+      return null;
+    }
+  }
+
+  _commitKbValue() {
+    const kb = this._kbInput;
+    if (!kb || kb.dataset.dirty !== "1") return;
+    kb.dataset.dirty = "";
+    if (this._kbUiId) {
+      const u = (this.scene?.ui || []).find((x) => x.id === this._kbUiId);
+      if (u) { u.value = kb.value; this.hooks.onUIInput?.(u.id, u.value); }
+      return;
+    }
+    const node = this._focusedInput ? this.getNode(this._focusedInput) : null;
+    if (node) {
+      node.value = kb.value;
+      this.hooks.onTextChanged?.(node.id, node.value);
+    }
+  }
+
+  _showKbInput(value) {
+    const kb = this._ensureKbInput();
+    if (!kb) return;
+    kb.value = value ?? "";
+    kb.dataset.dirty = "";
+    try { kb.focus({ preventScroll: true }); } catch { try { kb.focus(); } catch {} }
+    try { kb.setSelectionRange(kb.value.length, kb.value.length); } catch {}
+  }
+
+  _focusTextInputNode(node) {
+    if (!node) return;
+    if (this._kbInput && this._focusedInput && this._focusedInput !== node.id) this._commitKbValue();
+    this._focusedInput = node.id;
+    this._kbUiId = null;
+    this._showKbInput(node.value ?? "");
+    this.render();
+  }
+
+  _focusUIInputEl(u) {
+    if (!u) return;
+    this._focusedInput = null;
+    this._kbUiId = u.id;
+    this._showKbInput(u.value ?? "");
+  }
+
   _screenHit(sx, sy) {
     for (const n of [...this.nodes].reverse()) {
-      if (n.kind !== "textinput") continue;
-      const x = n.x || 0, y = n.y || 0, w = n.width || 200, h = n.height || 36;
-      if (sx >= x && sx <= x + w && sy >= y && sy <= y + h) return n;
+      if (n.kind !== "textinput" || n.template || n.visible === false) continue;
+      const w = n.width || 200, h = n.height || 36;
+      if (n.screen) {
+        const x = n.x || 0, y = n.y || 0;
+        if (sx >= x && sx <= x + w && sy >= y && sy <= y + h) return n;
+      } else if (n.world) {
+        const p = this.screenToWorld(sx, sy);
+        const sc = n.world.s || 1;
+        if (Math.abs(p.x - n.world.x) <= (w / 2) * sc && Math.abs(p.y - n.world.y) <= (h / 2) * sc) return n;
+      }
     }
     return null;
   }

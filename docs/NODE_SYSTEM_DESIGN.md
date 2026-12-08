@@ -1541,3 +1541,33 @@ Kiem chung chu trinh tren trinh duyet (khong loi console nao):
   cu phap bi tu choi khong ghi, nhan ban ca cay, tao canh, build
   web 4 file — deu dung tren dia. Xem docs/MCP.md de cau hinh
   OpenCode trong Termux.
+
+## 92. Sua TextInput khong hien ban phim + keypad cho o nhap text (2026-12-07)
+
+TextInput (sprite):
+- Nguyen nhan: cham vao chi dat co _focusedInput chu khong co o
+  input DOM nao duoc focus, nen ban phim ao mobile khong bao gio
+  hien; chi go duoc bang ban phim vat ly.
+- Sua: engine tao mot o input DOM an (opacity 0.01, lazy) dung de
+  goi ban phim ao khi cham TextInput/UI input luc dang chay; go
+  dong bo hai chieu qua su kien input (value song), Enter/blur thi
+  commit + ban onTextChanged/onUIInput dung mot lan. Dung guard
+  dataset cho moi truong khong co DOM day du (test Node).
+- Hit-test: _screenHit nhan ca textinput dang world (truoc day chi
+  screen); pick() dung toa do man hinh tho cho textinput screen
+  (khung ve neo goc tren-trai, khop truoc day bi lech nua o);
+  them _paintNode case textinput de dang world cung ve duoc.
+
+Node editor:
+- Moi o nhap text/value trong than node deu dung keypad cua engine
+  (ne-keypad) giong o so: textInput() (chuoi/any/json/array socket,
+  ten bien), o ten bien Get/SetVariable, FindObject, cac truong
+  TEXT_FIELDS (ten sprite, keyName...), o so cua node Number.
+  openKeypad nhan tab mac dinh (text inputs mo thang tab Text).
+- Tab Text them hang chu cai a-z + khoang trang/_/-/.
+
+Kiem chung: 108 test Node (them test hit-test screen+world va
+focus); trinh duyet: cham TextInput -> o an la activeElement,
+go dong bo value, Enter ban onTextChanged dung 1 lan; node
+CloneSprite co 8 o nhap tat ca inputMode=none, focus o ten mo
+keypad tab Text voi 26 ph marked letter chips.
