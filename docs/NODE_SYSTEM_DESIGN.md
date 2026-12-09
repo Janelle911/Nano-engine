@@ -1666,3 +1666,26 @@ keypad tab Text voi 26 ph marked letter chips.
 - npm test: 132 passed (them test pick hinh hoc, polygon collider/
   raycast, bounds, serialize+paint du 21 loai sprite, lighting
   offscreen). Khong build APK theo yeu cau.
+
+## 97. Fix CloneSpriteTo spawn position vs anti-tunnel `_prevWorld` (2026-12-09)
+
+- Tai hien: source sprite o `x=-200`, mot sprite khac chan o `x=0`,
+  target o `x=200`; `CloneSpriteTo` clone vao `x=200` dang trong.
+  Truoc khi sua, frame dau clone bi anti-tunnel keo ve `x=-30`
+  (truoc sprite chan); sau khi sua clone o dung `x=200`.
+- Nguyen nhan: `cloneEngineNode` sao chep `_prevWorld` cua sprite
+  nguon sang clone. Anti-tunnel guard trong `_detectCollisions` nham
+  clone vua sinh la sprite di chuyen tu vi tri nguon sang vi tri clone
+  trong frame nay; neu co sprite khac chan duong, no kiem tra va khoa
+  clone o diem tiep xuc. Node con trong cay clone cung khong ke thua
+  `_prevWorld` nua.
+- Fix: loai `_prevWorld` khoi `strip(n)`. Clone khong co previous
+  world cho frame sinh; `_computeWorld` tinh `world`, anti-tunnel bo
+  qua `_prevWorld === undefined`, va `_prevWorld` duoc ghi tu frame
+  ke tiep. Physics solver van xu ly penetration/overlap tai vi tri
+  spawn hien tai; anti-tunnel van bao ve chuyen dong tu frame truoc
+  cua cac sprite da ton tai.
+- Regression test tu dong cho ca sprite nguon phia sau mot sprite
+  khac + `CloneSpriteTo`, kiem tra `x/y` spawn dung va khong ke thua
+  `_prevWorld`. npm test: 136 passed. Khong build APK trong thay doi
+  nay tru khi nguoi dung yeu cau rieng.

@@ -3695,7 +3695,7 @@ function cloneEngineNode(src, x, y, deg, extra = {}) {
   if (src.id) walk(src.id);
   const idMap = new Map(order.map((n) => [n.id, "n" + Math.random().toString(36).slice(2, 9)]));
   const strip = (n) => {
-    const { id, world, parent, _base, _init, _vars, _animTime, _animPaused, _parts, _emit, _dragging, ...rest } = n;
+    const { id, world, parent, _base, _init, _vars, _animTime, _animPaused, _parts, _emit, _dragging, _prevWorld, ...rest } = n;
     return JSON.parse(JSON.stringify(rest));
   };
   const created = order.map((n, idx) => {

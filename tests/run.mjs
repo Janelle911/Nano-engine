@@ -635,6 +635,59 @@ test("sprite kinds: bounds for line/text, serialize + paint all kinds", () => {
   ok(paintOk, "paint all sprite kinds no-throw");
 });
 
+/* CloneSpriteTo: clone sinh trong frame khong duoc ke thua _prevWorld cua nguon.
+ * Ca loi: source o x=-200, sprite khac chan x=0, target o x=200; clone vao x=200 dang trong.
+ * Neu _prevWorld=x=-200 bi chep, anti-tunnel kiem tra duong tu nguon toi clone va keo clone ve x=-30. */
+try {
+  globalThis.document.addEventListener = globalThis.document.addEventListener || (() => {});
+  globalThis.document.removeEventListener = globalThis.document.removeEventListener || (() => {});
+  const origQuerySelector = document.querySelector;
+  document.querySelector = (sel) => {
+    if (sel === "#node-editor-modal") {
+      return { classList: { add() {}, remove() {}, toggle() {}, contains: () => true }, querySelectorAll: () => [], querySelector: () => null };
+    }
+    return null;
+  };
+  const nodeeditor = await import("../js/nodeeditor.js");
+  const cloneEng = makeEngine([
+    N("bullet-source", "Bullet", { kind: "circle", x: -200, y: 0, radius: 10, bodyType: "dynamic", collider: true, gravityScale: 0, restitution: 0, friction: 0, template: true, vx: 0, vy: 0 }),
+    N("blocker", "Blocker", { kind: "rect", x: 0, y: 0, width: 40, height: 40, bodyType: "static" }),
+    N("ship", "Ship", { kind: "rect", x: 200, y: 0, width: 30, height: 30, bodyType: "none" }),
+  ], {}, {});
+  cloneEng.hooks.onGraphTick = (dt) => nodeeditor.graphTick(dt);
+  cloneEng.hooks.onResetGraph = () => nodeeditor.resetGraphRuntime();
+
+  const st = (value) => ({ mode: "inline", value, touched: true });
+  const emptySock = () => ({ connections: [] });
+  const cloneNodes = {
+    1: { id: 1, name: "OnStart", data: {}, inputs: {}, outputs: { out: { connections: [{ node: 2, input: "execIn", data: {} }] } }, position: [40, 40] },
+    2: {
+      id: 2, name: "CloneSpriteTo",
+      data: { inputs: { name: st("Bullet"), name2: st("Ship"), x: st(0), y: st(0), deg: st(0), vx: st(0), vy: st(0) } },
+      inputs: { execIn: { connections: [{ node: 1, output: "out", data: {} }] }, name: emptySock(), name2: emptySock(), x: emptySock(), y: emptySock(), deg: emptySock(), vx: emptySock(), vy: emptySock() },
+      outputs: { out: emptySock(), execOut: emptySock() }, position: [300, 40],
+    },
+  };
+  cloneEng.scene.graphs = { main: { id: "nanoengine@1.0.0", nodes: cloneNodes } };
+  cloneEng.scene.activeGraph = "main";
+  nodeeditor.initNodeEditor(cloneEng);
+  await nodeeditor.switchGraphFile("main");
+  cloneEng.playing = true;
+  nodeeditor.resetGraphRuntime();
+  cloneEng.update(1 / 60);
+
+  const cloned = cloneEng.nodes.find((n) => n._runtime && n.name === "Bullet copy");
+  ok(!!cloned, "CloneSpriteTo creates runtime clone when source is behind another sprite");
+  if (cloned) {
+    approx(cloned.x, 200, 0.01, "CloneSpriteTo spawn x stays at requested target + offset");
+    approx(cloned.y, 0, 0.01, "CloneSpriteTo spawn y stays at requested target + offset");
+    ok(cloned._prevWorld === undefined || cloned._prevWorld.x === 200, "clone does not inherit source _prevWorld");
+  }
+  document.querySelector = origQuerySelector;
+} catch (e) {
+  ok(false, "CloneSpriteTo regression test exception", String(e.stack || e.message || e));
+}
+
 console.log(`\n== Result: ${passed} passed, ${failed} failed ==`);
 if (failures.length) {
   console.log("Failures:");
