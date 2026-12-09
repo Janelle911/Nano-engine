@@ -16,6 +16,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -128,18 +129,35 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {}
     }
 
-    /** Neu APK duoc dong goi kem project (assets/bundled-project) thi chep vao bo nho mot lan. */
+    /** APK da dong goi project: noi dung trong APK phai thang project "bundled" cu trong bo nho. */
     private void seedBundledProject() {
         try {
+            // NanoEngine app khong co bundled-project: tuyet doi khong dung toi project nguoi dung.
+            if (!assetExists("bundled-project/scene.json")) return;
+
             File dest = new File(new File(NativeBridge.storageRoot(this), "projects"), "bundled");
-            if (new File(dest, "scene.json").exists()) return;
-            String[] top = getAssets().list("bundled-project");
-            if (top == null || top.length == 0) return;
-            dest.mkdirs();
+            // Cac game project build dung chung package com.nano.test + ten bundled.
+            // Neu khong don bundled cu, game nay se mo project khac con sot lai / ban truoc.
+            // Chi xoa rieng projects/bundled da seed, khong dung project khac trong bo nho.
+            deleteTree(dest);
+            if (!dest.mkdirs() && !dest.isDirectory()) throw new IOException("Khong tao duoc " + dest);
             copyAssetTree("bundled-project", dest);
         } catch (Exception e) {
             android.util.Log.w("NanoEngine", "seed bundled project failed", e);
         }
+    }
+
+    /** Xoa cay file/directory; khong follow symlink. */
+    private static boolean deleteTree(File f) {
+        if (f == null) return false;
+        // Kiem tra symlink TRUOC exists/isDirectory: khong xoa noi dung trong symlink target.
+        if (java.nio.file.Files.isSymbolicLink(f.toPath())) return f.delete();
+        if (!f.exists()) return false;
+        if (f.isDirectory()) {
+            File[] kids = f.listFiles();
+            if (kids != null) for (File k : kids) deleteTree(k);
+        }
+        return f.delete();
     }
 
     /** Lan dau mo app: chep cac project mau (assets/sample-projects) vao bo nho. */

@@ -635,6 +635,21 @@ test("sprite kinds: bounds for line/text, serialize + paint all kinds", () => {
   ok(paintOk, "paint all sprite kinds no-throw");
 });
 
+test("Android packaged APK: packaged bundled project replaces stale shared bundled", () => {
+  // Khong co Android emulator trong CI Node; kiem tra guard + reset cua seedBundledProject.
+  // Da kiem chung rieng bang Java test voi symlink + recursive delete + ApkBuilder output.
+  const src = fs.readFileSync(path.join(ROOT, "android", "src", "com", "nanoengine", "app", "MainActivity.java"), "utf8");
+  const start = src.indexOf("private void seedBundledProject()");
+  const end = src.indexOf("private static boolean deleteTree", start);
+  ok(start >= 0 && end > start, "seedBundledProject present");
+  const fn = src.slice(start, end);
+  ok(fn.includes('if (!assetExists("bundled-project/scene.json")) return;'), "packaged-APK guard protects normal NanoEngine + stale shared projects");
+  ok(fn.includes('if (new File(dest, "scene.json").exists()) return;') === false, "no early return when shared scene already exists");
+  ok(fn.includes("deleteTree(dest);"), "stale shared bundled project is cleared");
+  ok(fn.includes('copyAssetTree("bundled-project", dest);'), "packaged project assets + scene are recopied");
+  ok(!fn.includes("if (new File(dest, \"scene.json\").exists()) return;"), "shared scene cannot win over packaged scene");
+});
+
 /* CloneSpriteTo: clone sinh trong frame khong duoc ke thua _prevWorld cua nguon.
  * Ca loi: source o x=-200, sprite khac chan x=0, target o x=200; clone vao x=200 dang trong.
  * Neu _prevWorld=x=-200 bi chep, anti-tunnel kiem tra duong tu nguon toi clone va keo clone ve x=-30. */

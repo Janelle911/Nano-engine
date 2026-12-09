@@ -1689,3 +1689,31 @@ keypad tab Text voi 26 ph marked letter chips.
   khac + `CloneSpriteTo`, kiem tra `x/y` spawn dung va khong ke thua
   `_prevWorld`. npm test: 136 passed. Khong build APK trong thay doi
   nay tru khi nguoi dung yeu cau rieng.
+
+## 98. Fix built APK opening another project: always restore packaged `bundled` (2026-12-09)
+
+- Tai dung loi o lop seed built project, khong phai `ApkBuilder` hay
+  scene injection. `ApkBuilder` da kiem chung output chi co
+  `assets/bundled-project/scene.json` cua project dang build, khong con
+  `assets/sample-projects/`, scene id/name dung, va APK ky hop le.
+- Nguyen nhan: `MainActivity.seedBundledProject()` thoat som neu
+  `projects/bundled/scene.json` da ton tai. Vi cac game build project
+  dung chung package `com.nano.test` + project id `bundled`, game moi
+  co the mo scene/assets cua game khac con sot lai hoac ban cu trong
+  `Documents/NanoEngine/projects/bundled`. `hasBundled` kiem tra APK
+  hien tai khong vo dung khi shared project `bundled` da co.
+- Fix:
+  - Chi hanh dong khi CHINH APK hien tai co
+    `assets/bundled-project/scene.json`; NanoEngine app (khong co
+    bundled project) khong cham vao project nguoi dung.
+  - Voi built project APK, xoa rieng `projects/bundled` cu va sao chep
+    lai scene + assets + orientation tu `assets/bundled-project` trong
+    APK hien tai. Khong dung cac project `<id khac>`.
+  - Noi dung trong APK la nguon dung; khong con `if scene exists return`.
+- `deleteTree` xoa cay file/directory, no-op khi chua co, va kiem tra
+  symlink truoc `exists`; symlink chi duoc unlink, khong xoa/copy
+  noi dung target. Kiem chung Java test recursive, dangling symlink,
+  symlink-to-directory; kiem chung `dest` folder absent.
+- Regression test trong `tests/run.mjs` kiem tra guard, reset + recopy,
+  khong con early return khi scene shared da co. Android `bash
+  android/build.sh` thanh cong. npm test: 142 passed.
